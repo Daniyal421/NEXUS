@@ -58,6 +58,13 @@ Scope {
         function onOnlineChanged() { if (Backend.online) Backend.reportIdle(idle.isIdle); }
     }
 
+    // rest the pointer on the capsule to peek at the panel
+    Timer {
+        id: hoverOpenTimer
+        interval: 450
+        onTriggered: if (capsule.hovered && !sidebar.open) sidebar.hoverOpen()
+    }
+
     Timer {
         id: lingerTimer
         onTriggered: {
@@ -101,7 +108,13 @@ Scope {
             id: capsule
             y: Theme.capsuleTop
             x: top.left ? Theme.edgeMargin : top.width - width - Theme.edgeMargin
-            onOpenPanel: sidebar.toggle()
+            // a click pins a hover-opened panel instead of closing it
+            onOpenPanel: sidebar.peeking ? sidebar.pin() : sidebar.toggle()
+            onHoveredChanged: {
+                sidebar.capsuleHovered = hovered;
+                if (hovered) hoverOpenTimer.restart();
+                else hoverOpenTimer.stop();
+            }
             onTogglePeek: {
                 shell.peek = !shell.peek;
                 if (!shell.peek) shell.lingering = false;
@@ -141,5 +154,9 @@ Scope {
         function peek(): void { shell.peek = !shell.peek; }
         function commands(): void { sidebar.show("commands"); }
         function page(name: string): void { sidebar.show(name); }
+        // microphone: toggleMic for a keybind; mute / unmute when you want a fixed state
+        function toggleMic(): void { Backend.setVoice(!Backend.voiceRunning); }
+        function mute(): void { Backend.setVoice(false); }
+        function unmute(): void { Backend.setVoice(true); }
     }
 }

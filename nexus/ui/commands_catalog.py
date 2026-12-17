@@ -24,6 +24,7 @@ CATALOG: list[dict] = [
             ("Nexus, what time is it?", "Wake word and request in one breath.", ["get_datetime"], ""),
             ("stop  /  cancel  /  never mind", "Stops speech and the current request (completed steps are kept).", [], ""),
             ("yes  /  no", "Answers an “Allow this?” question out loud.", [], ""),
+            ("stop listening  /  mute yourself  /  turn off the mic", "Closes the microphone until you turn it back on: the mic button in the panel header, or `quickshell ipc -p ~/NEXUS/nexus/ui/shell call nexus toggleMic` (bind it to a key). The capsule shows a red mic while it's off.", [], ""),
             ("(just keep talking)", "For 12 seconds after a reply it still listens for a follow-up — no wake word needed.", [], ""),
         ],
     },

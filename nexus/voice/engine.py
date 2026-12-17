@@ -52,6 +52,15 @@ STOP_WORDS = re.compile(
     r"(?:\W+(?:it|that|now|please|nexus|thanks|thank you))*\W*$",
     re.I,
 )
+# "stop listening" closes the microphone until it is turned back on (panel, Settings,
+# `nexus ... toggleMic`). "go to sleep" is left out: it could mean suspend the PC.
+MUTE_WORDS = re.compile(
+    r"^\W*(?:(?:ok(?:ay)?|nexus|hey|please)\W+)*"
+    r"(?:stop listening(?:\W+to me)?|mute (?:yourself|the mic(?:rophone)?|your mic(?:rophone)?|nexus)"
+    r"|turn off (?:the |your )?(?:mic|microphone|voice|listening)|stop using the mic(?:rophone)?)"
+    r"(?:\W+(?:now|please|nexus|thanks|thank you|for now))*\W*$",
+    re.I,
+)
 YES = re.compile(r"\b(yes|yeah|yep|sure|ok|okay|do it|go ahead|approve|confirm|affirmative|please do)\b", re.I)
 NO = re.compile(r"\b(no|nope|don't|do not|cancel|stop|deny|negative|never ?mind)\b", re.I)
 
@@ -330,6 +339,12 @@ class VoiceEngine:
                 self.s.approvals.resolve(self._pending_approval["id"], False)
                 return
             await self.say("Yes or no?")
+            return
+
+        if MUTE_WORDS.match(text):
+            await self.interrupt("user muted voice")
+            await self.say("Okay, I've stopped listening. Turn me back on from the panel.", wait=True)
+            await self.s.bus.publish(Event("voice.mute_requested", {}, source="voice"))
             return
 
         if STOP_WORDS.match(text):

@@ -12,6 +12,30 @@ PanelWindow {
     property real slide: open ? 1 : 0
     property int page: 0
 
+    // Hovering the capsule opens the panel in "peek" mode: it closes again when the
+    // pointer leaves, and it doesn't take the keyboard until you click into it.
+    property bool hoverMode: false
+    property bool pinned: false
+    property bool capsuleHovered: false
+    readonly property bool peeking: open && hoverMode && !pinned
+    function hoverOpen() {
+        if (open) return;
+        hoverMode = true;
+        pinned = false;
+        open = true;
+    }
+    function pin() {
+        pinned = true;
+        if (page === 0) Qt.callLater(chat.focusInput);
+    }
+    function checkHoverClose() { if (peeking) hoverClose.restart(); }
+    Timer {
+        id: hoverClose
+        interval: 650
+        onTriggered: if (win.peeking && !panelHover.hovered && !win.capsuleHovered) win.open = false
+    }
+    onCapsuleHoveredChanged: if (!capsuleHovered) checkHoverClose()
+
     function toggle() { open = !open; }
     function show(pageName) {
         const pages = ["chat", "commands", "activity", "settings"];
@@ -35,12 +59,16 @@ PanelWindow {
     exclusiveZone: 0
     WlrLayershell.namespace: "nexus-sidebar"
     WlrLayershell.layer: WlrLayer.Top
-    WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+    WlrLayershell.keyboardFocus: open && !peeking ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
     onPageChanged: if (open && page === 3) Backend.refreshModels()
     onOpenChanged: {
+        if (!open) {
+            hoverMode = false;
+            pinned = false;
+        }
         if (open) {
-            if (page === 0) chat.focusInput();
+            if (page === 0 && !peeking) chat.focusInput();
             if (page === 3) Backend.refreshModels();
         }
     }
@@ -60,6 +88,16 @@ PanelWindow {
             anchors.fill: parent
             radius: panel.radius
             intensity: 0.8
+        }
+
+        HoverHandler {
+            id: panelHover
+            onHoveredChanged: if (!hovered) win.checkHoverClose()
+        }
+        // any click inside keeps a hover-opened panel open
+        TapHandler {
+            gesturePolicy: TapHandler.DragThreshold
+            onPressedChanged: if (pressed && win.peeking) win.pin()
         }
 
         ColumnLayout {
@@ -103,6 +141,13 @@ PanelWindow {
                     visible: Backend.working || Backend.speaking
                     tip: "Stop"
                     onClicked: Backend.cancel()
+                }
+                IconButton {
+                    icon: Backend.voiceRunning ? Theme.iMic : Theme.iMicOff
+                    visible: Backend.online
+                    tint: Backend.voiceRunning ? Theme.textPrimary : Theme.red
+                    tip: Backend.voiceRunning ? "Stop listening (closes the mic)" : "Start listening"
+                    onClicked: Backend.setVoice(!Backend.voiceRunning)
                 }
                 IconButton {
                     icon: Theme.iPlus

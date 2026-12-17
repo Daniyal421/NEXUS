@@ -24,7 +24,7 @@ Rectangle {
     height: Theme.capsuleHeight
     radius: height / 2
     color: Theme.black
-    width: Math.max(height, content.implicitWidth + (label === "" && !showWave ? 0 : 26))
+    width: Math.max(height, content.implicitWidth + (label === "" && !showWave && (Backend.voiceRunning || !Backend.online) ? 0 : 26))
     clip: true
 
     Behavior on width { NumberAnimation { duration: Theme.morph; easing.type: Easing.OutQuint } }
@@ -43,6 +43,15 @@ Rectangle {
         Orb {
             anchors.verticalCenter: parent.verticalCenter
             size: 13
+        }
+
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            visible: Backend.online && !Backend.voiceRunning
+            text: Theme.iMicOff
+            color: Theme.redSoft
+            font.family: Theme.font
+            font.pixelSize: 11
         }
 
         Wave {

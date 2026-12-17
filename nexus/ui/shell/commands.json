@@ -31,6 +31,12 @@
      "asks": ""
     },
     {
+     "say": "stop listening  /  mute yourself  /  turn off the mic",
+     "does": "Closes the microphone until you turn it back on: the mic button in the panel header, or `quickshell ipc -p ~/NEXUS/nexus/ui/shell call nexus toggleMic` (bind it to a key). The capsule shows a red mic while it's off.",
+     "tools": [],
+     "asks": ""
+    },
+    {
      "say": "(just keep talking)",
      "does": "For 12 seconds after a reply it still listens for a follow-up — no wake word needed.",
      "tools": [],

@@ -367,3 +367,14 @@ def test_a_long_stretch_in_one_window_is_saved_periodically():
 
     rows = asyncio.run(go())
     assert len(rows) == 1 and rows[0]["app"] == "code" and rows[0]["d"] >= 399
+
+
+def test_stop_listening_phrases_close_the_mic_but_media_requests_do_not():
+    from nexus.voice.engine import MUTE_WORDS, STOP_WORDS
+    for said in ["stop listening", "Nexus, stop listening.", "stop listening to me please", "mute yourself",
+                 "turn off the mic", "turn off your microphone for now"]:
+        assert MUTE_WORDS.match(said), said
+        assert not STOP_WORDS.match(said), said
+    # "mute" alone means the sound; "go to sleep" could mean suspend the PC
+    for said in ["mute", "mute the volume", "stop listening to music", "go to sleep", "turn off the lights"]:
+        assert not MUTE_WORDS.match(said), said

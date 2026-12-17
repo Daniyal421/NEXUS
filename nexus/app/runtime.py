@@ -102,6 +102,10 @@ class NexusRuntime:
         if s.hyprland.available:
             s.hyprland.watch_events(self._on_hyprland_event)
 
+        # "stop listening": the voice engine asks, the runtime shuts it down in its own
+        # task (stopping it from inside its own handler would cancel the caller).
+        s.bus.subscribe("voice.mute_requested", self._on_mute_requested)
+
         if s.notifications:
             await s.notifications.start()
         if s.automation and s.config.automation.enabled:
@@ -164,6 +168,17 @@ class NexusRuntime:
             await self.voice.stop()
             self.voice = None
             self.services.extras.pop("voice", None)
+
+    def _on_mute_requested(self, _e: Event) -> None:
+        async def _mute() -> None:
+            await self.stop_voice()
+            log.info("Voice turned off on request (microphone closed)")
+            await self.services.bus.publish(Event("voice.mode", {"mode": "off"}, source="runtime"))
+
+        task = asyncio.get_running_loop().create_task(_mute())
+        self._mute_tasks = getattr(self, "_mute_tasks", set())
+        self._mute_tasks.add(task)
+        task.add_done_callback(self._mute_tasks.discard)
 
     async def _on_hyprland_event(self, name: str, data: str) -> None:
         if name in ("openwindow", "closewindow", "activewindow", "workspace"):
