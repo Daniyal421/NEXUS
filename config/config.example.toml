@@ -1,0 +1,67 @@
+version = 1
+
+[general]
+assistant_name = "NEXUS"
+log_level = "INFO"
+personality = "default"
+
+[ai]
+provider = "ollama"
+base_url = "http://127.0.0.1:11434"
+model = "qwen3:1.7b"
+fast_model = "qwen3:0.6b"
+temperature = 0.6
+top_p = 0.95
+context_window = 8192
+max_output_tokens = 1024
+timeout_seconds = 120.0
+stream = true
+think = false
+keep_alive = "10m"
+system_prompt_extra = ""
+
+[voice]
+enabled = false
+
+[voice.wakeword]
+enabled = true
+engine = "openwakeword"
+model_path = "package:hey_jarvis_v0.1.onnx"
+threshold = 0.5
+sample_rate = 16000
+chunk_size = 1280
+prefer_gpu = false
+
+[voice.stt]
+engine = "whisper.cpp"
+executable = "~/whisper.cpp/build/bin/whisper-cli"
+model_path = "~/whisper.cpp/models/ggml-base.en.bin"
+language = "en"
+threads = 6
+timeout_seconds = 60.0
+
+[voice.tts]
+enabled = true
+engine = "piper"
+voice_path = ""
+speed = 1.0
+volume = 1.0
+
+[voice.audio]
+input_device = ""
+output_device = ""
+vad_sensitivity = 0.5
+max_utterance_seconds = 15.0
+
+[memory]
+enabled = true
+auto_create = true
+history_messages = 24
+
+[security]
+allowed_roots = [
+    "~",
+]
+auto_approve_level = 1
+command_timeout_seconds = 30.0
+max_output_bytes = 64000

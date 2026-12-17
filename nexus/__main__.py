@@ -1,3 +1,5 @@
-from nexus.main import main
+import sys
 
-main()
+from nexus.app.cli import main
+
+sys.exit(main())
