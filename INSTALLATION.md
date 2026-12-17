@@ -17,13 +17,19 @@
 ```fish
 cd ~/NEXUS
 uv venv --python /usr/bin/python3.14 .venv        # skip if .venv exists
-uv pip install --python .venv/bin/python -e '.[dev,voice,ui,vision]'
-ollama pull qwen3:1.7b; ollama pull nomic-embed-text; ollama pull gemma3:4b
+uv pip install --python .venv/bin/python -e '.[dev,voice,ui,vision,companion]'
+ollama pull qwen3:4b-instruct; ollama pull nomic-embed-text; ollama pull qwen2.5-coder:3b; ollama pull gemma3:4b
 
 # A Piper voice (any from https://huggingface.co/rhasspy/piper-voices)
 mkdir -p ~/.local/share/nexus/voices; cd ~/.local/share/nexus/voices
 curl -LO https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alan/medium/en_GB-alan-medium.onnx
 curl -LO https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alan/medium/en_GB-alan-medium.onnx.json
+
+# The Kokoro voice (the default; ~340 MB). Without it NEXUS falls back to Piper.
+mkdir -p kokoro; cd kokoro
+for f in kokoro-v1.0.onnx voices-v1.0.bin
+    curl -LO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/$f
+end
 
 ~/NEXUS/.venv/bin/nexus --diagnose
 ~/NEXUS/.venv/bin/nexus
@@ -36,6 +42,9 @@ curl -LO https://huggingface.co/rhasspy/piper-voices/resolve/main/en/en_GB/alan/
 | `ollama-cuda` | Run models on the NVIDIA GPU instead of the CPU (largest speed-up) |
 | `wtype` | Lets `type_text` type into other applications |
 | `vulkan-tools` | Lets you check Vulkan if you set `ui.graphics_api = "vulkan"` |
+| `kdeconnect` | Your phone: ring it, send links/files, texts; its notifications reach "what did I miss?" |
+| `hyprlock` | "Lock the screen" |
+| `brightnessctl`, `hyprsunset`, `bluez-utils`, `networkmanager` | Brightness, night light, Bluetooth, Wi-Fi (already on your system) |
 
 OCR uses RapidOCR (ONNX, installed in the venv), so `tesseract` is not needed.
 

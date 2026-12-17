@@ -49,7 +49,10 @@ Every key below is read by the code; there are no placeholder settings.
 | `wakeword.engine` | `keyword` | `keyword`: whisper transcribes short speech segments and matches `keyword` + `aliases`. `openwakeword`: a trained model at `model_path` |
 | `wakeword.keyword`, `aliases` | `nexus` + common mishearings | Words that wake NEXUS |
 | `stt.executable`, `model_path`, `language`, `threads` | whisper.cpp `base.en` | A `whisper-server` is started next to `whisper-cli` on a random localhost port. The CLI is the fallback |
-| `tts.voice_path` | `en_GB-alan-medium.onnx` | Any Piper voice (`.onnx` with its `.onnx.json`) |
+| `tts.engine` | `kokoro` | `kokoro`: natural neural voice (Kokoro-82M, about 0.4 s for a short sentence on the CPU). `piper`: robotic but instant. Kokoro falls back to Piper when its files are missing |
+| `tts.kokoro_voice` | `bm_george` | British: `bm_george` `bm_lewis` `bm_daniel` `bm_fable` `bf_emma` `bf_isabella` `bf_alice` `bf_lily`; American: `am_michael` `am_adam` `af_heart` `af_bella` … |
+| `tts.kokoro_model`, `kokoro_voices`, `kokoro_threads` | `~/.local/share/nexus/voices/kokoro/…`, 6 | Model files (kokoro-onnx release `model-files-v1.0`) and CPU threads |
+| `tts.voice_path` | `en_GB-alan-medium.onnx` | Piper voice (`.onnx` with its `.onnx.json`) |
 | `tts.speed`, `volume`, `enabled` | 1.0, 1.0, true | Speech output |
 | `audio.input_device`, `output_device` | system default | Device name substring or index (the Settings page lists them) |
 | `audio.vad_sensitivity` | 0.5 | Higher reacts to quieter speech |
@@ -98,6 +101,40 @@ Every key below is read by the code; there are no placeholder settings.
 | `search_url` | Google | Web search URL; `{query}` is replaced by the search terms |
 | `email_service` | `gmail` | `gmail`, `outlook` (web compose) or `mailto` (desktop mail app). Sending is automated only for Gmail |
 | `max_page_chars` | `5000` | How much page text the model reads per page |
+
+## proactive
+NEXUS speaking up on its own. Mute and quiet hours from `[notifications]` apply; urgent lines
+(reminders, critical battery, a calendar event in 10 minutes, a finished job) still come through
+quiet hours and "be quiet for an hour", but never through mute.
+
+| Key | Default | Effect |
+|---|---|---|
+| `enabled` | `true` | Off = it only ever answers. Also by voice: "stop talking on your own" / "you can talk again" |
+| `speak` | `true` | `false`: show the card only |
+| `max_per_hour` | 6 | Budget for non-urgent lines |
+| `skip_when_fullscreen` | `true` | Fullscreen games and films only get urgent lines |
+| `phrase_with_model` | `true` | Say it in its own words (≈1 s). Reminders, calendar, jobs and messages are always exact |
+| `battery_warn_percent` | `[20, 10, 5]` | Once per level while discharging; reset when you plug in |
+| `disk_warn_percent` | 92 | Once a day |
+| `reminders` | `true` | Speak reminders (not just a desktop notification) |
+| `welcome_back_minutes` | 20 | Away this long → welcome back and what you missed (needs the Quickshell front end: it reports idle via ext-idle-notify, which ignores time spent watching a video) |
+| `morning_briefing` | `true` | The first time you're around each morning |
+| `break_after_minutes` | 150 | One nudge per stretch without a 5-minute break |
+| `late_night_after` | `01:30` | One "it's late" per night, until 05:00 |
+| `small_talk_per_day` | 2 | The odd unprompted remark about what you're doing |
+| `announce_messages`, `announce_message_text` | `true`, `false` | Say who messaged you in a chat app (not while you're looking at that app). The text itself only if you turn it on |
+| `message_apps` | Discord, Vesktop, Telegram, WhatsApp, Signal, Slack, Element, Thunderbird, KDE Connect, Teams | Which notifications count as messages |
+
+## companion
+| Key | Default | Effect |
+|---|---|---|
+| `location` | `""` | Your city for weather and briefings ("I live in Pune" sets it). Setting it is your consent to send it to open-meteo.com; other places ask first |
+| `temperature_unit` | `celsius` | or `fahrenheit` |
+| `calendar_files` | `[]` | Local `.ics` files |
+| `calendar_url_file` | `~/.config/nexus/calendar-url` | A file containing your private iCal URL (Google Calendar → Settings → your calendar → *Secret address in iCal format*). Kept out of the config and logs because it is a credential; made 0600. Or set `NEXUS_CALENDAR_URL` |
+| `listen_to_notifications`, `notification_memory` | `true`, 200 | Hear desktop notifications for "what did I miss?". Memory only, never written to disk; codes and secrets are hidden |
+| `activity_log`, `activity_retention_days` | `true`, 14 | Which app and window you used when, for "what did I do today?". Local SQLite; private windows and password managers are logged as the app only |
+| `home_assistant_url`, `home_assistant_token_file` | `""`, `~/.config/nexus/hass-token` | Home Assistant. The long-lived token goes in that file (or `NEXUS_HASS_TOKEN`), never in the config |
 
 ## coding
 | Key | Default | Effect |

@@ -32,7 +32,124 @@
     },
     {
      "say": "(just keep talking)",
-     "does": "For a few seconds after a reply it still listens for a follow-up — no wake word needed.",
+     "does": "For 12 seconds after a reply it still listens for a follow-up — no wake word needed.",
+     "tools": [],
+     "asks": ""
+    }
+   ]
+  },
+  {
+   "section": "Your day",
+   "icon": "",
+   "items": [
+    {
+     "say": "morning  /  brief me  /  catch me up",
+     "does": "Weather, calendar, reminders, unread Gmail, missed notifications, unfinished tasks.",
+     "tools": [
+      "daily_briefing"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "what's the weather?  /  will it rain tomorrow?",
+     "does": "Open-Meteo forecast for your saved city (no account).",
+     "tools": [
+      "get_weather"
+     ],
+     "asks": "Asks first for a city that isn't your saved one"
+    },
+    {
+     "say": "I live in Pune",
+     "does": "Saves your city for weather and briefings.",
+     "tools": [
+      "set_location"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "what's on my calendar tomorrow?",
+     "does": "Reads your calendar (set up an iCal link first, see CONFIGURATION.md).",
+     "tools": [
+      "get_calendar"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "what did I miss?  /  any messages?",
+     "does": "Notifications that came in (kept in memory only, codes and secrets hidden).",
+     "tools": [
+      "missed_notifications"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "what did I do today?  /  how long was I on Discord?",
+     "does": "Apps and time from the local activity log.",
+     "tools": [
+      "activity_recap"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "tell me when the yay update finishes",
+     "does": "Watches a program or download and says so when it's done.",
+     "tools": [
+      "watch_job"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "summarise what I copied  /  copy that link",
+     "does": "Reads or sets the clipboard (refuses passwords and keys).",
+     "tools": [
+      "get_clipboard",
+      "set_clipboard"
+     ],
+     "asks": ""
+    }
+   ]
+  },
+  {
+   "section": "When NEXUS speaks up on its own",
+   "icon": "",
+   "items": [
+    {
+     "say": "(it says) Morning. It's 14 degrees…",
+     "does": "A briefing the first time you're around each morning.",
+     "tools": [],
+     "asks": ""
+    },
+    {
+     "say": "(it says) Welcome back, Sam messaged…",
+     "does": "After you've been away 20+ minutes, with what you missed.",
+     "tools": [],
+     "asks": ""
+    },
+    {
+     "say": "(it says) Battery's at 10%  /  Standup in 10 minutes",
+     "does": "Battery, disk, reminders, calendar, finished jobs, who messaged you, breaks, late nights and the odd remark. Never during fullscreen games or films unless urgent.",
+     "tools": [],
+     "asks": ""
+    },
+    {
+     "say": "be quiet for an hour  /  shush till 6",
+     "does": "Only urgent things (reminders, battery) for that long.",
+     "tools": [
+      "proactive_control"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "stop talking on your own  /  you can talk again",
+     "does": "Turns unprompted speech off or back on.",
+     "tools": [
+      "proactive_control"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "(after it speaks, just answer)",
+     "does": "The follow-up window opens, so you can reply without the wake word.",
      "tools": [],
      "asks": ""
     }
@@ -571,6 +688,86 @@
      "does": "Checks manifests vs. installed packages.",
      "tools": [
       "check_project_dependencies"
+     ],
+     "asks": ""
+    }
+   ]
+  },
+  {
+   "section": "Devices",
+   "icon": "",
+   "items": [
+    {
+     "say": "brighter  /  set the screen to 40%  /  keyboard light off",
+     "does": "Screen and keyboard backlight.",
+     "tools": [
+      "set_brightness"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "night light on",
+     "does": "Warm screen tint (hyprsunset).",
+     "tools": [
+      "night_light"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "connect my Airdopes  /  disconnect the headphones",
+     "does": "Paired Bluetooth devices by name.",
+     "tools": [
+      "bluetooth_connect"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "what's connected over Bluetooth?  /  turn Bluetooth off",
+     "does": "Lists devices or switches the radio.",
+     "tools": [
+      "bluetooth_devices",
+      "bluetooth_power"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "what Wi-Fi networks are around?  /  switch to 2ND FLOOR _5G",
+     "does": "Lists networks; joins saved ones.",
+     "tools": [
+      "wifi_networks",
+      "wifi_connect"
+     ],
+     "asks": "Asks before switching networks"
+    },
+    {
+     "say": "lock the screen",
+     "does": "Needs hyprlock, swaylock or gtklock.",
+     "tools": [
+      "lock_screen"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "suspend  /  restart  /  shut down",
+     "does": "Power actions.",
+     "tools": [
+      "power_action"
+     ],
+     "asks": "Always asks"
+    },
+    {
+     "say": "ring my phone  /  send this link to my phone  /  text Mum I'm late",
+     "does": "Your phone over KDE Connect (install kdeconnect first).",
+     "tools": [
+      "phone"
+     ],
+     "asks": "Asks for sharing and texts"
+    },
+    {
+     "say": "turn off the bedroom lamp",
+     "does": "Home Assistant, if you set it up.",
+     "tools": [
+      "smart_home"
      ],
      "asks": ""
     }

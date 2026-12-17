@@ -113,6 +113,27 @@ STEP_LABELS: dict[str, str] = {
     "inspect_git_status": "Checking git status",
     "run_tests": "Running the tests",
     "write_code": "Writing {0}",
+    "daily_briefing": "Putting your briefing together",
+    "get_weather": "Checking the weather",
+    "set_location": "Saving your location",
+    "get_calendar": "Checking your calendar",
+    "missed_notifications": "Checking what you missed",
+    "activity_recap": "Looking back at your day",
+    "watch_job": "Keeping an eye on {0}",
+    "get_clipboard": "Reading the clipboard",
+    "set_clipboard": "Copying to the clipboard",
+    "set_brightness": "Adjusting brightness",
+    "night_light": "Night light",
+    "bluetooth_devices": "Checking Bluetooth",
+    "bluetooth_connect": "Bluetooth: {0}",
+    "bluetooth_power": "Bluetooth power",
+    "wifi_networks": "Scanning Wi-Fi",
+    "wifi_connect": "Switching Wi-Fi",
+    "lock_screen": "Locking the screen",
+    "power_action": "Power: {0}",
+    "phone": "Phone: {0}",
+    "smart_home": "Smart home",
+    "proactive_control": "Changing when I speak up",
     "code_with_claude": "Handing it to Claude Code",
     "check_project_dependencies": "Checking dependencies",
     "transcribe_audio": "Transcribing {0}",
@@ -306,6 +327,8 @@ class ShellServer:
             return {"t": "user", "text": p.get("text", ""), "modality": p.get("modality", "text"), "time": _now()}
         if t == EventType.RESPONSE_CHUNK:
             return {"t": "retract"} if p.get("retract") else {"t": "chunk", "text": p.get("text", "")}
+        if t == "assistant.proactive":
+            return {"t": "proactive", "text": p.get("text", ""), "kind": p.get("kind", ""), "urgent": bool(p.get("urgent")), "time": _now()}
         if t == EventType.RESPONSE_GENERATED:
             return {"t": "reply", "text": p.get("text", ""), "ok": p.get("ok", True), "ms": p.get("ms"), "time": _now()}
         if t in (EventType.TOOL_STARTED, EventType.TOOL_COMPLETED, EventType.TOOL_FAILED):
@@ -391,6 +414,10 @@ class ShellServer:
             s.config.ai.model = info.name
             await self.broadcast({"t": "models", "models": self._chat_models(), "active": info.name})
             await self.broadcast({"t": "toast", "kind": "info", "text": f"Model: {info.name}"})
+        elif cmd == "idle":
+            activity = self.s.extras.get("activity")
+            if activity is not None:
+                await activity.set_idle(bool(msg.get("idle")))
         elif cmd == "config":
             path = s.config.paths.config_file
             if not path.exists():

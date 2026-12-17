@@ -24,7 +24,7 @@ from nexus.core.events import Event, EventType
 from nexus.core.state import AssistantState, ComponentHealth, HealthStatus
 from nexus.voice.audio_io import FRAME, SAMPLE_RATE, AudioCapture, AudioPlayer
 from nexus.voice.echo import SOURCE_NODE, EchoCanceller, EchoGate, PlaybackTrace, looks_like_echo
-from nexus.voice.tts import PiperTTS, SentenceBuffer
+from nexus.voice.tts import SentenceBuffer, make_tts
 from nexus.voice.vad import Segmenter, make_vad
 from nexus.voice.wake_word import KeywordMatcher, OpenWakeWordDetector
 
@@ -45,7 +45,13 @@ def chime(sample_rate: int) -> np.ndarray:
         env = np.minimum(1.0, np.minimum(t / 0.008, (dur - t) / 0.03))
         out.append(np.sin(2 * np.pi * freq * t) * env * 0.12)
     return (np.concatenate(out) * 32767).astype(np.int16)
-STOP_WORDS = re.compile(r"^\W*(stop|cancel|shut up|be quiet|quiet|never ?mind|enough|abort)\b", re.I)
+# Only a bare stop ("stop", "shut up please", "okay, enough"): "be quiet for an hour" or
+# "stop talking on your own" are requests and go to the model.
+STOP_WORDS = re.compile(
+    r"^\W*(?:(?:ok(?:ay)?|nexus|hey)\W+)*(stop|cancel|shut up|be quiet|quiet|never ?mind|enough|abort)"
+    r"(?:\W+(?:it|that|now|please|nexus|thanks|thank you))*\W*$",
+    re.I,
+)
 YES = re.compile(r"\b(yes|yeah|yep|sure|ok|okay|do it|go ahead|approve|confirm|affirmative|please do)\b", re.I)
 NO = re.compile(r"\b(no|nope|don't|do not|cancel|stop|deny|negative|never ?mind)\b", re.I)
 
@@ -62,7 +68,7 @@ class VoiceEngine:
         self.aec = EchoCanceller()
         self.player = AudioPlayer(cfg.audio.output_device, on_level=self._on_tts_level, trace=self.trace)
         self.player.volume = cfg.tts.volume
-        self.tts = PiperTTS(cfg.tts)
+        self.tts = make_tts(cfg.tts)
         self.segmenter = Segmenter(make_vad(), cfg.audio.vad_sensitivity, cfg.audio.end_silence_seconds, cfg.audio.max_utterance_seconds)
         self.matcher = KeywordMatcher(cfg.wakeword.keyword, cfg.wakeword.aliases)
         self.oww: OpenWakeWordDetector | None = None
@@ -97,8 +103,9 @@ class VoiceEngine:
                 self.tts_ok = True
             except Exception as exc:
                 why = str(exc)
-                log.exception("Piper failed to load")
-        await s.state.set_health(ComponentHealth("tts", HealthStatus.OK if self.tts_ok else HealthStatus.UNAVAILABLE, "Piper " + (why if self.tts_ok else f"unavailable: {why}")))
+                log.exception("Speech output failed to load")
+        engine = type(self.tts).__name__.replace("TTS", "")
+        await s.state.set_health(ComponentHealth("tts", HealthStatus.OK if self.tts_ok else HealthStatus.UNAVAILABLE, f"{engine} " + (why if self.tts_ok else f"unavailable: {why}")))
 
         self.player.start()
         await self._start_capture()
@@ -107,6 +114,7 @@ class VoiceEngine:
         self._unsubs = [
             s.bus.subscribe(EventType.RESPONSE_CHUNK, self._on_chunk),
             s.bus.subscribe(EventType.APPROVAL_REQUIRED, self._on_approval),
+            s.bus.subscribe("assistant.proactive", self._on_proactive),
             s.bus.subscribe("tool.approval_resolved", self._on_approval_resolved),
             s.bus.subscribe("voice.say", self._on_say),
         ]
@@ -399,6 +407,15 @@ class VoiceEngine:
             await asyncio.sleep(0.05)
             await self.player.wait_idle(15)
             await self.s.bus.publish(Event(EventType.TTS_FINISHED, {}, source="voice"))
+
+    async def _on_proactive(self, e: Event) -> None:
+        """NEXUS spoke up on its own: say it, then leave the follow-up window open so
+        the user can just answer ("ok, dim the screen")."""
+        if not e.payload.get("speak", True) or not self.tts_ok:
+            return
+        await self.say(str(e.payload.get("text", ""))[:600], wait=True)
+        if self.mode == "sleep":
+            await self._set_mode("followup")
 
     async def _on_say(self, e: Event) -> None:
         if not self.orch.busy:

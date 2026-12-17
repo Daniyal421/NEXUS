@@ -114,3 +114,67 @@ class PiperTTS:
         if not text:
             return np.zeros(0, dtype=np.int16)
         return await asyncio.to_thread(self._synth, text)
+
+
+class KokoroTTS:
+    """Kokoro-82M via kokoro-onnx: a far more natural voice than Piper, still local."""
+
+    def __init__(self, config: TTSConfig) -> None:
+        self.config = config
+        self._k = None
+        self.sample_rate = 24000
+
+    @property
+    def available(self) -> tuple[bool, str]:
+        if not self.config.enabled:
+            return False, "speech output disabled"
+        for f in (self.config.kokoro_model, self.config.kokoro_voices):
+            if not Path(f).expanduser().is_file():
+                return False, f"kokoro file not found: {Path(f).expanduser()}"
+        try:
+            import kokoro_onnx  # noqa: F401
+        except ImportError:
+            return False, "kokoro-onnx not installed"
+        return True, f"kokoro {self.config.kokoro_voice}"
+
+    def _load(self):
+        import onnxruntime as ort
+        from kokoro_onnx import Kokoro
+
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = max(1, self.config.kokoro_threads)  # leave cores for whisper
+        session = ort.InferenceSession(str(Path(self.config.kokoro_model).expanduser()), opts, providers=["CPUExecutionProvider"])
+        return Kokoro.from_session(session, str(Path(self.config.kokoro_voices).expanduser()))
+
+    async def load(self) -> None:
+        if self._k is not None:
+            return
+        self._k = await asyncio.to_thread(self._load)
+        log.info("Kokoro voice %s loaded (%d Hz)", self.config.kokoro_voice, self.sample_rate)
+
+    @property
+    def lang(self) -> str:
+        return "en-gb" if self.config.kokoro_voice[:1] == "b" else "en-us"
+
+    def _synth(self, text: str) -> np.ndarray:
+        audio, sr = self._k.create(text, voice=self.config.kokoro_voice, speed=max(0.5, min(2.0, self.config.speed)), lang=self.lang)  # type: ignore[union-attr]
+        self.sample_rate = sr
+        return (np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)
+
+    async def synthesize(self, text: str) -> np.ndarray:
+        await self.load()
+        text = speakable(text)
+        if not text:
+            return np.zeros(0, dtype=np.int16)
+        return await asyncio.to_thread(self._synth, text)
+
+
+def make_tts(config: TTSConfig):
+    """The configured engine, or Piper when Kokoro isn't set up."""
+    if config.engine == "kokoro":
+        k = KokoroTTS(config)
+        ok, why = k.available
+        if ok:
+            return k
+        log.warning("Kokoro unavailable (%s); using Piper", why)
+    return PiperTTS(config)

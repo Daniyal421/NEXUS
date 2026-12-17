@@ -112,11 +112,35 @@ class NexusRuntime:
 
             self._mirror = QuickshellMirror(s.bus)
 
+        await self._start_companion()
+
         if with_voice and s.config.voice.enabled:
             await self.start_voice()
 
         self._started = True
         await s.bus.publish(Event(EventType.APP_STARTED, {"tools": len(self.registry.all())}))
+
+    async def _start_companion(self) -> None:
+        """Notification listener, activity tracker and the proactive engine."""
+        s = self.services
+        c = s.config.companion
+        try:
+            from nexus.companion.activity import ActivityTracker
+            from nexus.companion.listener import NotificationListener
+            from nexus.companion.proactive import Proactive
+
+            if c.listen_to_notifications:
+                listener = NotificationListener(s, c.notification_memory)
+                await listener.start()
+                s.extras["listener"] = listener
+            activity = ActivityTracker(s)
+            await activity.start()
+            s.extras["activity"] = activity
+            proactive = Proactive(s, self.orchestrator, listener=s.extras.get("listener"), activity=activity)
+            await proactive.start()
+            s.extras["proactive"] = proactive
+        except Exception:
+            log.exception("Companion features failed to start")
 
     async def start_voice(self) -> bool:
         from nexus.voice.engine import VoiceEngine
@@ -127,6 +151,7 @@ class NexusRuntime:
             await self.services.stt.start()
             self.voice = VoiceEngine(self.services, self.orchestrator)
             await self.voice.start()
+            self.services.extras["voice"] = self.voice
             return True
         except Exception as exc:
             log.exception("Voice engine failed to start")
@@ -138,6 +163,7 @@ class NexusRuntime:
         if self.voice is not None:
             await self.voice.stop()
             self.voice = None
+            self.services.extras.pop("voice", None)
 
     async def _on_hyprland_event(self, name: str, data: str) -> None:
         if name in ("openwindow", "closewindow", "activewindow", "workspace"):
@@ -148,6 +174,15 @@ class NexusRuntime:
         await s.bus.publish(Event(EventType.APP_STOPPING))
         await self.orchestrator.cancel("shutting down")
         await self.stop_voice()
+        for key in ("proactive", "listener", "activity"):
+            part = s.extras.pop(key, None)
+            if part is not None:
+                try:
+                    await part.stop()
+                except Exception:
+                    pass
+        for job in list(s.extras.get("watches", ())):
+            job.cancel()
         if getattr(self, "_mirror", None):
             self._mirror.stop()
         if s.automation:

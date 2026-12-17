@@ -32,6 +32,17 @@ used or required.
   YouTube, play a video, and write an email into a Gmail draft for you to check.
   Sending it, buying, posting or deleting always asks you first. See
   [Browser control](#browser-control).
+- **Speak up on its own.** A morning briefing (weather, calendar, reminders,
+  unread mail, what you missed), "welcome back" with who messaged you, low
+  battery, full disk, reminders out loud, "your download's done", a nudge after
+  hours without a break or at 2am, and the odd remark. After it speaks you can
+  just answer. "Be quiet for an hour" / "stop talking on your own" to calm it.
+- **Know your day.** "What did I miss?", "what did I do today?", "what's the
+  weather?", "what's on my calendar?", "tell me when yay finishes",
+  "summarise what I copied".
+- **Run your devices.** Brightness, night light, Bluetooth headphones, Wi-Fi,
+  suspend/restart (asks), your phone over KDE Connect and Home Assistant.
+- **Sound human.** The Kokoro neural voice (British "George" by default).
 - **Write code.** "Write a Python script that…" is written offline by a local
   coding model (`qwen2.5-coder:3b`), saved and syntax-checked. Bigger jobs
   ("build me an app in ~/Projects/x", "fix the tests in ~/NEXUS, use Claude")

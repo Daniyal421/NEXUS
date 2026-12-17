@@ -1,0 +1,368 @@
+"""JARVIS features: notification listener, activity, proactive speech, companion and device tools, Kokoro."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import time
+from datetime import datetime
+from pathlib import Path
+
+import pytest
+
+from nexus.companion.activity import ActivityTracker, clean_title
+from nexus.companion.listener import NotificationListener, Seen, parse, redact
+from nexus.companion.proactive import Proactive, is_late
+from nexus.core.events import Event
+from nexus.core.orchestrator import Orchestrator
+from nexus.security.policy import RiskLevel
+from nexus.tools.base import ToolContext
+from nexus.tools.builtin import build_registry
+from tests.helpers import FakeProvider, make_services
+
+
+def _ctx(s):
+    return ToolContext(services=s, cancel=asyncio.Event(), trace_id="t")
+
+
+# ── listener ─────────────────────────────────────────────────────────────
+def _busctl(app, title, body, urgency=1):
+    return json.dumps({"type": "method_call", "member": "Notify", "payload": {"type": "susssasa{sv}i", "data": [
+        app, 0, "", title, body, [], {"urgency": {"type": "y", "data": urgency}}, -1]}})
+
+
+def test_listener_parses_busctl_json_and_hides_codes_and_secrets():
+    n = parse(_busctl("Discord", "Sam", "you coming <b>tonight</b>?"))
+    assert (n.app, n.title, n.body) == ("Discord", "Sam", "you coming tonight?")
+    assert "482913" not in parse(_busctl("Messages", "Bank", "Your verification code is 482913")).body
+    assert "sk-ant" not in redact("key sk-ant-api03-" + "a" * 40)
+    assert parse("not json") is None
+
+
+# ── activity ─────────────────────────────────────────────────────────────
+def test_activity_records_focus_segments_and_recaps_without_private_titles():
+    async def go():
+        s = make_services()
+        a = ActivityTracker(s)
+        await a.start()
+        t = time.time()
+        rows = [(t - 4000, t - 2200, "code", "main.py - NEXUS"), (t - 2200, t - 1000, "zen", clean_title("zen", "YouTube — Zen Browser")),
+                (t - 1000, t - 400, "zen", clean_title("zen", "Private Browsing — Zen Browser"))]
+        for r in rows:
+            await s.store.call(s.store.execute, "INSERT INTO activity(started_at, ended_at, app, title) VALUES (?,?,?,?)", r)
+        return await a.recap("today")
+
+    recap = asyncio.run(go())
+    apps = {x["app"]: x for x in recap["apps"]}
+    assert apps["code"]["minutes"] == 30 and apps["zen"]["minutes"] == 30
+    assert apps["zen"]["mostly"] == ["YouTube"], "browser suffix stripped, private window not recorded"
+    assert clean_title("keepassxc", "Passwords.kdbx") == ""
+
+
+def test_coming_back_after_a_long_break_resets_the_stretch():
+    async def go():
+        s = make_services()
+        a = ActivityTracker(s)
+        events = []
+        s.bus.subscribe("user.*", lambda e: events.append((e.type, e.payload)))
+        a.active_since = time.time() - 3 * 3600
+        await a.set_idle(True)
+        a.idle_since = time.time() - 900  # away 15 min
+        away = await a.set_idle(False)
+        await asyncio.sleep(0.05)
+        return a, away, events
+
+    a, away, events = asyncio.run(go())
+    assert 890 < away < 910 and a.stretch_minutes() < 1
+    assert events[-1][0] == "user.active" and events[-1][1]["away_seconds"] > 800
+
+
+# ── proactive gate ───────────────────────────────────────────────────────
+def _proactive(provider=None, **cfg):
+    s = make_services(provider or FakeProvider(["Battery's low, plug in."]), **cfg)
+    o = Orchestrator(s, build_registry([]))
+    p = Proactive(s, o)
+    said = []
+    s.bus.subscribe("assistant.proactive", lambda e: said.append(e.payload))
+    return s, p, said
+
+
+def test_proactive_speaks_in_its_own_words_and_records_it_in_the_conversation():
+    async def go():
+        s, p, said = _proactive()
+        text = await p.say("battery", {"percent": 18})
+        await asyncio.sleep(0.05)
+        history = p.orch.conversation.history()
+        return text, said, history
+
+    text, said, history = asyncio.run(go())
+    assert text == "Battery's low, plug in." and said[0]["kind"] == "battery"
+    assert history[-1].role == "assistant" and history[-1].content == text, "a reply to it has context"
+
+
+def test_reminders_and_messages_are_said_verbatim_without_the_model():
+    async def go():
+        s, p, said = _proactive()
+        r = await p.say("reminder", {"text": "call the dentist"})
+        return r, s.provider.calls
+
+    text, calls = asyncio.run(go())
+    assert text == "Reminder: call the dentist" and calls == []
+
+
+@pytest.mark.parametrize("setup, kind, expect", [
+    (lambda s, p: setattr(s.config.notifications, "muted", True), "reminder", None),
+    (lambda s, p: setattr(p, "quiet_until", time.time() + 600), "battery", None),
+    (lambda s, p: setattr(p, "quiet_until", time.time() + 600), "reminder", "Reminder: x"),
+    (lambda s, p: p._spoken.extend([time.time()] * 6), "battery", None),
+    (lambda s, p: p._spoken.extend([time.time()] * 6), "reminder", "Reminder: x"),
+    (lambda s, p: setattr(s.config.proactive, "enabled", False), "reminder", None),
+])
+def test_the_gate(setup, kind, expect):
+    async def go():
+        s, p, said = _proactive(FakeProvider(["Battery's low."]))
+        s.config.proactive.skip_when_fullscreen = False
+        setup(s, p)
+        return await p.say(kind, {"text": "x", "percent": 15})
+
+    result = asyncio.run(go())
+    assert (result is None) if expect is None else (result is not None and result.startswith(expect.split(":")[0]))
+
+
+def test_quiet_hours_hold_back_social_lines_but_not_urgent_ones():
+    async def go():
+        s, p, _ = _proactive(FakeProvider(["Stretch?"]))
+        s.config.notifications.quiet_hours_start = "00:00"
+        s.config.notifications.quiet_hours_end = "23:59"
+        return await p.say("break", {"hours": "3 hours"}), await p.say("reminder", {"text": "pills"})
+
+    social, urgent = asyncio.run(go())
+    assert social is None and urgent == "Reminder: pills"
+
+
+def test_battery_warns_once_per_threshold_while_discharging(monkeypatch):
+    levels = iter([(25, "Discharging"), (19, "Discharging"), (18, "Discharging"), (9, "Discharging"), (60, "Charging"), (19, "Discharging")])
+    monkeypatch.setattr("nexus.companion.proactive.battery", lambda: next(levels))
+
+    async def go():
+        s, p, said = _proactive(FakeProvider(["low"] * 6))
+        s.config.proactive.skip_when_fullscreen = False
+        for _ in range(6):
+            await p._check_battery()
+        await asyncio.sleep(0.05)
+        return said
+
+    said = asyncio.run(go())
+    assert len(said) == 3, [x["kind"] for x in said]  # 19 (≤20), 9 (≤10), and 19 again after charging
+
+
+def test_reminder_notifications_become_spoken_reminders():
+    async def go():
+        s, p, said = _proactive()
+        await p._on_notification_shown(Event("notification.shown", {"source": "automation", "title": "Reminder 12-18 09:00 dentist", "body": "call the dentist"}))
+        return said
+
+    assert asyncio.run(go())[0]["text"] == "Reminder: call the dentist"
+
+
+def test_message_bursts_become_one_line_and_skip_the_app_you_are_in(monkeypatch):
+    async def go():
+        s, p, said = _proactive()
+
+        async def fast(_):
+            return None
+        monkeypatch.setattr(asyncio, "sleep", fast)
+        p.activity = type("A", (), {"app": "vesktop"})()
+        await p._on_desktop_notification(Event("desktop.notification", {"app": "Discord", "title": "Sam", "body": "hi"}))
+        await p._on_desktop_notification(Event("desktop.notification", {"app": "Discord", "title": "Aisha", "body": "yo"}))
+        await p._on_desktop_notification(Event("desktop.notification", {"app": "vesktop", "title": "Raj", "body": "?"}))
+        await p._msg_flush
+        return said
+
+    said = asyncio.run(go())
+    assert len(said) == 1 and "2 on Discord from Aisha, Sam" in said[0]["text"] and "Raj" not in said[0]["text"]
+
+
+def test_late_night_window():
+    at = lambda t: datetime.fromisoformat(f"2026-12-18T{t}")
+    assert is_late(at("01:31"), "01:30") and not is_late(at("00:30"), "01:30") and not is_late(at("05:00"), "01:30")
+    assert is_late(at("23:50"), "23:45") and is_late(at("02:00"), "23:45") and not is_late(at("22:00"), "23:45")
+
+
+def test_once_per_day_survives_a_restart():
+    s, p, _ = _proactive()
+    assert p._once_per_day("briefed") and not p._once_per_day("briefed")
+    p2 = Proactive(s, p.orch)
+    assert not p2._once_per_day("briefed")
+
+
+# ── tools ────────────────────────────────────────────────────────────────
+def test_weather_asks_only_for_places_other_than_home():
+    reg = build_registry([])
+    t = reg.get("get_weather")
+    s = make_services(companion__location="Pune")
+    assert t.assess(t.Args(), s).level == RiskLevel.READ_ONLY
+    assert t.assess(t.Args(place="pune"), s).level == RiskLevel.READ_ONLY
+    assert t.assess(t.Args(place="Tokyo"), s).level == RiskLevel.SENSITIVE
+    s2 = make_services()
+    r = asyncio.run(t.run(t.Args(), _ctx(s2)))
+    assert not r.ok and "set_location" in r.summary
+
+
+def test_set_location_saves_to_the_config_file(tmp_path):
+    import dataclasses
+
+    s = make_services()
+    s.config.paths = dataclasses.replace(s.config.paths, config_dir=tmp_path)
+    t = build_registry([]).get("set_location")
+    r = asyncio.run(t.run(t.Args(place="Pune, India"), _ctx(s)))
+    assert r.ok and s.config.companion.location == "Pune, India"
+    assert 'location = "Pune, India"' in (tmp_path / "config.toml").read_text()
+
+
+def test_watch_job_reports_when_a_download_finishes(tmp_path, monkeypatch):
+    from nexus.tools import companion_tools as ct
+
+    target = tmp_path / "big.iso"
+    part = tmp_path / "big.iso.part"
+    part.write_text("x")
+    real_sleep = asyncio.sleep
+
+    async def fast(_):
+        await real_sleep(0)
+    monkeypatch.setattr(ct.asyncio, "sleep", fast)
+
+    async def go():
+        s, p, said = _proactive(security__allowed_roots=[str(tmp_path)])
+        s.extras["proactive"] = p
+        t = ct.WatchJob()
+        r = await t.run(t.Args(kind="file", target=str(target), message="Your ISO is downloaded."), _ctx(s))
+        for _ in range(20):
+            await real_sleep(0)
+        part.rename(target)
+        for _ in range(200):
+            await real_sleep(0)
+            if said:
+                break
+        return r, said
+
+    r, said = asyncio.run(go())
+    assert r.ok and said and said[0]["text"] == "Your ISO is downloaded."
+
+
+def test_watch_job_rejects_unknown_processes():
+    from nexus.tools.companion_tools import WatchJob
+
+    r = asyncio.run(WatchJob().run(WatchJob.Args(target="definitely-not-running-xyz"), _ctx(make_services())))
+    assert not r.ok
+
+
+def test_clipboard_refuses_secrets(monkeypatch):
+    from nexus.core import process
+    from nexus.tools.companion_tools import GetClipboard
+
+    async def fake_run(argv, **kw):
+        return process.ProcessResult(argv, 0, "hunter2 sk-ant-api03-" + "b" * 40, "")
+    monkeypatch.setattr(process, "run", fake_run)
+    r = asyncio.run(GetClipboard().run(GetClipboard.Args(), _ctx(make_services())))
+    assert not r.ok and "password" in r.summary
+
+
+def test_brightness_builds_the_right_command(monkeypatch):
+    from nexus.core import process
+    from nexus.tools.devices import SetBrightness
+
+    seen = []
+
+    async def fake_run(argv, **kw):
+        seen.append(argv)
+        return process.ProcessResult(argv, 0, "amdgpu_bl1,backlight,120,40%,300", "")
+    monkeypatch.setattr(process, "run", fake_run)
+    r = asyncio.run(SetBrightness().run(SetBrightness.Args(percent=40), _ctx(make_services())))
+    assert r.ok and seen[-1] == ["brightnessctl", "--class=backlight", "-m", "set", "40%"] and "40%" in r.summary
+
+
+def test_power_and_sms_always_ask():
+    reg = build_registry([])
+    s = make_services()
+    power = reg.get("power_action")
+    assert power.assess(power.Args(action="poweroff"), s).level == RiskLevel.DESTRUCTIVE
+    assert power.assess(power.Args(action="suspend"), s).level == RiskLevel.SENSITIVE
+    phone = reg.get("phone")
+    assert phone.assess(phone.Args(action="sms", to="+1", text="hi"), s).level == RiskLevel.DESTRUCTIVE
+    assert reg.get("wifi_connect").risk == RiskLevel.SENSITIVE
+
+
+def test_proactive_control_quiet_and_off(tmp_path):
+    from nexus.tools.companion_tools import ProactiveControl
+
+    async def go():
+        import dataclasses
+
+        s, p, _ = _proactive()
+        s.config.paths = dataclasses.replace(s.config.paths, config_dir=tmp_path)
+        s.extras["proactive"] = p
+        t = ProactiveControl()
+        await t.run(t.Args(action="quiet", minutes=30), _ctx(s))
+        quiet = p.quiet_until - time.time()
+        await t.run(t.Args(action="off"), _ctx(s))
+        return quiet, s.config.proactive.enabled, (tmp_path / "config.toml").read_text()
+
+    quiet, enabled, saved = asyncio.run(go())
+    assert 1700 < quiet <= 1800 and not enabled and "enabled = false" in saved
+
+
+def test_requests_starting_with_stop_words_are_not_swallowed():
+    from nexus.voice.engine import STOP_WORDS
+
+    assert STOP_WORDS.match("stop") and STOP_WORDS.match("Okay, shut up please.")
+    for request in ("be quiet for an hour", "stop talking on your own", "cancel my 3pm reminder"):
+        assert not STOP_WORDS.match(request)
+
+
+# ── Kokoro ───────────────────────────────────────────────────────────────
+def test_kokoro_falls_back_to_piper_when_its_files_are_missing(tmp_path):
+    from nexus.core.config import load_config
+    from nexus.voice.tts import KokoroTTS, PiperTTS, make_tts
+
+    cfg = load_config().voice.tts
+    cfg.kokoro_model = str(tmp_path / "missing.onnx")
+    assert isinstance(make_tts(cfg), PiperTTS)
+    cfg.engine = "kokoro"
+    cfg.kokoro_model = load_config().voice.tts.kokoro_model
+    if Path(cfg.kokoro_model).expanduser().is_file():
+        assert isinstance(make_tts(cfg), KokoroTTS)
+
+
+def test_calendar_reads_local_ics_with_recurring_events(tmp_path):
+    from datetime import timedelta
+
+    from nexus.companion import calendar as cal
+
+    today = datetime.now().astimezone()
+    start = (today - timedelta(days=7)).replace(hour=10, minute=0, second=0, microsecond=0)
+    ics = tmp_path / "me.ics"
+    ics.write_text(
+        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:test\r\nBEGIN:VEVENT\r\nUID:1\r\n"
+        f"DTSTART:{start.astimezone(__import__('datetime').timezone.utc):%Y%m%dT%H%M%SZ}\r\n"
+        f"DTEND:{(start + timedelta(minutes=30)).astimezone(__import__('datetime').timezone.utc):%Y%m%dT%H%M%SZ}\r\n"
+        "RRULE:FREQ=DAILY\r\nSUMMARY:Standup\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n")
+    cfg = make_services(companion__calendar_files=[str(ics)], companion__calendar_url_file=str(tmp_path / "none")).config.companion
+    assert cal.configured(cfg)
+    events = asyncio.run(cal.day_agenda(cfg, "tomorrow"))
+    assert [e["title"] for e in events] == ["Standup"]
+    assert cal.describe(events[0]).endswith("Standup") and ":" in cal.describe(events[0])
+
+
+def test_a_long_stretch_in_one_window_is_saved_periodically():
+    async def go():
+        s = make_services()
+        a = ActivityTracker(s)
+        await a.start()
+        a.app, a.title = "code", "main.py"
+        a._seg_start = time.time() - 400
+        await a.tick()
+        return await s.store.call(s.store.query, "SELECT app, ended_at - started_at AS d FROM activity")
+
+    rows = asyncio.run(go())
+    assert len(rows) == 1 and rows[0]["app"] == "code" and rows[0]["d"] >= 399

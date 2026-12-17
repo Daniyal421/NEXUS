@@ -64,6 +64,10 @@ Singleton {
     signal controlCommand(string command, string page)
     signal wakeDetected()
     signal requestStarted()
+    signal proactive()
+    property string headsUp: ""        // kind of the last unprompted message (cleared by the next request)
+
+    function reportIdle(idle) { send({ cmd: "idle", idle: idle }); }
 
     function send(obj) {
         if (!online)
@@ -183,6 +187,7 @@ Singleton {
             steps.clear();
             active = true;
             conversation.append({ role: "user", text: request, time: m.time || "", tools: "", ok: true });
+            headsUp = "";
             requestStarted();
             break;
         case "chunk":
@@ -205,6 +210,20 @@ Singleton {
             }
             if (reply !== "")
                 conversation.append({ role: "assistant", text: reply, time: m.time || "", tools: done.join("\n"), ok: replyOk });
+            break;
+        }
+        case "proactive": {
+            // NEXUS spoke up on its own
+            request = "";
+            heard = "";
+            streaming = "";
+            steps.clear();
+            reply = m.text || "";
+            replyOk = true;
+            headsUp = m.kind || "heads-up";
+            finishedAt = Date.now();
+            conversation.append({ role: "assistant", text: reply, time: m.time || "", tools: "", ok: true });
+            proactive();
             break;
         }
         case "tool": {

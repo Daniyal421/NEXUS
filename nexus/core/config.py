@@ -89,6 +89,15 @@ class STTConfig:
 @dataclass(slots=True)
 class TTSConfig:
     enabled: bool = True
+    # kokoro: natural neural voice (~0.5 s for a short sentence on the CPU).
+    # piper: older, robotic but instant. Kokoro falls back to Piper if its files are missing.
+    engine: str = "kokoro"
+    kokoro_model: str = "~/.local/share/nexus/voices/kokoro/kokoro-v1.0.onnx"
+    kokoro_voices: str = "~/.local/share/nexus/voices/kokoro/voices-v1.0.bin"
+    # British: bm_george bm_lewis bm_daniel bm_fable bf_emma bf_isabella bf_alice bf_lily
+    # American: am_michael am_adam am_onyx af_heart af_bella … (lang follows the prefix)
+    kokoro_voice: str = "bm_george"
+    kokoro_threads: int = 6
     voice_path: str = "~/.local/share/nexus/voices/en_GB-alan-medium.onnx"
     speed: float = 1.0
     volume: float = 1.0
@@ -186,6 +195,47 @@ class NotificationsConfig:
 
 
 @dataclass(slots=True)
+class ProactiveConfig:
+    """NEXUS speaking up on its own. Quiet hours / mute come from [notifications]."""
+    enabled: bool = True
+    speak: bool = True  # false: show the card only
+    max_per_hour: int = 6  # urgent ones (battery critical, reminders) don't count
+    skip_when_fullscreen: bool = True  # games, films: only urgent ones get through
+    phrase_with_model: bool = True  # say it in its own words (falls back to a template)
+    battery_warn_percent: list[int] = field(default_factory=lambda: [20, 10, 5])
+    disk_warn_percent: int = 92
+    reminders: bool = True  # speak reminders, not just a desktop notification
+    welcome_back_minutes: int = 20  # away this long → "welcome back" + what you missed (0 = off)
+    morning_briefing: bool = True  # first time you're around each morning
+    break_after_minutes: int = 150  # nudge after this long at the screen without a break (0 = off)
+    late_night_after: str = "01:30"  # one "it's late" nudge per night ("" = off)
+    small_talk_per_day: int = 2  # occasional unprompted remark about what you're doing (0 = off)
+    announce_messages: bool = True  # say who messaged you (chat apps' notifications)
+    announce_message_text: bool = False  # also read the message itself out loud
+    message_apps: list[str] = field(default_factory=lambda: [
+        "discord", "vesktop", "telegram", "whatsapp", "signal", "slack", "element", "thunderbird", "kdeconnect", "teams",
+    ])
+
+
+@dataclass(slots=True)
+class CompanionConfig:
+    # Where you are, for weather. Setting it is your consent to send the place name
+    # (geocoding) and its coordinates (forecast) to open-meteo.com. Empty = ask.
+    location: str = ""
+    temperature_unit: str = "celsius"
+    # Your calendars: local .ics files, or a file holding a private iCal URL (kept out
+    # of this config because the URL is a credential). See CONFIGURATION.md.
+    calendar_files: list[str] = field(default_factory=list)
+    calendar_url_file: str = "~/.config/nexus/calendar-url"
+    listen_to_notifications: bool = True  # remember desktop notifications (in memory only) for "what did I miss?"
+    notification_memory: int = 200
+    activity_log: bool = True  # which app you used when, for "what did I do today?" (local, 14 days)
+    activity_retention_days: int = 14
+    home_assistant_url: str = ""  # e.g. http://homeassistant.local:8123 ; token from NEXUS_HASS_TOKEN or the file below
+    home_assistant_token_file: str = "~/.config/nexus/hass-token"
+
+
+@dataclass(slots=True)
 class CodingConfig:
     # Small, single-file code is written locally by this model (offline).
     local_model: str = "qwen2.5-coder:3b"
@@ -233,6 +283,8 @@ class NexusConfig:
     notifications: NotificationsConfig = field(default_factory=NotificationsConfig)
     automation: AutomationConfig = field(default_factory=AutomationConfig)
     coding: CodingConfig = field(default_factory=CodingConfig)
+    proactive: ProactiveConfig = field(default_factory=ProactiveConfig)
+    companion: CompanionConfig = field(default_factory=CompanionConfig)
     ui: UIConfig = field(default_factory=UIConfig)
 
     # Not loaded from TOML; attached by load_config().
@@ -380,6 +432,8 @@ def _validate(config: NexusConfig) -> None:
         raise ConfigError("vision.capture_permission must be ask, allow or deny")
     if config.ui.mode not in {"compact", "expanded", "floating"}:
         raise ConfigError("ui.mode must be compact, expanded or floating")
+    if config.voice.tts.engine not in {"kokoro", "piper"}:
+        raise ConfigError("voice.tts.engine must be kokoro or piper")
     if config.voice.ack not in {"chime", "voice", "none"}:
         raise ConfigError("voice.ack must be chime, voice or none")
     if config.ui.frontend not in {"shell", "window"}:

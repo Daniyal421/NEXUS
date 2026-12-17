@@ -13,6 +13,8 @@ MODULES = [
     "nexus.tools.system",
     "nexus.tools.terminal",
     "nexus.tools.coding",
+    "nexus.tools.companion_tools",
+    "nexus.tools.devices",
     "nexus.tools.development",
     "nexus.tools.web",
     "nexus.tools.memory_tools",

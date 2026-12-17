@@ -73,9 +73,9 @@ async def run_benchmark() -> list[tuple[str, str]]:
             out.append(("whisper", "skipped (unavailable or no sample)"))
 
         # Text-to-speech
-        from nexus.voice.tts import PiperTTS
+        from nexus.voice.tts import make_tts
 
-        tts = PiperTTS(s.config.voice.tts)
+        tts = make_tts(s.config.voice.tts)
         if tts.available[0]:
             t = time.perf_counter()
             await tts.load()

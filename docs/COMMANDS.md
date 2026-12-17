@@ -18,7 +18,31 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 | Nexus, what time is it? | Wake word and request in one breath. |
 | stop  /  cancel  /  never mind | Stops speech and the current request (completed steps are kept). |
 | yes  /  no | Answers an “Allow this?” question out loud. |
-| (just keep talking) | For a few seconds after a reply it still listens for a follow-up — no wake word needed. |
+| (just keep talking) | For 12 seconds after a reply it still listens for a follow-up — no wake word needed. |
+
+## Your day
+
+| Say | What happens |
+|---|---|
+| morning  /  brief me  /  catch me up | Weather, calendar, reminders, unread Gmail, missed notifications, unfinished tasks. |
+| what's the weather?  /  will it rain tomorrow? | Open-Meteo forecast for your saved city (no account). *Asks: Asks first for a city that isn't your saved one.* |
+| I live in Pune | Saves your city for weather and briefings. |
+| what's on my calendar tomorrow? | Reads your calendar (set up an iCal link first, see CONFIGURATION.md). |
+| what did I miss?  /  any messages? | Notifications that came in (kept in memory only, codes and secrets hidden). |
+| what did I do today?  /  how long was I on Discord? | Apps and time from the local activity log. |
+| tell me when the yay update finishes | Watches a program or download and says so when it's done. |
+| summarise what I copied  /  copy that link | Reads or sets the clipboard (refuses passwords and keys). |
+
+## When NEXUS speaks up on its own
+
+| Say | What happens |
+|---|---|
+| (it says) Morning. It's 14 degrees… | A briefing the first time you're around each morning. |
+| (it says) Welcome back, Sam messaged… | After you've been away 20+ minutes, with what you missed. |
+| (it says) Battery's at 10%  /  Standup in 10 minutes | Battery, disk, reminders, calendar, finished jobs, who messaged you, breaks, late nights and the odd remark. Never during fullscreen games or films unless urgent. |
+| be quiet for an hour  /  shush till 6 | Only urgent things (reminders, battery) for that long. |
+| stop talking on your own  /  you can talk again | Turns unprompted speech off or back on. |
+| (after it speaks, just answer) | The follow-up window opens, so you can reply without the wake word. |
 
 ## Browser (your Zen)
 
@@ -124,6 +148,20 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 | what changed in ~/NEXUS? | Git branch, changes, recent commits. |
 | run the tests in ~/NEXUS | Detects and runs the test suite. *Asks: Asks first.* |
 | are all dependencies installed for this project? | Checks manifests vs. installed packages. |
+
+## Devices
+
+| Say | What happens |
+|---|---|
+| brighter  /  set the screen to 40%  /  keyboard light off | Screen and keyboard backlight. |
+| night light on | Warm screen tint (hyprsunset). |
+| connect my Airdopes  /  disconnect the headphones | Paired Bluetooth devices by name. |
+| what's connected over Bluetooth?  /  turn Bluetooth off | Lists devices or switches the radio. |
+| what Wi-Fi networks are around?  /  switch to 2ND FLOOR _5G | Lists networks; joins saved ones. *Asks: Asks before switching networks.* |
+| lock the screen | Needs hyprlock, swaylock or gtklock. |
+| suspend  /  restart  /  shut down | Power actions. *Asks: Always asks.* |
+| ring my phone  /  send this link to my phone  /  text Mum I'm late | Your phone over KDE Connect (install kdeconnect first). *Asks: Asks for sharing and texts.* |
+| turn off the bedroom lamp | Home Assistant, if you set it up. |
 
 ## Web research
 

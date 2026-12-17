@@ -53,6 +53,11 @@ timeout_seconds = 60.0
 
 [voice.tts]
 enabled = true
+engine = "kokoro"
+kokoro_model = "~/.local/share/nexus/voices/kokoro/kokoro-v1.0.onnx"
+kokoro_voices = "~/.local/share/nexus/voices/kokoro/voices-v1.0.bin"
+kokoro_voice = "bm_george"
+kokoro_threads = 6
 voice_path = "~/.local/share/nexus/voices/en_GB-alan-medium.onnx"
 speed = 1.0
 volume = 1.0
@@ -125,6 +130,51 @@ local_max_lines = 400
 claude_enabled = true
 claude_command = "claude"
 terminal = "kitty"
+
+[proactive]
+enabled = true
+speak = true
+max_per_hour = 6
+skip_when_fullscreen = true
+phrase_with_model = true
+battery_warn_percent = [
+    20,
+    10,
+    5,
+]
+disk_warn_percent = 92
+reminders = true
+welcome_back_minutes = 20
+morning_briefing = true
+break_after_minutes = 150
+late_night_after = "01:30"
+small_talk_per_day = 2
+announce_messages = true
+announce_message_text = false
+message_apps = [
+    "discord",
+    "vesktop",
+    "telegram",
+    "whatsapp",
+    "signal",
+    "slack",
+    "element",
+    "thunderbird",
+    "kdeconnect",
+    "teams",
+]
+
+[companion]
+location = ""
+temperature_unit = "celsius"
+calendar_files = []
+calendar_url_file = "~/.config/nexus/calendar-url"
+listen_to_notifications = true
+notification_memory = 200
+activity_log = true
+activity_retention_days = 14
+home_assistant_url = ""
+home_assistant_token_file = "~/.config/nexus/hass-token"
 
 [ui]
 mode = "compact"

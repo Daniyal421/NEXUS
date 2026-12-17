@@ -21,6 +21,13 @@ Scope {
     Connections {
         target: Backend
         function onRequestStarted() { shell.dismissed = false; }
+        function onProactive() {
+            // NEXUS spoke up on its own: drop the card down for a while
+            shell.dismissed = false;
+            shell.lingering = true;
+            lingerTimer.interval = Math.min(25000, 9000 + Backend.reply.length * 50);
+            lingerTimer.restart();
+        }
         function onWakeDetected() { shell.dismissed = false; }
         function onActiveChanged() {
             if (!Backend.active && Backend.reply !== "") {
@@ -36,6 +43,19 @@ Scope {
             else if (command === "expand") sidebar.show(page);
             else if (command === "compact") sidebar.open = false;
         }
+    }
+
+    // Away/back detection for "welcome back", breaks and the activity log.
+    // ext-idle-notify respects idle inhibitors (video players), so a film doesn't count as away.
+    IdleMonitor {
+        id: idle
+        timeout: 180
+        respectInhibitors: true
+        onIsIdleChanged: Backend.reportIdle(isIdle)
+    }
+    Connections {
+        target: Backend
+        function onOnlineChanged() { if (Backend.online) Backend.reportIdle(idle.isIdle); }
     }
 
     Timer {

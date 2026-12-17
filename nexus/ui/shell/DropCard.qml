@@ -62,6 +62,7 @@ Rectangle {
                         : Backend.listening ? "listening"
                         : Backend.speaking ? "speaking"
                         : Backend.working ? "working"
+                        : Backend.headsUp !== "" ? "heads-up"
                         : (Backend.replyOk ? "done" : "finished with problems")
                     color: Theme.textTertiary
                     font.family: Theme.font
