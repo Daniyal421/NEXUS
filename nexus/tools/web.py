@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import html
 import ipaddress
 import re
@@ -68,6 +69,21 @@ def _public_host(host: str) -> bool:
     return True
 
 
+class PrivateAddressRefused(RuntimeError):
+    pass
+
+
+async def _check_each_hop(request: httpx.Request) -> None:
+    """httpx request hook: runs for the first request *and every redirect hop*."""
+    host = request.url.host
+    if request.url.scheme not in ("http", "https") or not host or not await asyncio.to_thread(_public_host, host):
+        raise PrivateAddressRefused(f"refusing to fetch {request.url.scheme}://{host} (local, private or non-http address)")
+
+
+def safe_client(**kwargs) -> httpx.AsyncClient:
+    return httpx.AsyncClient(headers={"User-Agent": UA}, event_hooks={"request": [_check_each_hop]}, **kwargs)
+
+
 def _web_ok(s) -> tuple[bool, str]:
     return (s.config.tools.web_access, "web access disabled in settings (tools.web_access)")
 
@@ -93,7 +109,7 @@ class SearchWeb(Tool):
         return f"web search: {args.query!r}"
 
     async def run(self, args, ctx):
-        async with httpx.AsyncClient(timeout=15, headers={"User-Agent": UA}, follow_redirects=True) as client:
+        async with safe_client(timeout=15, follow_redirects=True) as client:
             r = await client.post("https://html.duckduckgo.com/html/", data={"q": args.query})
         if r.status_code != 200:
             return ToolResult.failure(f"search failed: HTTP {r.status_code}")
@@ -137,17 +153,24 @@ class FetchWebpage(Tool):
             return ToolResult.failure("only http(s) URLs")
         if not _public_host(url.hostname):
             return ToolResult.failure("refusing to fetch local or private network addresses")
-        async with httpx.AsyncClient(timeout=20, headers={"User-Agent": UA}, follow_redirects=True, max_redirects=5) as client:
-            async with client.stream("GET", url.geturl()) as r:
-                if r.url.host and not _public_host(r.url.host):
-                    return ToolResult.failure("redirected to a private address; refused")
+        try:
+            body, ctype, status, final_url = await self._fetch(url.geturl())
+        except PrivateAddressRefused as exc:
+            return ToolResult.failure(str(exc))
+        return self._result(body, ctype, status, final_url, args)
+
+    async def _fetch(self, url: str) -> tuple[bytes, str, int, str]:
+        async with safe_client(timeout=20, follow_redirects=True, max_redirects=5) as client:
+            async with client.stream("GET", url) as r:
                 body = b""
                 async for chunk in r.aiter_bytes():
                     body += chunk
                     if len(body) > 3_000_000:
                         break
-                ctype = r.headers.get("content-type", "")
-                status = r.status_code
+                return body, r.headers.get("content-type", ""), r.status_code, str(r.url)
+
+    def _result(self, body: bytes, ctype: str, status: int, final_url: str, args) -> ToolResult:
+        url = urlparse(final_url)
         if status >= 400:
             return ToolResult.failure(f"HTTP {status}")
         text = body.decode(errors="replace")

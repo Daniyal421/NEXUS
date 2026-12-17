@@ -7,8 +7,38 @@ from typing import Literal
 from pydantic import Field
 
 from nexus.desktop.hyprland import HyprlandError
-from nexus.security.policy import Assessment, RiskLevel
+from nexus.security.policy import Assessment, PermissionDenied, RiskLevel
 from nexus.tools.base import Tool, ToolArgs, ToolResult
+
+
+class SensitiveCaptureRefused(PermissionDenied):
+    pass
+
+
+async def guarded_capture(ctx, target: str):
+    """Capture, but never a sensitive-looking window without explicit, separate consent.
+
+    Applies even with ``vision.capture_permission = "allow"``: a focused password
+    manager, banking or login window needs its own level-3 approval, and is
+    refused outright when nobody is present to approve.
+    """
+    from nexus.security.approval import ApprovalRequest
+
+    s = ctx.services
+    p = s.perception
+    title = await p.focused_title()
+    if p.looks_sensitive(title):
+        if not ctx.interactive:
+            s.audit.record(event="denied", tool="screen_capture", args={"window": title}, level=3, reason="sensitive window, no user present")
+            raise SensitiveCaptureRefused(f"the focused window ('{title}') looks sensitive; not captured")
+        approved = await s.approvals.request(ApprovalRequest(
+            tool="screen_capture", summary=f"capture the screen while '{title}' is focused", level=3,
+            reason="this window may show passwords, keys or financial data", arguments={"window": title},
+        ))
+        s.audit.record(event="approval", tool="screen_capture", args={"window": title}, level=3, approved=approved)
+        if not approved:
+            raise SensitiveCaptureRefused(f"the user declined capturing '{title}'")
+    return await p.capture(target)
 
 
 def _capture_assessment(s, target: str) -> Assessment:
@@ -38,13 +68,8 @@ class AnalyseScreen(Tool):
 
     async def run(self, args, ctx):
         p = ctx.services.perception
-        title = await p.focused_title()
-        if p.looks_sensitive(title) and ctx.services.config.vision.capture_permission != "allow":
-            # The focused window looks sensitive; ask() already covered approval at level ≥2, but say so.
-            note = f" (note: focused window '{title}' may contain sensitive data)"
-        else:
-            note = ""
-        cap = await p.capture(args.target)
+        note = ""
+        cap = await guarded_capture(ctx, args.target)
         try:
             result = await p.analyse(cap.path, args.question)
         finally:
@@ -75,7 +100,7 @@ class ReadScreenText(Tool):
 
     async def run(self, args, ctx):
         p = ctx.services.perception
-        cap = await p.capture(args.target)
+        cap = await guarded_capture(ctx, args.target)
         try:
             lines = await p.ocr(cap.path)
         finally:
@@ -108,7 +133,7 @@ class FindOnScreen(Tool):
 
     async def run(self, args, ctx):
         s = ctx.services
-        cap = await s.perception.capture("screen")
+        cap = await guarded_capture(ctx, "screen")
         try:
             lines = await s.perception.ocr(cap.path)
         finally:
@@ -219,7 +244,7 @@ class CaptureScreenshot(Tool):
         from pathlib import Path
         import shutil
 
-        cap = await ctx.services.perception.capture(args.target)
+        cap = await guarded_capture(ctx, args.target)
         dest_dir = Path.home() / "Pictures" / "Screenshots"
         dest_dir.mkdir(parents=True, exist_ok=True)
         dest = dest_dir / f"nexus-{datetime.now():%Y%m%d-%H%M%S}.png"

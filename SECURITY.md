@@ -1,32 +1,87 @@
 # Security
 
-## Target model (Phase 2 onwards)
+NEXUS can act on your computer, so the rule is simple: **the language model
+proposes; code decides.** Permissions are enforced by `security/policy.py` and
+`tools/executor.py`, independently of anything the model says.
 
-Every tool declares a risk level. A policy engine, independent of the language
-model, decides whether to run it, ask, or refuse:
+## Risk levels
 
 | Level | Meaning | Examples | Default |
 |---|---|---|---|
-| 0 | Read-only | list windows, read an approved file, system info | run |
-| 1 | Reversible | open an app, focus a window, create a temp file | run (`security.auto_approve_level = 1`) |
-| 2 | Sensitive modification | edit files, install packages, project config | ask every time |
-| 3 | Destructive / external / privileged | delete, system config, sudo, send data out | ask every time; never auto-approvable |
+| 0 | Read-only | list windows, read a file, disk usage, `git status` | runs |
+| 1 | Reversible | open an app, focus a window, create a *new* file, set volume | runs (`auto_approve_level = 1`) |
+| 2 | Changes your session or files | close a window, edit/move a file, type keys, web requests, routines | asks every time |
+| 3 | Destructive, privileged or external | delete (to trash), `sudo`, `pacman -S`, shells, `git push`, reading key files | **always asks; cannot be auto-approved or put in a routine** |
 
-Rules that hold regardless of model output:
-- Model output is untrusted. Tool arguments are schema-validated before anything runs.
-- Approval comes only from the user (UI, keyboard or voice confirmation). Tool code and the model cannot grant it.
-- Filesystem tools are confined to `security.allowed_roots`, with paths resolved and symlinks followed before the check.
-- Subprocesses take argument arrays (no shell strings), have timeouts and capped output, and are logged.
-- Sensitive actions are appended to `~/.local/state/nexus/audit.jsonl`.
-- Logs redact tokens, API keys, bearer headers, passwords and private keys.
-- No network listener is opened. The UI bridge is a Unix socket under `$XDG_RUNTIME_DIR`.
-- Memory never stores secrets (Phase 5 adds a filter before storage).
+How a call is decided:
+1. Arguments are validated against the tool's schema. Invalid calls never run.
+2. The tool assesses the *specific* call and may raise its level, never lower
+   it. For example, `run_command("ls")` is level 0, but `run_command("rm -r x")`
+   is level 3.
+3. Policy: a disabled tool or a `deny` override is refused. Level 3 asks. Up to
+   `auto_approve_level` runs. Otherwise it asks.
+4. Approval comes only from you: the approval card (Allow/Deny,
+   Enter/Esc), the terminal prompt, or a spoken "yes"/"no". If nobody answers
+   within `approval_timeout_seconds`, the action is denied. The model cannot
+   approve anything, and a reply claiming an action that no tool performed is
+   withdrawn.
+5. It runs with a timeout and an output cap. The outcome is audited.
 
-## Current state and known gaps (honest)
+## Specific protections
 
-- **Gap:** the legacy `brain/tool_agent.py` calls `close_application` with
-  `confirmed=True` itself, so closing a window skips confirmation. Four tests
-  covering confirmation are marked strict-xfail to record this. Phase 2's
-  policy engine removes it.
-- The current permission model is `safe / confirm / blocked` in `core/permissions.py`; levels 0–3 arrive in Phase 2.
-- Implemented now: log redaction, the single-instance lock, `0700` permissions on NEXUS's data directories, and an app-launch allowlist in `tools/applications.py`.
+- **Commands:** no shell. Commands are parsed with `shlex`; `; & | < >`, `$(…)`
+  and backticks are rejected. Shell interpreters, `find -delete/-exec`,
+  privileged commands and package managers are level 3. Child processes get a
+  clean environment with secret-looking variables removed, and the whole
+  process group is killed on timeout or cancel.
+- **Files:** all paths are resolved (symlinks followed) and must sit under
+  `security.allowed_roots`. Sensitive files (`.ssh`, `.gnupg`, keyrings,
+  browser profiles, `*.pem`, `*.key(s)`, `.env`, `token.txt`, `.netrc`, …):
+  reading them is level 3 and writing them is always refused. Deletion moves to
+  the trash (`gio trash`) and refuses root and home directories. `edit_file`
+  keeps a backup in `~/.cache/nexus/backups`.
+- **Web:** only http/https. Requests to private, loopback and link-local
+  addresses are refused, including after redirects. Can be turned off
+  (`tools.web_access = false`).
+- **Screen:** captures happen only on request (`vision.capture_permission =
+  ask` by default). Screenshots are temporary files, deleted after analysis;
+  saving one needs `save_screenshot`. If the focused window looks like a
+  password manager, banking, login or private-browsing window, capture needs a
+  separate level-3 approval, even with `capture_permission = "allow"`. It is
+  refused outright when nobody is present (routines).
+- **Memory:** text that looks like a password, token, private key or
+  high-entropy secret is refused before storage. All memories can be viewed,
+  edited, exported and deleted from the Memory page.
+- **Automation:** routines are validated. They cannot contain level 3 tools or
+  tools that create or modify routines, so no persistence can be created
+  silently. They run only tools listed in their own definition; anything
+  needing approval during an unattended run is denied.
+- **Local control:** a Unix socket at `$XDG_RUNTIME_DIR/nexus/control.sock`
+  (directory 0700, socket 0600). The peer's uid is checked with `SO_PEERCRED`.
+  No TCP listener exists. whisper-server binds to 127.0.0.1 only.
+- **Data at rest:** the database and audit log are mode 600 and NEXUS
+  directories are 0700. Logs and the audit log redact tokens, keys, bearer
+  headers and passwords.
+- **Startup:** NEXUS never installs packages or changes system configuration.
+  `nexus --install-service` writes only a *user* unit, shows it first, and asks.
+
+## Audit log
+
+`~/.local/state/nexus/audit.jsonl` has one JSON object per line. It records:
+- every denied call;
+- every approval request with its answer, including cancelled ones;
+- every executed action at level 1 or above;
+- every failure.
+
+The last 30 entries are shown on the Diagnostics page.
+
+## Known limits
+
+- The approval card shows the exact call (`close_window(window='…')`), but
+  judging it is up to you. Prefer **Deny** when unsure; the model will report it
+  could not proceed.
+- `allowed_roots = ["~"]` is broad. Narrow it, e.g. to `["~/Documents",
+  "~/NEXUS"]`, if you want tools confined to project folders.
+- Plugins (`tools.plugin_paths`, the `nexus.tools` entry point) run as normal
+  Python with your privileges. Install only plugins you trust. Their tool calls
+  still go through the policy engine.

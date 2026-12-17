@@ -69,14 +69,10 @@ class WakewordConfig:
     aliases: list[str] = field(default_factory=lambda: ["nexis", "nexxus", "next us", "nexes", "nexa", "lexus"])
     model_path: str = "package:hey_jarvis_v0.1.onnx"
     threshold: float = 0.5
-    sample_rate: int = 16000
-    chunk_size: int = 1280
-    prefer_gpu: bool = False
 
 
 @dataclass(slots=True)
 class STTConfig:
-    engine: str = "whisper.cpp"
     executable: str = "~/whisper.cpp/build/bin/whisper-cli"
     model_path: str = "~/whisper.cpp/models/ggml-base.en.bin"
     language: str = "en"
@@ -87,7 +83,6 @@ class STTConfig:
 @dataclass(slots=True)
 class TTSConfig:
     enabled: bool = True
-    engine: str = "piper"
     voice_path: str = "~/.local/share/nexus/voices/en_GB-alan-medium.onnx"
     speed: float = 1.0
     volume: float = 1.0
@@ -336,8 +331,6 @@ def _validate(config: NexusConfig) -> None:
     ww = config.voice.wakeword
     if not 0.0 <= ww.threshold <= 1.0:
         raise ConfigError("voice.wakeword.threshold must be between 0 and 1")
-    if ww.sample_rate <= 0 or ww.chunk_size <= 0:
-        raise ConfigError("voice.wakeword sample_rate and chunk_size must be positive")
     if not 0 <= config.security.auto_approve_level <= 3:
         raise ConfigError("security.auto_approve_level must be 0–3")
     for tool, mode in config.security.tool_overrides.items():

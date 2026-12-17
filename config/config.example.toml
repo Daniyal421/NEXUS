@@ -39,12 +39,8 @@ aliases = [
 ]
 model_path = "package:hey_jarvis_v0.1.onnx"
 threshold = 0.5
-sample_rate = 16000
-chunk_size = 1280
-prefer_gpu = false
 
 [voice.stt]
-engine = "whisper.cpp"
 executable = "~/whisper.cpp/build/bin/whisper-cli"
 model_path = "~/whisper.cpp/models/ggml-base.en.bin"
 language = "en"
@@ -53,7 +49,6 @@ timeout_seconds = 60.0
 
 [voice.tts]
 enabled = true
-engine = "piper"
 voice_path = "~/.local/share/nexus/voices/en_GB-alan-medium.onnx"
 speed = 1.0
 volume = 1.0

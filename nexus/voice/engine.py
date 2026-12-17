@@ -157,7 +157,7 @@ class VoiceEngine:
                 self._last_level_pub = now
                 await self.s.bus.publish(Event("voice.level", {"source": "mic", "level": round(self.capture.level, 3), "speech": self.segmenter.active}, source="voice"))
 
-            if self.oww and self.mode == "sleep" and not self.busy:
+            if self.oww and self.cfg.wakeword.enabled and self.mode == "sleep" and not self.busy:
                 detected, score = await asyncio.to_thread(self.oww.detect, frame)
                 if detected:
                     self.oww.reset()
@@ -209,6 +209,9 @@ class VoiceEngine:
                 remainder = self.matcher.match(full).remainder
                 await self._woken(remainder)
             return
+
+        if mode == "sleep" and not self.cfg.wakeword.enabled:
+            return  # push-to-talk only: speech is ignored until activated (orb, Ctrl+Space, --activate)
 
         if mode == "sleep" and not self.oww:
             # Cheap check first: transcribe at most the first 3 s.

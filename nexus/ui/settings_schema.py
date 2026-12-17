@@ -64,6 +64,12 @@ LABELS = {
     "security.tool_overrides": "Per-tool policy (allow / ask / deny)",
     "voice.enabled": "Voice enabled (always listening)",
     "voice.wakeword.keyword": "Wake word",
+    "voice.wakeword.enabled": "Wake word active (off = push-to-talk only)",
+    "voice.wakeword.model_path": "openWakeWord model (engine = openwakeword)",
+    "voice.wakeword.threshold": "openWakeWord threshold",
+    "voice.followup_seconds": "Follow-up window (seconds, no wake word needed)",
+    "voice.barge_in": "Interrupt by saying the wake word",
+    "security.allowed_roots": "Folders tools may access",
 }
 
 

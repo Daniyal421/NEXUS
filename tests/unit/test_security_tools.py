@@ -347,3 +347,61 @@ def test_hyprland_adapter_switches_to_lua_dialect(tmp_path):
     assert received[2] == 'dispatch hl.dsp.window.resize({ x = 300, y = 400, window = "address:0xabc" })'
     assert received[3] == 'dispatch hl.dsp.window.move({ x = 10, y = 20, window = "address:0xabc" })'
     assert received[4] == 'dispatch hl.dsp.exec_cmd("notify-send \\"hi\\"\\nrm")'
+
+
+def test_ssrf_hook_checks_every_redirect_hop(monkeypatch):
+    """A public URL that redirects to localhost must be refused before the hop is fetched."""
+    import httpx
+    from nexus.tools import web
+
+    monkeypatch.setattr(web, "_public_host", lambda host: host == "public.example")
+    fetched = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        fetched.append(str(request.url))
+        if request.url.host == "public.example":
+            return httpx.Response(302, headers={"location": "http://127.0.0.1:11434/api/tags"})
+        return httpx.Response(200, text="internal data")
+
+    async def go():
+        async with web.safe_client(transport=httpx.MockTransport(handler), follow_redirects=True) as client:
+            with pytest.raises(web.PrivateAddressRefused):
+                await client.get("http://public.example/x")
+
+    asyncio.run(go())
+    assert fetched == ["http://public.example/x"]  # the internal hop was never requested
+
+
+def test_sensitive_window_capture_needs_separate_consent(tmp_path):
+    from nexus.tools.vision_tools import SensitiveCaptureRefused, guarded_capture
+    from nexus.tools.base import ToolContext
+    from tests.helpers import make_services
+
+    captured = []
+
+    class FakePerception:
+        async def focused_title(self):
+            return "Bitwarden — Vault"
+
+        def looks_sensitive(self, title):
+            return "bitwarden" in title.lower()
+
+        async def capture(self, target):
+            captured.append(target)
+
+    s = make_services(provider=None)
+    s.perception = FakePerception()
+
+    async def go():
+        ctx = ToolContext(s, asyncio.Event(), "t", None, interactive=False)
+        with pytest.raises(SensitiveCaptureRefused):
+            await guarded_capture(ctx, "screen")
+        ctx = ToolContext(s, asyncio.Event(), "t", None, interactive=True)
+        task = asyncio.create_task(guarded_capture(ctx, "screen"))
+        await asyncio.sleep(0.05)
+        s.approvals.resolve_latest(False)
+        with pytest.raises(SensitiveCaptureRefused):
+            await task
+
+    asyncio.run(go())
+    assert captured == []

@@ -22,6 +22,7 @@ def _parser() -> argparse.ArgumentParser:
                       ("hide", "hide the running NEXUS window"), ("activate", "start listening now (push-to-talk keybind)"),
                       ("cancel", "stop the current request / speech")]:
         mode.add_argument(f"--{cmd}", action="store_const", const=cmd, dest="control", help=desc)
+    mode.add_argument("--benchmark", action="store_true", help="measure model, speech and memory latency on this machine")
     mode.add_argument("--install-service", action="store_true", help="install the systemd *user* service (asks first)")
     mode.add_argument("--uninstall-service", action="store_true", help="remove the systemd user service")
     mode.add_argument("--version", action="version", version=f"NEXUS {__version__}")
@@ -59,6 +60,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.diagnose or args.status:
         return asyncio.run(_diagnose(verbose=args.diagnose))
 
+    if args.benchmark:
+        from nexus.diagnostics.benchmark import main as bench
+
+        return bench()
     if args.control:
         return _control(args.control)
     if args.install_service or args.uninstall_service:
