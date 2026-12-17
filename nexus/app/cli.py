@@ -18,8 +18,15 @@ def _parser() -> argparse.ArgumentParser:
     mode.add_argument("--diagnose", action="store_true", help="run dependency health checks and exit")
     mode.add_argument("--status", action="store_true", help="one-line status per component")
     mode.add_argument("--dump-config", action="store_true", help="print the default configuration as TOML")
+    for cmd, desc in [("toggle", "show/hide the running NEXUS window"), ("show", "show the running NEXUS window"),
+                      ("hide", "hide the running NEXUS window"), ("activate", "start listening now (push-to-talk keybind)"),
+                      ("cancel", "stop the current request / speech")]:
+        mode.add_argument(f"--{cmd}", action="store_const", const=cmd, dest="control", help=desc)
+    mode.add_argument("--install-service", action="store_true", help="install the systemd *user* service (asks first)")
+    mode.add_argument("--uninstall-service", action="store_true", help="remove the systemd user service")
     mode.add_argument("--version", action="version", version=f"NEXUS {__version__}")
-    p.add_argument("--log-level", help="console log level (default: WARNING in text mode)")
+    p.add_argument("--log-level", help="console log level (default: WARNING)")
+    p.add_argument("--no-voice", action="store_true", help="start without the microphone / wake word")
     return p
 
 
@@ -52,25 +59,71 @@ def main(argv: list[str] | None = None) -> int:
     if args.diagnose or args.status:
         return asyncio.run(_diagnose(verbose=args.diagnose))
 
+    if args.control:
+        return _control(args.control)
+    if args.install_service or args.uninstall_service:
+        from nexus.app.service import install, uninstall
+
+        return uninstall() if args.uninstall_service else install()
+
     from nexus.app.bootstrap import build_context
-    from nexus.app.text_mode import run_text
     from nexus.core.lifecycle import InstanceLockError, SingleInstanceLock
     from nexus.core.paths import runtime_dir
 
-    if not args.text:
-        # The Qt interface arrives in Phase 4; until then say so plainly.
-        print("NEXUS: the graphical interface is not implemented yet; starting text mode.", file=sys.stderr)
+    gui = not args.text
+    if gui and not _gui_possible():
+        print("NEXUS: no graphical session or PySide6 missing; starting text mode.", file=sys.stderr)
+        gui = False
 
     ctx = build_context(console_log_level=args.log_level or "WARNING")
     try:
         with SingleInstanceLock(runtime_dir() / "nexus.lock"):
+            if gui:
+                from nexus.ui.app import run_ui
+
+                return run_ui(ctx, with_voice=not args.no_voice)
+            from nexus.app.text_mode import run_text
+
             return asyncio.run(run_text(ctx))
-    except InstanceLockError as exc:
-        print(f"NEXUS: {exc}", file=sys.stderr)
+    except InstanceLockError:
+        if gui:
+            # Already running: bring its window forward instead of failing.
+            if _control("show", quiet=True) == 0:
+                return 0
+        print("NEXUS is already running (use `nexus --toggle`, or stop it first).", file=sys.stderr)
         return 2
     except KeyboardInterrupt:
         return 130
 
+
+def _gui_possible() -> bool:
+    import os
+
+    if not (os.environ.get("WAYLAND_DISPLAY") or os.environ.get("DISPLAY")):
+        return False
+    try:
+        import PySide6  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def _control(command: str, quiet: bool = False) -> int:
+    from nexus.app.control import send
+
+    try:
+        reply = send(command)
+    except (FileNotFoundError, ConnectionRefusedError):
+        if not quiet:
+            print("NEXUS is not running. Start it with `nexus`.", file=sys.stderr)
+        return 1
+    if not reply.get("ok"):
+        if not quiet:
+            print(f"NEXUS: {reply.get('error', 'failed')}", file=sys.stderr)
+        return 1
+    if command == "status" and not quiet:
+        print(reply)
+    return 0
 
 if __name__ == "__main__":
     sys.exit(main())

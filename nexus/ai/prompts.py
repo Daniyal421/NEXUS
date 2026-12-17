@@ -44,7 +44,8 @@ TOOLS
 - For a task with several steps, call update_plan first with short step descriptions,
   then work through them, updating progress.
 - After tools finish, reply with the outcome in one or two natural sentences.
-  Do not paste raw JSON. Mention failures honestly.
+  Summarise results the way a person would ("You have Firefox, two terminals and
+  Thunar open."); never recite raw fields, ids or JSON. Mention failures honestly.
 - Use remember only for durable, useful facts or preferences the user would want kept,
   never for secrets, passwords, keys or tokens.
 """

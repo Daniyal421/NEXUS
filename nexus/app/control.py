@@ -1,0 +1,126 @@
+"""Local control socket ($XDG_RUNTIME_DIR/nexus/control.sock).
+
+Unix socket only — never TCP — in a 0700 directory, socket mode 0600, and each
+peer's uid is checked with SO_PEERCRED. One JSON request per connection:
+  {"command": "toggle"}  show | hide | toggle | expand | compact | activate | cancel | status | submit
+It lets Hyprland keybindings drive a running NEXUS (`nexus --activate`).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import socket
+import struct
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from nexus.core.events import Event
+from nexus.core.paths import runtime_dir
+
+if TYPE_CHECKING:
+    from nexus.app.runtime import NexusRuntime
+
+log = logging.getLogger("nexus.control")
+
+COMMANDS = {"show", "hide", "toggle", "expand", "compact", "activate", "cancel", "status", "submit"}
+
+
+def socket_path() -> Path:
+    return runtime_dir() / "control.sock"
+
+
+def _peer_uid(writer: asyncio.StreamWriter) -> int | None:
+    sock = writer.get_extra_info("socket")
+    if sock is None:
+        return None
+    creds = sock.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, struct.calcsize("3i"))
+    _pid, uid, _gid = struct.unpack("3i", creds)
+    return uid
+
+
+class ControlServer:
+    def __init__(self, runtime: "NexusRuntime") -> None:
+        self.rt = runtime
+        self._server: asyncio.base_events.Server | None = None
+
+    async def start(self) -> None:
+        path = socket_path()
+        if path.exists():
+            path.unlink()
+        self._server = await asyncio.start_unix_server(self._handle, path=str(path))
+        os.chmod(path, 0o600)
+        log.info("Control socket at %s", path)
+
+    async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            if _peer_uid(writer) != os.getuid():
+                await self._reply(writer, {"ok": False, "error": "permission denied"})
+                return
+            line = await asyncio.wait_for(reader.readline(), 5)
+            req = json.loads(line or b"{}")
+            await self._reply(writer, await self.dispatch(str(req.get("command", "")), req))
+        except Exception as exc:
+            await self._reply(writer, {"ok": False, "error": str(exc)[:200]})
+        finally:
+            writer.close()
+
+    async def _reply(self, writer: asyncio.StreamWriter, data: dict[str, Any]) -> None:
+        writer.write(json.dumps(data).encode() + b"\n")
+        await writer.drain()
+
+    async def dispatch(self, command: str, req: dict[str, Any]) -> dict[str, Any]:
+        if command not in COMMANDS:
+            return {"ok": False, "error": f"unknown command; use one of {sorted(COMMANDS)}"}
+        rt, s = self.rt, self.rt.services
+        if command == "status":
+            return {"ok": True, "state": s.state.state.value, "voice": rt.voice is not None, "model": s.models.active}
+        if command == "cancel":
+            if rt.voice:
+                await rt.voice.interrupt("cancelled via control socket")
+            else:
+                await rt.orchestrator.cancel("cancelled via control socket")
+            return {"ok": True}
+        if command == "activate":
+            if rt.voice is None and not await rt.start_voice():
+                return {"ok": False, "error": "voice unavailable"}
+            await s.bus.publish(Event("control.command", {"command": "show"}, source="control"))
+            await rt.voice.activate()
+            return {"ok": True}
+        if command == "submit":
+            text = str(req.get("text", "")).strip()[:4000]
+            if not text:
+                return {"ok": False, "error": "text required"}
+            asyncio.create_task(rt.orchestrator.submit(text, modality="text"))
+            return {"ok": True}
+        payload = {"command": command}
+        if command == "expand" and req.get("page"):
+            payload["page"] = str(req["page"])[:20]
+        await s.bus.publish(Event("control.command", payload, source="control"))
+        return {"ok": True}
+
+    async def stop(self) -> None:
+        if self._server:
+            self._server.close()
+            await self._server.wait_closed()
+        try:
+            socket_path().unlink()
+        except FileNotFoundError:
+            pass
+
+
+def send(command: str, **extra: Any) -> dict[str, Any]:
+    """Client side, used by `nexus --toggle` etc."""
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
+        sock.settimeout(5)
+        sock.connect(str(socket_path()))
+        sock.sendall(json.dumps({"command": command, **extra}).encode() + b"\n")
+        data = b""
+        while not data.endswith(b"\n"):
+            chunk = sock.recv(4096)
+            if not chunk:
+                break
+            data += chunk
+    return json.loads(data or b"{}")

@@ -311,3 +311,39 @@ def test_hyprland_adapter_with_fake_socket(tmp_path):
     wins = asyncio.run(go())
     assert wins[0].title == "Docs" and wins[0].app_class == "firefox"
     assert received == ["j/clients", "dispatch focuswindow address:0xabc"]
+
+
+def test_hyprland_adapter_switches_to_lua_dialect(tmp_path):
+    """Hyprland 0.55+ wraps dispatch args in Lua; the adapter must detect and adapt."""
+    from nexus.desktop.hyprland import Hyprland, HyprlandError
+
+    received = []
+
+    async def go():
+        async def handle(reader, writer):
+            cmd = (await reader.read(4096)).decode()
+            received.append(cmd)
+            arg = cmd.removeprefix("dispatch ")
+            if arg.startswith("hl."):
+                reply = "error: nil field" if "bogus" in arg else "ok"
+            else:
+                reply = f'error: [string "return hl.dispatch({arg})"]:1: \')\' expected'
+            writer.write(reply.encode())
+            await writer.drain()
+            writer.close()
+
+        server = await asyncio.start_unix_server(handle, path=str(tmp_path / ".socket.sock"))
+        h = Hyprland(tmp_path)
+        await h.set_floating("0xabc", True)
+        await h.move_resize("0xabc", 10, 20, 300, 400)
+        await h.exec('notify-send "hi"\nrm')
+        with pytest.raises(HyprlandError):
+            await h.act(("x", ""), "hl.dsp.bogus()")
+        server.close()
+
+    asyncio.run(go())
+    assert received[0] == "dispatch setfloating address:0xabc"
+    assert received[1] == 'dispatch hl.dsp.window.float({ action = "enable", window = "address:0xabc" })'
+    assert received[2] == 'dispatch hl.dsp.window.resize({ x = 300, y = 400, window = "address:0xabc" })'
+    assert received[3] == 'dispatch hl.dsp.window.move({ x = 10, y = 20, window = "address:0xabc" })'
+    assert received[4] == 'dispatch hl.dsp.exec_cmd("notify-send \\"hi\\"\\nrm")'

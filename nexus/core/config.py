@@ -183,6 +183,7 @@ class UIConfig:
     start_hidden: bool = False
     graphics_api: str = "auto"
     reduce_motion: bool = False
+    quickshell_mirror: bool = False  # also drive the legacy Quickshell overlay (docs/quickshell-overlay.md)
 
 
 @dataclass(slots=True)

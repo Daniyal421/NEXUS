@@ -24,7 +24,12 @@ class RiskLevel(IntEnum):
 
     @property
     def label(self) -> str:
-        return {0: "read-only", 1: "reversible", 2: "sensitive", 3: "destructive/external"}[int(self)]
+        return {
+            0: "read-only",
+            1: "reversible change",
+            2: "changes your session or files; may lose unsaved work",
+            3: "destructive, privileged or sends data out — always confirmed",
+        }[int(self)]
 
 
 class Verdict(StrEnum):

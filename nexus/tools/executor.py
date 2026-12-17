@@ -90,7 +90,11 @@ class ToolExecutor:
                 await s.state.set_state(AssistantState.AWAITING_APPROVAL, summary)
                 if s.tasks and ctx.task_id:
                     await s.tasks.set_state(ctx.task_id, "awaiting_approval")
-                approved = await s.approvals.request(request)
+                try:
+                    approved = await s.approvals.request(request)
+                except asyncio.CancelledError:
+                    s.audit.record(event="approval", tool=call.name, args=arguments, level=int(decision.level), approved=False, reason="request cancelled while waiting")
+                    raise
                 if s.tasks and ctx.task_id:
                     await s.tasks.set_state(ctx.task_id, "running")
                 await s.state.set_state(previous_state)

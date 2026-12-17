@@ -108,8 +108,14 @@ class FocusWindow(Tool):
             if candidates:
                 return ToolResult.failure("Several windows match; be specific.", [w.to_dict() for w in candidates])
             return ToolResult.failure(f"No open window matches {args.window!r}.")
-        await ctx.services.hyprland.focus(win.address)
-        return ToolResult.success(f"Focused {win.title} ({win.app_class})")
+        h = ctx.services.hyprland
+        await h.focus(win.address)
+        for _ in range(10):
+            active = await h.active_window()
+            if active and active.address == win.address:
+                return ToolResult.success(f"Focused {win.title} ({win.app_class})")
+            await asyncio.sleep(0.05)
+        return ToolResult.failure(f"Asked Hyprland to focus {win.title}, but it is not the active window.")
 
 
 class CloseWindow(Tool):

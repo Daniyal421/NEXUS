@@ -21,11 +21,22 @@ keep_alive = "10m"
 system_prompt_extra = ""
 
 [voice]
-enabled = false
+enabled = true
+followup_seconds = 6.0
+barge_in = true
 
 [voice.wakeword]
 enabled = true
-engine = "openwakeword"
+engine = "keyword"
+keyword = "nexus"
+aliases = [
+    "nexis",
+    "nexxus",
+    "next us",
+    "nexes",
+    "nexa",
+    "lexus",
+]
 model_path = "package:hey_jarvis_v0.1.onnx"
 threshold = 0.5
 sample_rate = 16000
@@ -43,7 +54,7 @@ timeout_seconds = 60.0
 [voice.tts]
 enabled = true
 engine = "piper"
-voice_path = ""
+voice_path = "~/.local/share/nexus/voices/en_GB-alan-medium.onnx"
 speed = 1.0
 volume = 1.0
 
@@ -52,11 +63,15 @@ input_device = ""
 output_device = ""
 vad_sensitivity = 0.5
 max_utterance_seconds = 15.0
+end_silence_seconds = 0.8
 
 [memory]
 enabled = true
 auto_create = true
 history_messages = 24
+retrieval_limit = 6
+importance_threshold = 0.5
+embedding_model = ""
 
 [security]
 allowed_roots = [
@@ -65,3 +80,44 @@ allowed_roots = [
 auto_approve_level = 1
 command_timeout_seconds = 30.0
 max_output_bytes = 64000
+approval_timeout_seconds = 120.0
+
+[security.tool_overrides]
+
+[tools]
+disabled = []
+max_steps = 8
+web_access = true
+plugin_paths = []
+
+[vision]
+enabled = true
+capture_permission = "ask"
+model = ""
+ocr = true
+unload_chat_model = true
+
+[notifications]
+enabled = true
+desktop = true
+spoken = false
+muted = false
+quiet_hours_start = ""
+quiet_hours_end = ""
+min_priority = "low"
+
+[automation]
+enabled = true
+tick_seconds = 15.0
+
+[ui]
+mode = "compact"
+always_on_top = true
+opacity = 0.94
+position = "middle-left"
+margin = 28
+accent = "#6FD3FF"
+start_hidden = false
+graphics_api = "auto"
+reduce_motion = false
+quickshell_mirror = false

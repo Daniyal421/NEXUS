@@ -101,6 +101,11 @@ class NexusRuntime:
         if s.automation and s.config.automation.enabled:
             await s.automation.start(self.orchestrator)
 
+        if s.config.ui.quickshell_mirror:
+            from nexus.ui.quickshell_mirror import QuickshellMirror
+
+            self._mirror = QuickshellMirror(s.bus)
+
         if with_voice and s.config.voice.enabled:
             await self.start_voice()
 
@@ -137,6 +142,8 @@ class NexusRuntime:
         await s.bus.publish(Event(EventType.APP_STOPPING))
         await self.orchestrator.cancel("shutting down")
         await self.stop_voice()
+        if getattr(self, "_mirror", None):
+            self._mirror.stop()
         if s.automation:
             await s.automation.stop()
         await s.hyprland.stop()

@@ -39,13 +39,19 @@ class Window:
     focus_history: int
     at: tuple[int, int]
     size: tuple[int, int]
+    pinned: bool = False
 
     def to_dict(self) -> dict[str, Any]:
-        return {
-            "address": self.address, "title": self.title, "class": self.app_class,
-            "workspace": self.workspace, "floating": self.floating,
-            "fullscreen": self.fullscreen, "focused": self.focus_history == 0,
-        }
+        # No address: tools take titles/app names, and hex ids only invite the
+        # model to recite them. Only noteworthy flags are included.
+        d: dict[str, Any] = {"title": self.title, "app": self.app_class, "workspace": self.workspace}
+        if self.focus_history == 0:
+            d["focused"] = True
+        if self.floating:
+            d["floating"] = True
+        if self.fullscreen:
+            d["fullscreen"] = True
+        return d
 
     @classmethod
     def from_client(cls, c: dict[str, Any]) -> "Window":
@@ -62,6 +68,7 @@ class Window:
             focus_history=int(c.get("focusHistoryID", 99)),
             at=tuple(c.get("at", (0, 0))),  # type: ignore[arg-type]
             size=tuple(c.get("size", (0, 0))),  # type: ignore[arg-type]
+            pinned=bool(c.get("pinned")),
         )
 
 
@@ -79,10 +86,30 @@ def _check_address(address: str) -> str:
     return address
 
 
+_WORKSPACE = re.compile(r"-?\d{1,3}|name:[\w-]{1,32}|special(:[\w-]{1,32})?|[+-]\d{1,2}|e[+-]\d{1,2}")
+
+
+def _check_workspace(ws: str) -> str:
+    if not _WORKSPACE.fullmatch(ws):
+        raise HyprlandError(f"invalid workspace {ws!r}")
+    return ws
+
+
+def _lua_ws(ws: str) -> str:
+    return ws if re.fullmatch(r"-?\d{1,3}", ws) else _lua_str(ws)
+
+
+def _lua_str(text: str) -> str:
+    """A Lua string literal that cannot break out of its quotes."""
+    out = text.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n").replace("\r", "\\r").replace("\x00", "")
+    return f'"{out}"'
+
+
 class Hyprland:
     def __init__(self, directory: Path | None = None) -> None:
         self.directory = directory or socket_dir()
         self._event_task: asyncio.Task[None] | None = None
+        self._lua: bool | None = None
 
     @property
     def available(self) -> bool:
@@ -114,9 +141,31 @@ class Hyprland:
             raise HyprlandError(f"unexpected reply to {what}: {raw[:200]}") from exc
 
     async def dispatch(self, dispatcher: str, arg: str = "") -> None:
+        """Legacy text dispatcher (Hyprland < 0.55)."""
         reply = (await self.request(f"dispatch {dispatcher} {arg}".strip())).strip()
         if reply != "ok":
             raise HyprlandError(f"{dispatcher} failed: {reply or 'no reply'}")
+
+    async def act(self, legacy: tuple[str, str], lua: str) -> None:
+        """Run an action in whichever dispatcher dialect this Hyprland speaks.
+
+        Hyprland 0.55+ replaced text dispatchers with a Lua API
+        (``hl.dsp.window.float({...})``). The dialect is detected from the
+        first reply and remembered. Note: Hyprland answers "ok" even when a
+        window address matches nothing, so callers verify outcomes.
+        """
+        if self._lua is not True:
+            reply = (await self.request(f"dispatch {legacy[0]} {legacy[1]}".strip())).strip()
+            if reply == "ok":
+                self._lua = False
+                return
+            if "hl.dispatch(" not in reply:
+                raise HyprlandError(f"{legacy[0]} failed: {reply or 'no reply'}")
+            self._lua = True
+            log.info("Hyprland uses the Lua dispatcher API")
+        reply = (await self.request(f"dispatch {lua}")).strip()
+        if reply != "ok":
+            raise HyprlandError(f"{lua.split('(')[0]} failed: {reply.split(']:')[-1].strip() or 'no reply'}")
 
     # ── queries ──────────────────────────────────────────────────────────
     async def windows(self) -> list[Window]:
@@ -142,46 +191,53 @@ class Hyprland:
 
     # ── actions ──────────────────────────────────────────────────────────
     async def focus(self, address: str) -> None:
-        await self.dispatch("focuswindow", f"address:{_check_address(address)}")
+        a = _check_address(address)
+        await self.act(("focuswindow", f"address:{a}"), f'hl.dsp.focus({{ window = "address:{a}" }})')
 
     async def close(self, address: str) -> None:
-        await self.dispatch("closewindow", f"address:{_check_address(address)}")
+        a = _check_address(address)
+        await self.act(("closewindow", f"address:{a}"), f'hl.dsp.window.close({{ window = "address:{a}" }})')
 
     async def switch_workspace(self, workspace: int | str) -> None:
-        ws = str(workspace)
-        if not re.fullmatch(r"-?\d{1,3}|name:[\w-]{1,32}|special(:[\w-]{1,32})?|[+-e]\d{1,2}", ws):
-            raise HyprlandError(f"invalid workspace {ws!r}")
-        await self.dispatch("workspace", ws)
+        ws = _check_workspace(str(workspace))
+        await self.act(("workspace", ws), f"hl.dsp.focus({{ workspace = {_lua_ws(ws)} }})")
 
-    async def move_to_workspace(self, address: str, workspace: int, *, silent: bool = True) -> None:
+    async def move_to_workspace(self, address: str, workspace: int | str, *, silent: bool = True) -> None:
+        a, ws = _check_address(address), _check_workspace(str(workspace))
         cmd = "movetoworkspacesilent" if silent else "movetoworkspace"
-        await self.dispatch(cmd, f"{int(workspace)},address:{_check_address(address)}")
+        follow = "false" if silent else "true"
+        await self.act((cmd, f"{ws},address:{a}"), f'hl.dsp.window.move({{ workspace = {_lua_ws(ws)}, follow = {follow}, window = "address:{a}" }})')
 
     async def set_floating(self, address: str, floating: bool) -> None:
-        await self.dispatch("setfloating" if floating else "settiled", f"address:{_check_address(address)}")
+        a = _check_address(address)
+        action = "enable" if floating else "disable"
+        await self.act(("setfloating" if floating else "settiled", f"address:{a}"), f'hl.dsp.window.float({{ action = "{action}", window = "address:{a}" }})')
 
     async def toggle_fullscreen(self, address: str) -> None:
-        await self.focus(address)
-        await self.dispatch("fullscreen", "0")
+        a = _check_address(address)
+        await self.focus(a)  # also settles which dialect is in use
+        if self._lua:
+            await self.act(("fullscreen", "0"), f'hl.dsp.window.fullscreen({{ window = "address:{a}" }})')
+        else:
+            await self.dispatch("fullscreen", "0")
 
     async def move_resize(self, address: str, x: int | None, y: int | None, w: int | None, h: int | None) -> None:
-        addr = _check_address(address)
+        a = _check_address(address)
         if w is not None and h is not None:
-            await self.dispatch("resizewindowpixel", f"exact {int(w)} {int(h)},address:{addr}")
+            await self.act(("resizewindowpixel", f"exact {int(w)} {int(h)},address:{a}"), f'hl.dsp.window.resize({{ x = {int(w)}, y = {int(h)}, window = "address:{a}" }})')
         if x is not None and y is not None:
-            await self.dispatch("movewindowpixel", f"exact {int(x)} {int(y)},address:{addr}")
+            await self.act(("movewindowpixel", f"exact {int(x)} {int(y)},address:{a}"), f'hl.dsp.window.move({{ x = {int(x)}, y = {int(y)}, window = "address:{a}" }})')
 
     async def pin(self, address: str) -> None:
-        await self.dispatch("pin", f"address:{_check_address(address)}")
+        a = _check_address(address)
+        await self.act(("pin", f"address:{a}"), f'hl.dsp.window.pin({{ window = "address:{a}" }})')
 
     async def minimize(self, address: str) -> None:
-        """Hyprland has no minimise; move the window to the special workspace."""
-        await self.move_to_workspace_name(address, "special:minimized")
+        """Hyprland has no minimise; move the window to a special workspace."""
+        await self.move_to_workspace(address, "special:minimized", silent=True)
 
     async def move_to_workspace_name(self, address: str, name: str) -> None:
-        if not re.fullmatch(r"special(:[\w-]{1,32})?|name:[\w-]{1,32}", name):
-            raise HyprlandError("invalid workspace name")
-        await self.dispatch("movetoworkspacesilent", f"{name},address:{_check_address(address)}")
+        await self.move_to_workspace(address, name, silent=True)
 
     async def send_shortcut(self, mods: list[str], key: str, address: str | None = None) -> None:
         allowed = {"SUPER", "SHIFT", "CTRL", "CONTROL", "ALT", "MOD2", "MOD3", "MOD5"}
@@ -189,14 +245,15 @@ class Hyprland:
         if any(m not in allowed for m in mods_u) or not _SAFE_SHORTCUT_KEY.match(key):
             raise HyprlandError("invalid shortcut")
         target = f",address:{_check_address(address)}" if address else ","
-        await self.dispatch("sendshortcut", f"{' '.join(mods_u)},{key}{target}")
+        window = f', window = "address:{address}"' if address else ""
+        await self.act(("sendshortcut", f"{' '.join(mods_u)},{key}{target}"), f'hl.dsp.send_shortcut({{ mods = "{" ".join(mods_u)}", key = "{key}"{window} }})')
 
     async def move_cursor(self, x: int, y: int) -> None:
-        await self.dispatch("movecursor", f"{int(x)} {int(y)}")
+        await self.act(("movecursor", f"{int(x)} {int(y)}"), f"hl.dsp.cursor.move({{ x = {int(x)}, y = {int(y)} }})")
 
     async def exec(self, command: str) -> None:
         """Run a desktop-entry Exec line through Hyprland (used only for trusted .desktop entries)."""
-        await self.dispatch("exec", command)
+        await self.act(("exec", command), f"hl.dsp.exec_cmd({_lua_str(command)})")
 
     # ── event stream ─────────────────────────────────────────────────────
     def watch_events(self, callback: Callable[[str, str], Awaitable[None] | None]) -> None:
