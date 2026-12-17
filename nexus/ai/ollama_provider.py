@@ -178,8 +178,11 @@ class OllamaProvider:
         except httpx.HTTPError as exc:
             raise ProviderError(f"Lost connection to Ollama: {exc.__class__.__name__}") from exc
 
-    async def embed(self, model: str, texts: list[str]) -> list[list[float]]:
-        data = await self._request("POST", "/api/embed", json={"model": model, "input": texts})
+    async def embed(self, model: str, texts: list[str], *, cpu: bool = False) -> list[list[float]]:
+        body: dict = {"model": model, "input": texts}
+        if cpu:
+            body["options"] = {"num_gpu": 0}  # stay off the GPU: never evict the chat model
+        data = await self._request("POST", "/api/embed", json=body)
         return data.get("embeddings", [])
 
     async def loaded_models(self) -> list[LoadedModel]:

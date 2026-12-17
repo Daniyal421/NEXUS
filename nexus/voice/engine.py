@@ -34,7 +34,17 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("nexus.voice")
 
-ACKS = ["Yeah?", "Listening.", "Go on.", "Mm-hm?"]
+ACKS = ["Yeah?", "Mm?", "What's up?", "Go on."]
+
+
+def chime(sample_rate: int) -> np.ndarray:
+    """A soft two-note 'I'm listening' (~140 ms): instant, unlike synthesising speech."""
+    out = []
+    for freq, dur in ((880.0, 0.06), (1320.0, 0.08)):
+        t = np.arange(int(sample_rate * dur)) / sample_rate
+        env = np.minimum(1.0, np.minimum(t / 0.008, (dur - t) / 0.03))
+        out.append(np.sin(2 * np.pi * freq * t) * env * 0.12)
+    return (np.concatenate(out) * 32767).astype(np.int16)
 STOP_WORDS = re.compile(r"^\W*(stop|cancel|shut up|be quiet|quiet|never ?mind|enough|abort)\b", re.I)
 YES = re.compile(r"\b(yes|yeah|yep|sure|ok|okay|do it|go ahead|approve|confirm|affirmative|please do)\b", re.I)
 NO = re.compile(r"\b(no|nope|don't|do not|cancel|stop|deny|negative|never ?mind)\b", re.I)
@@ -255,8 +265,9 @@ class VoiceEngine:
             return  # push-to-talk only: speech is ignored until activated (orb, Ctrl+Space, --activate)
 
         if mode == "sleep" and not self.oww:
-            # Cheap check first: transcribe at most the first 3 s.
-            head = audio[: int(SAMPLE_RATE * 3)]
+            # Short utterances ("Nexus, open YouTube") are transcribed once, whole.
+            # Long ones: check the first 3 s for the wake word before paying for the rest.
+            head = audio if seconds <= 8 else audio[: int(SAMPLE_RATE * 3)]
             text = await self._transcribe(head, prompt=keyword)
             wake = self.matcher.match(text)
             if not wake.detected:
@@ -265,7 +276,7 @@ class VoiceEngine:
             if overlapped and (self._is_echo(text, True) or self._said_wake_word_recently()):
                 return  # it said "Nexus" itself
             remainder = wake.remainder
-            if seconds > 3:
+            if seconds > 8:
                 remainder = self.matcher.match(await self._transcribe(audio, prompt=keyword)).remainder
             await self._woken(remainder)
             return
@@ -290,9 +301,14 @@ class VoiceEngine:
             await self._handle_request(remainder)
             return
         await self._set_mode("listen")
-        await self.say(random.choice(ACKS), wait=True)
-        self.capture.drain()  # don't treat our own "Yeah?" as the request
-        await self._set_mode("listen")
+        if self.cfg.ack == "voice":
+            await self.say(random.choice(ACKS), wait=True)
+            self.capture.drain()  # don't treat our own "Yeah?" as the request
+            await self._set_mode("listen")
+        elif self.cfg.ack == "chime" and self.tts_ok:
+            # Non-blocking: you can start talking over it (the echo gate knows it's ours).
+            self.player.enqueue(chime(self.tts.sample_rate), self.tts.sample_rate)
+            self.player.end_of_utterance()
 
     # ── requests ─────────────────────────────────────────────────────────
     async def _handle_request(self, text: str) -> None:
@@ -401,7 +417,12 @@ class VoiceEngine:
             else:
                 what = e.payload.get("summary", "that")
             short = what if len(what) < 120 else e.payload.get("tool", "that").replace("_", " ")
-            await self.say(f"I need your OK for this: {short}. Yes or no?", wait=True)
+            # "what" reads like "sends the email “Friday” to sam@…" (from the live risk check)
+            await self.say(random.choice([
+                f"Quick check, this {short}. Okay?",
+                f"Just to be sure, this {short}. Go ahead?",
+                f"Heads up, that {short}. Yes or no?",
+            ]), wait=True)
             self.capture.drain()
             await self._set_mode("listen")
 

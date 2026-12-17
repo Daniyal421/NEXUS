@@ -168,16 +168,45 @@ def test_memory_crud_search_and_secret_filter():
     assert deleted and len(remaining) == 1
 
 
-def test_memory_extraction_uses_fast_model_and_threshold():
+_EXTRACTED = '{"memories": [{"content": "User keeps projects in ~/Projects", "kind": "fact", "importance": 0.8}, {"content": "User said hi", "importance": 0.1}]}'
+
+
+def test_memory_extraction_reuses_the_chat_model_and_threshold():
+    """Default: no second model (it would evict the chat model from a 4 GB GPU)."""
     async def go():
-        p = FakeProvider(['{"memories": [{"content": "User keeps projects in ~/Projects", "kind": "fact", "importance": 0.8}, {"content": "User said hi", "importance": 0.1}]}'])
+        p = FakeProvider([_EXTRACTED])
         s = make_services(p)
         created = await s.memory.extract_from_turn("I keep all my projects in ~/Projects", "Got it.")
-        return created, p
+        return created, p, s
 
-    created, p = asyncio.run(go())
+    created, p, s = asyncio.run(go())
     assert [c.content for c in created] == ["User keeps projects in ~/Projects"]
-    assert p.calls[0]["model"] == "qwen3:0.6b"
+    assert p.calls[0]["model"] == s.models.active
+    # same context size / keep-alive as chat turns, so Ollama doesn't reload or shorten its stay
+    opts = p.calls[0]["options"]
+    assert opts.context_window == s.config.ai.context_window and opts.keep_alive == s.config.ai.keep_alive
+
+
+def test_memory_extraction_with_a_separate_fast_model():
+    async def go():
+        p = FakeProvider([_EXTRACTED])
+        s = make_services(p, ai__fast_model="qwen3:0.6b")
+        await s.memory.extract_from_turn("I keep all my projects in ~/Projects", "Got it.")
+        return p
+
+    p = asyncio.run(go())
+    assert p.calls[0]["model"] == "qwen3:0.6b" and p.calls[0]["options"].keep_alive == "2m"
+
+
+def test_memory_extraction_skips_commands_and_small_talk():
+    async def go():
+        p = FakeProvider([_EXTRACTED])
+        s = make_services(p)
+        for text in ("open youtube.com in a new tab", "what's the weather like today", "play some lofi hip hop"):
+            assert await s.memory.extract_from_turn(text, "Sure.") == []
+        return p
+
+    assert asyncio.run(go()).calls == []
 
 
 # ── tasks ─────────────────────────────────────────────────────────────────

@@ -79,6 +79,8 @@ class NexusRuntime:
         status = await s.models.status()
         if status.available:
             log.info("Model %s ready (%s)", status.active, status.detail)
+            if s.config.ai.warm_up:  # loads weights + caches the prompt prefix while the rest starts
+                self._warm = asyncio.create_task(self.orchestrator.warm_up())
         else:
             log.warning("Model unavailable: %s", status.detail)
 

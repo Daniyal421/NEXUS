@@ -35,6 +35,8 @@ _ACTION_CLAIM = re.compile(
     r"\b(?:open|close|list|launch|remember|search|focus|switch)\w* (?:requested|declared|initiated|completed|executed)\b|"
     r"\b(?:has|have) been (?:opened|closed|launched|created|deleted|moved|saved|remembered|checked|found|listed|updated|set)\b|"
     r"(?:opening|launching|closing|switching to)\b.*\bnow|"
+    r"\bi(?:'ve| have)? (?:got|put|lined) (?:\w+ ){0,5}(?:queued|playing|lined up|on)\b|"
+    r"\b(?:queued|lined) up\b|\b(?:now playing|is playing|are playing)\b|"
     r"^done[.!]|it(?:'s| is) (?:now )?(?:open|closed|running|created|deleted))",
     re.IGNORECASE,
 )
@@ -94,6 +96,8 @@ class Orchestrator:
         """Handle a request; a new request pre-empts one still running."""
         if self.busy:
             await self.cancel("superseded by a new request")
+        for job in list(self._background):  # background extraction must not hold up a live turn
+            job.cancel()
         async with self._lock:
             self._cancel = asyncio.Event()
             self._turn = asyncio.create_task(self._handle(text, modality))
@@ -235,13 +239,14 @@ class Orchestrator:
             voice=voice,
         )
         context = build_context_note(memories=memories, environment=await self._environment())
-        messages = [
-            ChatMessage("system", system),
-            *self.conversation.history(),
-            *self.conversation.working_context(),
-            ChatMessage("system", context),
-            ChatMessage("user", text),
-        ]
+        messages = fit_to_context(
+            system=ChatMessage("system", system),
+            history=[*self.conversation.history(), *self.conversation.working_context()],
+            tail=[ChatMessage("system", context), ChatMessage("user", text)],
+            tools=tools,
+            context_window=s.config.ai.context_window,
+            reserve=s.config.ai.max_output_tokens,
+        )
         tool_messages: list[ChatMessage] = []
         executed: list[dict[str, Any]] = []
         ctx = ToolContext(services=s, cancel=self._cancel, trace_id=current_trace.get() or "", task_id=task_id)
@@ -251,13 +256,14 @@ class Orchestrator:
         needs_live_data = bool(self.selector.categories_for(text, include_recent=False) & LIVE_DATA_CATEGORIES) and not text.rstrip().endswith("?!")
         reply = ""
 
+        sentence_limit = s.config.voice.max_spoken_sentences if voice and not _WANTS_DETAIL.search(text) else 0
         if task_id and s.tasks:
             await s.tasks.set_state(task_id, TaskState.RUNNING)
 
         for step in range(s.config.tools.max_steps + 1):
             await s.state.set_state(AssistantState.THINKING)
             allow_tools = tools if step < s.config.tools.max_steps else None
-            reply, calls = await self._generate(models.active, messages, allow_tools)
+            reply, calls = await self._generate(models.active, messages, allow_tools, sentence_limit)
 
             if not calls:
                 succeeded = any(e["ok"] for e in executed)
@@ -316,25 +322,37 @@ class Orchestrator:
         ok = not executed or any(e["ok"] for e in executed)
         return TurnResult(reply, task_id, ok=ok, tools=executed)
 
-    async def _generate(self, model: str, messages: list[ChatMessage], tools: list[dict] | None) -> tuple[str, list[ToolCall]]:
+    async def _generate(self, model: str, messages: list[ChatMessage], tools: list[dict] | None,
+                        sentence_limit: int = 0) -> tuple[str, list[ToolCall]]:
+        """Stream one model call. With sentence_limit (spoken replies), stop generating
+        once that many sentences are out: nobody wants a speaker to monologue."""
         s = self.s
         assert s.models
-        text: list[str] = []
+        reply = ""
         calls: list[ToolCall] = []
         stream = s.models.provider.stream_chat(model, messages, tools=tools, options=s.models.options())
-        first = True
-        async for chunk in stream:
-            if self._cancel.is_set():
-                raise asyncio.CancelledError
-            if chunk.text:
-                if first:
-                    first = False
-                text.append(chunk.text)
-                await s.bus.publish(Event(EventType.RESPONSE_CHUNK, {"text": chunk.text}))
-            calls.extend(chunk.tool_calls)
-            if chunk.done and chunk.stats:
-                await s.bus.publish(Event("ai.stats", {"model": model, **chunk.stats}))
-        reply = "".join(text)
+        try:
+            async for chunk in stream:
+                if self._cancel.is_set():
+                    raise asyncio.CancelledError
+                if chunk.text:
+                    piece = chunk.text
+                    cut = _sentence_cut(reply + piece, sentence_limit) if sentence_limit and not reply.lstrip().startswith(("{", "[", "<")) else None
+                    if cut is not None:
+                        piece = (reply + piece)[:cut][len(reply):]
+                    reply += piece
+                    if piece:
+                        await s.bus.publish(Event(EventType.RESPONSE_CHUNK, {"text": piece}))
+                    if cut is not None:
+                        log.debug("Spoken reply capped at %d sentences", sentence_limit)
+                        break
+                calls.extend(chunk.tool_calls)
+                if chunk.done and chunk.stats:
+                    await s.bus.publish(Event("ai.stats", {"model": model, **chunk.stats}))
+        finally:
+            closer = getattr(stream, "aclose", None)
+            if closer:
+                await closer()
         if not calls and tools:
             recovered = recover_tool_calls(reply, {t["function"]["name"] for t in tools})
             if recovered:
@@ -342,6 +360,27 @@ class Orchestrator:
                 await s.bus.publish(Event(EventType.RESPONSE_CHUNK, {"retract": True, "reason": "tool call recovered"}))
                 return "", recovered
         return reply, calls
+
+    async def warm_up(self) -> None:
+        """Load the chat model and pre-read the fixed start of every voice prompt
+        (persona + core tools), so the first real request skips both."""
+        s = self.s
+        if not s.models:
+            return
+        available = self.registry.available(s, set(s.config.tools.disabled))
+        tools = [t.schema() for t in self.selector.select("", available)]
+        system = build_system_prompt(personality=s.config.general.personality, extra=s.config.ai.system_prompt_extra,
+                                     tools_available=bool(tools), voice=True)
+        started = time.perf_counter()
+        try:
+            async for _ in s.models.provider.stream_chat(
+                s.models.active, [ChatMessage("system", system), ChatMessage("user", "hi")],
+                tools=tools, options=s.models.options(max_output_tokens=1),
+            ):
+                pass
+            log.info("Model warm (%.1f s)", time.perf_counter() - started)
+        except Exception as exc:
+            log.info("Warm-up skipped: %s", exc)
 
     async def _extract(self, user_text: str, reply: str) -> None:
         try:
@@ -403,6 +442,44 @@ def recover_tool_calls(text: str, allowed: set[str]) -> list[ToolCall]:
     return calls
 
 
+_WANTS_DETAIL = re.compile(
+    r"\b(explain|in detail|detailed|tell me (about|more)|walk me through|story|list|steps|how do(es)? .* work|read (it|me|out)|summar)",
+    re.I,
+)
+_SENTENCE_END = re.compile(r"[.!?]+[\"'”’)]*(?=\s)")
+
+
+def _sentence_cut(text: str, limit: int) -> int | None:
+    """Index just past the limit-th complete sentence, or None if there aren't that many yet."""
+    ends = [m.end() for m in _SENTENCE_END.finditer(text) if not re.search(r"\b(?:Mr|Mrs|Ms|Dr|vs|etc|e\.g|i\.e)\.$", text[: m.end()])]
+    return ends[limit - 1] if len(ends) >= limit else None
+
+
+def _estimate_tokens(text: str) -> int:
+    return len(text) // 3 + 4  # conservative for English + JSON (≈3.5-4 chars per token)
+
+
+def fit_to_context(*, system: ChatMessage, history: list[ChatMessage], tail: list[ChatMessage],
+                   tools: list[dict] | None, context_window: int, reserve: int) -> list[ChatMessage]:
+    """Drop the oldest history until the prompt fits. Ollama would otherwise cut
+    from the *front* — the persona and the safety rules — without saying so."""
+    import json as _json
+
+    budget = context_window - reserve - 256
+    fixed = _estimate_tokens(system.content) + sum(_estimate_tokens(m.content) for m in tail)
+    if tools:
+        fixed += _estimate_tokens(_json.dumps(tools))
+    kept = list(history)
+    while kept and fixed + sum(_estimate_tokens(m.content) + 8 * len(m.tool_calls or []) for m in kept) > budget:
+        kept.pop(0)
+        while kept and kept[0].role == "tool":  # never start on an orphaned tool result
+            kept.pop(0)
+    if len(kept) < len(history):
+        log.debug("Trimmed %d old messages to fit the context window", len(history) - len(kept))
+    return [system, *kept, *tail]
+
+
 def _clean(text: str) -> str:
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
-    return text.strip()
+    text = re.sub("[\U0001F300-\U0001FAFF\u2600-\u27BF]\uFE0F?", "", text)  # the persona has no emoji
+    return re.sub(r"[ \t]+([.,!?])", r"\1", text).strip()

@@ -16,6 +16,9 @@ log = logging.getLogger("nexus.voice.tts")
 _SENTENCE_END = re.compile(r"(?<=[.!?…])\s+|\n{2,}")
 
 
+_EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]+")
+
+
 def speakable(text: str) -> str:
     """Strip markdown/code/URLs so the voice doesn't read syntax aloud."""
     text = re.sub(r"```.*?```", " (code omitted) ", text, flags=re.S)
@@ -25,20 +28,31 @@ def speakable(text: str) -> str:
     text = re.sub(r"^\s*[-•]\s+", "", text, flags=re.M)
     text = re.sub(r"^\s*\d+\.\s+", "", text, flags=re.M)
     text = text.replace("~/", "home slash ")
+    text = _EMOJI.sub("", text)
     return " ".join(text.split())
 
 
 class SentenceBuffer:
     """Accumulates streamed text and releases complete sentences."""
 
-    def __init__(self, min_chars: int = 12) -> None:
+    def __init__(self, min_chars: int = 12, first_clause_chars: int = 45) -> None:
         self.buf = ""
         self.min_chars = min_chars
+        # The first words of a reply should be heard as soon as possible: if the
+        # opening sentence runs long, release it at its first clause break.
+        self.first_clause_chars = first_clause_chars
+        self._released_any = False
 
     def push(self, text: str) -> list[str]:
         self.buf += text
         parts = _SENTENCE_END.split(self.buf)
         if len(parts) <= 1:
+            if not self._released_any and self.first_clause_chars and len(self.buf) >= self.first_clause_chars:
+                cut = max(self.buf.rfind(", ", 20), self.buf.rfind(" — ", 20), self.buf.rfind("; ", 20))
+                if cut > 0:
+                    head, self.buf = self.buf[: cut + 1].strip(), self.buf[cut + 1 :].lstrip()
+                    self._released_any = True
+                    return [head]
             return []
         ready, self.buf = parts[:-1], parts[-1]
         out, carry = [], ""
@@ -49,6 +63,8 @@ class SentenceBuffer:
                 carry = ""
         if carry:
             self.buf = f"{carry} {self.buf}".strip()
+        if out:
+            self._released_any = True
         return out
 
     def flush(self) -> str:

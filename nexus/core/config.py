@@ -47,15 +47,21 @@ class AIConfig:
     provider: str = "ollama"
     base_url: str = "http://127.0.0.1:11434"
     model: str = "qwen3:4b-instruct"
-    fast_model: str = "qwen3:0.6b"
-    temperature: float = 0.6
+    # Empty = use the chat model for background jobs (memory extraction). A second
+    # model on a 4 GB GPU evicts the chat model and costs a 3-6 s reload next turn.
+    fast_model: str = ""
+    temperature: float = 0.5
     top_p: float = 0.95
-    context_window: int = 8192
+    # 6144 keeps more of a 4B model on a 4 GB GPU than 8192 (38 vs 33 tok/s here);
+    # history is trimmed to fit (orchestrator), so prompts never overflow it.
+    context_window: int = 6144
     max_output_tokens: int = 1024
     timeout_seconds: float = 120.0
     stream: bool = True
     think: bool = False
-    keep_alive: str = "10m"
+    keep_alive: str = "60m"  # stay loaded between conversations (reloading takes ~3 s)
+    embed_on_cpu: bool = True  # embeddings on the CPU (~20 ms) so they never evict the chat model
+    warm_up: bool = True  # load the model and prime its prompt cache at start-up
     system_prompt_extra: str = ""
 
 
@@ -94,7 +100,7 @@ class AudioConfig:
     output_device: str = ""
     vad_sensitivity: float = 0.5
     max_utterance_seconds: float = 15.0
-    end_silence_seconds: float = 0.8
+    end_silence_seconds: float = 0.6
     # Stop NEXUS hearing itself: PipeWire's WebRTC echo canceller (only while voice runs;
     # default devices untouched) plus a playback-aware gate. Off: only the gate is used.
     echo_cancel: bool = True
@@ -103,7 +109,9 @@ class AudioConfig:
 @dataclass(slots=True)
 class VoiceConfig:
     enabled: bool = True
-    followup_seconds: float = 6.0
+    followup_seconds: float = 12.0  # keep talking without the wake word for this long after a reply
+    max_spoken_sentences: int = 3  # spoken replies stop after this many (0 = no cap); "explain…" lifts it
+    ack: str = "chime"  # after a bare "Nexus": chime (instant) | voice (a short spoken "Yeah?") | none
     barge_in: bool = True
     wakeword: WakewordConfig = field(default_factory=WakewordConfig)
     stt: STTConfig = field(default_factory=STTConfig)
@@ -359,6 +367,8 @@ def _validate(config: NexusConfig) -> None:
         raise ConfigError("vision.capture_permission must be ask, allow or deny")
     if config.ui.mode not in {"compact", "expanded", "floating"}:
         raise ConfigError("ui.mode must be compact, expanded or floating")
+    if config.voice.ack not in {"chime", "voice", "none"}:
+        raise ConfigError("voice.ack must be chime, voice or none")
     if config.ui.frontend not in {"shell", "window"}:
         raise ConfigError("ui.frontend must be shell or window")
     if config.ui.shell_position not in {"top-right", "top-left"}:

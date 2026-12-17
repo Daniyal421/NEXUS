@@ -9,20 +9,24 @@ personality = "default"
 provider = "ollama"
 base_url = "http://127.0.0.1:11434"
 model = "qwen3:4b-instruct"
-fast_model = "qwen3:0.6b"
-temperature = 0.6
+fast_model = ""
+temperature = 0.5
 top_p = 0.95
-context_window = 8192
+context_window = 6144
 max_output_tokens = 1024
 timeout_seconds = 120.0
 stream = true
 think = false
-keep_alive = "10m"
+keep_alive = "60m"
+embed_on_cpu = true
+warm_up = true
 system_prompt_extra = ""
 
 [voice]
 enabled = true
-followup_seconds = 6.0
+followup_seconds = 12.0
+max_spoken_sentences = 3
+ack = "chime"
 barge_in = true
 
 [voice.wakeword]
@@ -58,7 +62,7 @@ input_device = ""
 output_device = ""
 vad_sensitivity = 0.5
 max_utterance_seconds = 15.0
-end_silence_seconds = 0.8
+end_silence_seconds = 0.6
 echo_cancel = true
 
 [memory]

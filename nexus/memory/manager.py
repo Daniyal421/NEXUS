@@ -69,6 +69,20 @@ def _fts_query(text: str) -> str:
     return " OR ".join(f'"{w}"' for w in words)
 
 
+_PERSONAL = re.compile(
+    r"\b(i am|i'm|im|i was|i have|i've|i like|i love|i hate|i prefer|i don't like|i dont like|i want|i need|"
+    r"i work|i live|i study|my|mine|call me|remember|don't forget|dont forget|from now on|always|never|usually|"
+    r"we're|we are|our|birthday|favourite|favorite)\b",
+    re.I,
+)
+
+
+def worth_extracting(user_text: str) -> bool:
+    """Most turns are commands or chit-chat with nothing durable in them; only
+    run the (GPU-sharing) extraction model when the user talks about themselves."""
+    return bool(_PERSONAL.search(user_text))
+
+
 class MemoryManager:
     def __init__(self, store: Store, config: "MemoryConfig", bus: "EventBus", models: "ModelManager | None" = None) -> None:
         self.store = store
@@ -91,7 +105,11 @@ class MemoryManager:
         if not self.embedding_model or not self.models:
             return None
         try:
-            vectors = await self.models.provider.embed(self.embedding_model, texts)
+            cpu = bool(getattr(self.models.config, "embed_on_cpu", False))
+            try:
+                vectors = await self.models.provider.embed(self.embedding_model, texts, cpu=cpu)
+            except TypeError:  # providers without the cpu option
+                vectors = await self.models.provider.embed(self.embedding_model, texts)
         except ProviderError as exc:
             log.warning("Embedding failed: %s", exc)
             return None
@@ -271,14 +289,17 @@ class MemoryManager:
         """Ask the fast model whether the exchange contains durable user facts."""
         if not (self.config.enabled and self.config.auto_create and self.models):
             return []
-        if len(user_text) < 12 or contains_secret(user_text):
+        if len(user_text) < 12 or contains_secret(user_text) or not worth_extracting(user_text):
             return []
         model = self.models.config.fast_model or self.models.active
+        # Same options as chat turns (context size, keep-alive) so the loaded model is reused as-is.
+        same_model = model == self.models.active
         try:
             result = await collect(self.models.provider.stream_chat(
                 model,
                 [ChatMessage("system", EXTRACTION_PROMPT), ChatMessage("user", f"USER: {user_text}\nASSISTANT: {assistant_text[:600]}")],
-                options=self.models.options(temperature=0.1, max_output_tokens=300, json_format=True, keep_alive="2m"),
+                options=self.models.options(temperature=0.1, max_output_tokens=300, json_format=True)
+                if same_model else self.models.options(temperature=0.1, max_output_tokens=300, json_format=True, keep_alive="2m"),
             ))
             items = json.loads(result.text).get("memories", [])
         except (ProviderError, json.JSONDecodeError, AttributeError) as exc:

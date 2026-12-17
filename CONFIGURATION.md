@@ -21,17 +21,19 @@ Every key below is read by the code; there are no placeholder settings.
 |---|---|---|
 | `assistant_name` | `NEXUS` | Name in the text-mode banner and persona |
 | `log_level` | `INFO` | File log level (restart) |
-| `personality` | `default` | `default` (compact), `detailed` (your original long persona) or `concise`. Larger prompts are slower on the CPU and made tool use less reliable in tests |
+| `personality` | `default` | `default`: a relaxed, plain-spoken, slightly cheeky companion that chats back instead of saying "done". `butler` (the earlier dry, formal one), `detailed` (your original long persona) or `concise` |
 
 ## ai
 | Key | Default | Effect |
 |---|---|---|
 | `model` | `qwen3:4b-instruct` | Chat and tool model. Switching unloads the previous one |
-| `fast_model` | `qwen3:0.6b` | Background memory extraction |
-| `temperature`, `top_p` | 0.6, 0.95 | Sampling |
-| `context_window`, `max_output_tokens` | 8192, 1024 | Passed to Ollama |
+| `fast_model` | `""` | Model for background memory extraction. Empty reuses the chat model: on a 4 GB GPU a second model evicts the chat model and the next turn pays a 3–6 s reload |
+| `temperature`, `top_p` | 0.5, 0.95 | Sampling. Higher made the 4B model florid and prone to inventing things |
+| `context_window`, `max_output_tokens` | 6144, 1024 | Passed to Ollama. 6144 fits more of the model on a 4 GB GPU than 8192 (38 vs 33 tokens/s). The oldest history is dropped to fit, never the persona |
 | `think` | `false` | Qwen3 reasoning mode. In tests it doubled latency without improving tool choice |
-| `keep_alive` | `10m` | How long Ollama keeps the model loaded |
+| `keep_alive` | `60m` | How long Ollama keeps the model loaded. Every request uses identical options so Ollama never reloads it |
+| `warm_up` | `true` | Load the model and cache the start of the prompt at start-up, so the first request is as fast as the rest |
+| `embed_on_cpu` | `true` | Memory embeddings run on the CPU (~20 ms) so they never push the chat model off the GPU |
 | `system_prompt_extra` | `""` | Appended to the system prompt |
 | `base_url`, `timeout_seconds`, `stream`, `provider` | local Ollama | Provider connection |
 
@@ -39,7 +41,9 @@ Every key below is read by the code; there are no placeholder settings.
 | Key | Default | Effect |
 |---|---|---|
 | `enabled` | `true` | Start microphone + wake word with the UI |
-| `followup_seconds` | 6 | After a reply, speak again without the wake word |
+| `followup_seconds` | 12 | After a reply, just keep talking: no wake word needed for this long |
+| `ack` | `chime` | What you hear after a bare "Nexus": `chime` (instant, you can talk over it), `voice` (a spoken "Yeah?"; slower) or `none` |
+| `max_spoken_sentences` | 3 | Spoken replies stop after this many sentences (0 = no cap). Asking it to explain, list or tell you more lifts the cap |
 | `barge_in` | `true` | Talking over NEXUS can interrupt it (you must be clearly louder than its own voice at the mic). `false`: the mic is muted while it speaks; use ■ or SUPER+Space |
 | `wakeword.enabled` | `true` | `false` makes it push-to-talk only (orb, Ctrl+Space, `nexus --activate`) |
 | `wakeword.engine` | `keyword` | `keyword`: whisper transcribes short speech segments and matches `keyword` + `aliases`. `openwakeword`: a trained model at `model_path` |
@@ -49,7 +53,7 @@ Every key below is read by the code; there are no placeholder settings.
 | `tts.speed`, `volume`, `enabled` | 1.0, 1.0, true | Speech output |
 | `audio.input_device`, `output_device` | system default | Device name substring or index (the Settings page lists them) |
 | `audio.vad_sensitivity` | 0.5 | Higher reacts to quieter speech |
-| `audio.end_silence_seconds` | 0.8 | Silence that ends a request |
+| `audio.end_silence_seconds` | 0.6 | Silence that ends a request. Lower answers sooner but may cut you off mid-pause |
 | `audio.echo_cancel` | `true` | Keep NEXUS from hearing itself with PipeWire's WebRTC echo canceller. It exists only while voice runs (a `pw-cli` child process), uses your default mic and speakers, and changes no defaults or volumes. Skipped if `audio.input_device` is set. A playback-aware gate and a transcript check are always on |
 | `audio.max_utterance_seconds` | 15 | Hard cap; buffers never grow beyond it |
 
