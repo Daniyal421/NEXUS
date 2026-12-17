@@ -99,6 +99,14 @@ Every key below is read by the code; there are no placeholder settings.
 | `email_service` | `gmail` | `gmail`, `outlook` (web compose) or `mailto` (desktop mail app). Sending is automated only for Gmail |
 | `max_page_chars` | `5000` | How much page text the model reads per page |
 
+## coding
+| Key | Default | Effect |
+|---|---|---|
+| `local_model` | `qwen2.5-coder:3b` | Writes single files offline (`write_code`). It takes over the GPU while writing (a few seconds), so the next reply reloads the chat model. Good for small scripts; check its work |
+| `local_max_lines` | 400 | Bigger existing files go to Claude Code instead |
+| `claude_enabled` | `true` | Allow handing projects to Claude Code (`code_with_claude`). Always asks first: your request goes to Anthropic and uses your Claude plan |
+| `claude_command`, `terminal` | `claude`, `kitty` | What is launched, in which terminal (`kitty`, `foot`, `alacritty`, `ghostty`, `wezterm`, `konsole`). Claude Code keeps its own permission prompts for every edit and command |
+
 ## ui
 | Key | Default | Effect |
 |---|---|---|

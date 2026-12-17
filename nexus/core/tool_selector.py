@@ -25,7 +25,9 @@ CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
                "ip ", "battery", "volume", "sound", "mute", "music", "song", "pause", "play", "skip", "next track",
                "uptime", "gpu", "vram", "temperature", "wait"),
     "terminal": ("run", "command", "terminal", "execute", "shell", "install", "package", "log", "journal", "systemctl", "service"),
-    "development": ("project", "repo", "git", "commit", "branch", "test", "dependenc", "build", "code", "python", "node", "rust", "bug", "error", "fix"),
+    "development": ("project", "repo", "git", "commit", "branch", "test", "dependenc", "build", "code", "coding", "python", "node", "rust", "bug", "error", "fix",
+                    "script", "program", "function", "claude", "app that", "website", "refactor", "implement", "bash", "javascript",
+                    "typescript", "lua", "qml", "html", "debug", "compile"),
     "research": ("search the web", "web", "google", "look up", "online", "internet", "news", "website", "url", "http", "article", "research", "latest", "wikipedia", "page"),
     "memory": ("remember", "forget", "recall", "memory", "memories", "know about me", "my preference", "last time", "previous"),
     "vision": ("screen", "see", "look", "visible", "what's on", "whats on", "screenshot", "error on", "button", "image", "picture", "photo", "png", "jpg", "ocr", "read the text", "this page", "explain this"),
@@ -48,6 +50,22 @@ _PATTERNS = {
 }
 
 
+# "write a script that…", "build me an app", "code a function", "use claude": the
+# coding tools do the writing, so the generic file writers are withheld (the chat
+# model otherwise writes the code itself, badly, with create_file).
+CODING_INTENT = re.compile(
+    r"\b(write|make|create|code|build|generate|program|implement|fix|debug|refactor)\b.{0,60}?"
+    r"\b(script|program|function|app|application|code|tool|bot|website|web ?app|game|cli|class|module|tests?|bug)\b"
+    r"|\buse claude\b|\bclaude code\b|\bwith claude\b|\bcode (?:me|up)\b",
+    re.I | re.S,
+)
+WITHHELD_WHEN_CODING = {
+    "create_file", "edit_file", "make_directory",  # the coding tools write files
+    # browsing first made the small model talk itself out of it ("the folder is empty")
+    "list_directory", "search_files", "find_projects",
+}
+
+
 class ToolSelector:
     def __init__(self, max_tools: int = 34) -> None:
         self.max_tools = max_tools
@@ -65,7 +83,11 @@ class ToolSelector:
 
     def select(self, text: str, tools: list) -> list:
         cats = self.categories_for(text)
-        chosen = [t for t in tools if t.name in CORE or t.category in cats]
+        coding = bool(CODING_INTENT.search(text))
+        if coding:
+            cats.add("development")
+        chosen = [t for t in tools if (t.name in CORE or t.category in cats)
+                  and not (coding and t.name in WITHHELD_WHEN_CODING)]
         if len(chosen) > self.max_tools:
             # Keep the categories the request matches most strongly.
             t_low = f" {text.casefold()} "

@@ -31,6 +31,8 @@ class ProcessResult:
 
 def clean_env(extra: dict[str, str] | None = None) -> dict[str, str]:
     env = {k: v for k, v in os.environ.items() if not any(s in k.upper() for s in _SECRET_ENV)}
+    if env.get("PULSE_SOURCE", "").startswith("nexus_"):
+        del env["PULSE_SOURCE"]  # NEXUS's own echo-cancelled mic; launched apps use the user's default
     env.update(extra or {})
     return env
 

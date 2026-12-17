@@ -186,6 +186,18 @@ class NotificationsConfig:
 
 
 @dataclass(slots=True)
+class CodingConfig:
+    # Small, single-file code is written locally by this model (offline).
+    local_model: str = "qwen2.5-coder:3b"
+    local_max_lines: int = 400  # bigger files/projects go to Claude Code
+    # Real projects are handed to Claude Code in a terminal window. Your request
+    # is sent to Anthropic, so NEXUS always asks first.
+    claude_enabled: bool = True
+    claude_command: str = "claude"
+    terminal: str = "kitty"
+
+
+@dataclass(slots=True)
 class AutomationConfig:
     enabled: bool = True
     tick_seconds: float = 15.0
@@ -220,6 +232,7 @@ class NexusConfig:
     browser: BrowserConfig = field(default_factory=BrowserConfig)
     notifications: NotificationsConfig = field(default_factory=NotificationsConfig)
     automation: AutomationConfig = field(default_factory=AutomationConfig)
+    coding: CodingConfig = field(default_factory=CodingConfig)
     ui: UIConfig = field(default_factory=UIConfig)
 
     # Not loaded from TOML; attached by load_config().

@@ -112,6 +112,8 @@ STEP_LABELS: dict[str, str] = {
     "find_projects": "Finding your projects",
     "inspect_git_status": "Checking git status",
     "run_tests": "Running the tests",
+    "write_code": "Writing {0}",
+    "code_with_claude": "Handing it to Claude Code",
     "check_project_dependencies": "Checking dependencies",
     "transcribe_audio": "Transcribing {0}",
     "update_plan": "Planning the steps",

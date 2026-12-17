@@ -119,6 +119,13 @@ min_priority = "low"
 enabled = true
 tick_seconds = 15.0
 
+[coding]
+local_model = "qwen2.5-coder:3b"
+local_max_lines = 400
+claude_enabled = true
+claude_command = "claude"
+terminal = "kitty"
+
 [ui]
 mode = "compact"
 always_on_top = true

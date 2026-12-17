@@ -37,6 +37,7 @@ _ACTION_CLAIM = re.compile(
     r"(?:opening|launching|closing|switching to)\b.*\bnow|"
     r"\bi(?:'ve| have)? (?:got|put|lined) (?:\w+ ){0,5}(?:queued|playing|lined up|on)\b|"
     r"\b(?:queued|lined) up\b|\b(?:now playing|is playing|are playing)\b|"
+    r"\b(?:script|file|app|program|code|folder|project)(?:'s| is| has been)? (?:made|ready|written|created|done|set up|finished)\b|"
     r"^done[.!]|it(?:'s| is) (?:now )?(?:open|closed|running|created|deleted))",
     re.IGNORECASE,
 )
@@ -239,6 +240,12 @@ class Orchestrator:
             voice=voice,
         )
         context = build_context_note(memories=memories, environment=await self._environment())
+        if _WANTS_CLAUDE.search(text) and any(t.name == "code_with_claude" for t in selected):
+            # An explicit "use Claude" is an instruction, not a hint: offer only that tool so the
+            # small model can't wander off investigating the project itself.
+            tools = [t.schema() for t in selected if t.name == "code_with_claude"]
+            context += ("\nThe user asked for Claude Code: call code_with_claude now with their full request "
+                        "and the project folder.")
         request = ChatMessage("user", text)
         messages = [
             ChatMessage("system", system),
@@ -455,6 +462,7 @@ def recover_tool_calls(text: str, allowed: set[str]) -> list[ToolCall]:
     return calls
 
 
+_WANTS_CLAUDE = re.compile(r"\b(use|with|ask|get|have|let) claude\b|\bclaude code\b|\bclaude (do|fix|build|write|handle)", re.I)
 _WANTS_DETAIL = re.compile(
     r"\b(explain|in detail|detailed|tell me (about|more)|walk me through|story|list|steps|how do(es)? .* work|read (it|me|out)|summar)",
     re.I,

@@ -117,6 +117,9 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 
 | Say | What happens |
 |---|---|
+| write a Python script that renames my screenshots by date | Writes one file offline with the local coding model (qwen2.5-coder:3b) and checks Python syntax. *Asks: Asks before rewriting an existing file.* |
+| make that script also skip hidden files | Rewrites the file it just wrote; a backup is kept. *Asks: Asks before changing an existing file.* |
+| build me a weather app in ~/Projects/weather  /  fix the failing tests in ~/NEXUS, use Claude | Opens Claude Code in a kitty window in that folder with your request. You follow and approve its edits there. *Asks: Always asks (your request goes to Anthropic).* |
 | find my projects | Finds git repos and code folders. |
 | what changed in ~/NEXUS? | Git branch, changes, recent commits. |
 | run the tests in ~/NEXUS | Detects and runs the test suite. *Asks: Asks first.* |

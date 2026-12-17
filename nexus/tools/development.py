@@ -45,6 +45,11 @@ class FindProjects(Tool):
         def scan() -> list[dict]:
             found = []
             base_depth = len(root.parts)
+            root_kinds = _project_kind(root)
+            if root_kinds and root_kinds != ["make"] and root != Path.home():
+                # "~/NEXUS" itself is the project being asked about
+                return [{"path": str(root), "kinds": root_kinds,
+                         "modified": datetime.fromtimestamp(root.stat().st_mtime).strftime("%Y-%m-%d %H:%M")}]
             for dirpath, dirnames, _ in os.walk(root):
                 p = Path(dirpath)
                 dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]

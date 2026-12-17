@@ -32,6 +32,11 @@ used or required.
   YouTube, play a video, and write an email into a Gmail draft for you to check.
   Sending it, buying, posting or deleting always asks you first. See
   [Browser control](#browser-control).
+- **Write code.** "Write a Python script that…" is written offline by a local
+  coding model (`qwen2.5-coder:3b`), saved and syntax-checked. Bigger jobs
+  ("build me an app in ~/Projects/x", "fix the tests in ~/NEXUS, use Claude")
+  open Claude Code in a kitty window in that folder with your request; it always
+  asks first, because the request goes to Anthropic.
 - **Stay safe.** Every tool has a risk level (0 read-only … 3 destructive).
   The policy engine enforces permissions independently of the language model.
   Level 3 actions (delete, privileged, external send) are always confirmed.

@@ -519,6 +519,30 @@
    "icon": "",
    "items": [
     {
+     "say": "write a Python script that renames my screenshots by date",
+     "does": "Writes one file offline with the local coding model (qwen2.5-coder:3b) and checks Python syntax.",
+     "tools": [
+      "write_code"
+     ],
+     "asks": "Asks before rewriting an existing file"
+    },
+    {
+     "say": "make that script also skip hidden files",
+     "does": "Rewrites the file it just wrote; a backup is kept.",
+     "tools": [
+      "write_code"
+     ],
+     "asks": "Asks before changing an existing file"
+    },
+    {
+     "say": "build me a weather app in ~/Projects/weather  /  fix the failing tests in ~/NEXUS, use Claude",
+     "does": "Opens Claude Code in a kitty window in that folder with your request. You follow and approve its edits there.",
+     "tools": [
+      "code_with_claude"
+     ],
+     "asks": "Always asks (your request goes to Anthropic)"
+    },
+    {
      "say": "find my projects",
      "does": "Finds git repos and code folders.",
      "tools": [
