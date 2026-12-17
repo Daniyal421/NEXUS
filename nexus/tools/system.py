@@ -27,6 +27,13 @@ def _meminfo() -> dict[str, int]:
     return out
 
 
+def _human(n: int) -> str:
+    for unit, scale in (("TB", 1 << 40), ("GB", 1 << 30), ("MB", 1 << 20), ("KB", 1 << 10)):
+        if n >= scale:
+            return f"{n / scale:.1f} {unit}"
+    return f"{n} B"
+
+
 def _gb(n: float) -> str:
     return f"{n / 1024**3:.1f} GB"
 
@@ -101,19 +108,33 @@ class Processes(Tool):
 
 class DiskUsage(Tool):
     name = "inspect_disk_usage"
-    description = "How much disk/storage space is used and free (per drive), or how big a directory is. Use for 'how much space do I have left'."
+    description = ("How much disk/storage space is used and free (per drive). With a directory: its size and its "
+                   "biggest subfolders. Use for 'how much space do I have left' (no directory) and "
+                   "'what's taking up space' (directory, e.g. ~).")
     category = "system"
     timeout = 60.0
 
     class Args(ToolArgs):
-        directory: str | None = Field(None, description="ONLY to measure how big a folder is. Omit it to get free/used space per drive.")
+        directory: str | None = Field(None, description="A folder to break down by size (e.g. ~ or ~/Downloads). Omit it to get free/used space per drive.")
 
     async def run(self, args, ctx):
         if args.directory:
             path = ctx.services.policy.guard.resolve(args.directory)
-            r = await process.run(["du", "-sh", "--", str(path)], timeout=55)
-            size = r.stdout.split()[0] if r.stdout else "unknown"
-            return ToolResult.success(f"{path}: {size}", {"path": str(path), "size": size})
+            # One level deep, same filesystem; unreadable entries are skipped (du still prints the rest).
+            r = await process.run(["du", "-x", "-d", "1", "-B1", "--", str(path)], timeout=55)
+            sizes = []
+            for line in r.stdout.splitlines():
+                n, _, name = line.partition("\t")
+                if n.isdigit():
+                    sizes.append((int(n), name))
+            total = next((n for n, name in sizes if name == str(path)), None)
+            children = sorted(((n, name) for n, name in sizes if name != str(path)), reverse=True)[:8]
+            if total is None:
+                return ToolResult.failure(f"Couldn't measure {path}")
+            biggest = [{"folder": Path(name).name, "size": _human(n)} for n, name in children if n > 0]
+            listing = ", ".join(f"{b['folder']} {b['size']}" for b in biggest[:5])
+            return ToolResult.success(f"{path}: {_human(total)} in total" + (f"; biggest: {listing}" if listing else ""),
+                                      {"path": str(path), "size": _human(total), "biggest": biggest})
         seen, data = set(), []
         for line in Path("/proc/mounts").read_text().splitlines():
             dev, mnt, fstype = line.split()[:3]

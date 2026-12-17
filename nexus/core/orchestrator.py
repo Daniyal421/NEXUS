@@ -21,7 +21,7 @@ from nexus.core.conversation import Conversation
 from nexus.core.events import Event, EventType, current_trace, new_trace_id
 from nexus.core.state import AssistantState
 from nexus.core.tasks import TaskState
-from nexus.core.tool_selector import ToolSelector
+from nexus.core.tool_selector import CORE as CORE_TOOLS, ToolSelector
 from nexus.tools.base import ToolContext, ToolResult
 from nexus.tools.executor import ToolExecutor
 from nexus.tools.registry import ToolRegistry
@@ -239,14 +239,16 @@ class Orchestrator:
             voice=voice,
         )
         context = build_context_note(memories=memories, environment=await self._environment())
-        messages = fit_to_context(
-            system=ChatMessage("system", system),
-            history=[*self.conversation.history(), *self.conversation.working_context()],
-            tail=[ChatMessage("system", context), ChatMessage("user", text)],
-            tools=tools,
-            context_window=s.config.ai.context_window,
-            reserve=s.config.ai.max_output_tokens,
-        )
+        request = ChatMessage("user", text)
+        messages = [
+            ChatMessage("system", system),
+            *self.conversation.history(),
+            *self.conversation.working_context(),
+            ChatMessage("system", context),
+            request,
+        ]
+        budget = s.config.ai.context_window - min(s.config.ai.max_output_tokens, 768) - 256
+        keep_tools = {t.name for t in selected if t.name in CORE_TOOLS}
         tool_messages: list[ChatMessage] = []
         executed: list[dict[str, Any]] = []
         ctx = ToolContext(services=s, cancel=self._cancel, trace_id=current_trace.get() or "", task_id=task_id)
@@ -263,7 +265,18 @@ class Orchestrator:
         for step in range(s.config.tools.max_steps + 1):
             await s.state.set_state(AssistantState.THINKING)
             allow_tools = tools if step < s.config.tools.max_steps else None
-            reply, calls = await self._generate(models.active, messages, allow_tools, sentence_limit)
+            used = {e["tool"] for e in executed}
+            fitted, fitted_tools = fit_turn(messages, allow_tools, request=request, budget=budget, keep_tools=keep_tools | used)
+            try:
+                reply, calls = await self._generate(models.active, fitted, fitted_tools, sentence_limit)
+            except ProviderError as exc:
+                if not _is_context_overflow(exc):
+                    raise
+                # Our estimate was off for this prompt: retry once with a much smaller one.
+                log.warning("Context overflow despite trimming (%s); retrying smaller", exc)
+                fitted, fitted_tools = fit_turn(messages, allow_tools, request=request, budget=int(budget * 0.6),
+                                                keep_tools=keep_tools | used)
+                reply, calls = await self._generate(models.active, fitted, fitted_tools, sentence_limit)
 
             if not calls:
                 succeeded = any(e["ok"] for e in executed)
@@ -456,27 +469,93 @@ def _sentence_cut(text: str, limit: int) -> int | None:
 
 
 def _estimate_tokens(text: str) -> int:
-    return len(text) // 3 + 4  # conservative for English + JSON (≈3.5-4 chars per token)
+    # Measured on qwen3 with real prompts: ~3.5 chars/token for prose, ~3.6 for tool JSON.
+    # 3.2 keeps a safety margin.
+    return int(len(text) / 3.2) + 4
+
+
+def _message_tokens(m: ChatMessage) -> int:
+    import json as _json
+
+    n = _estimate_tokens(m.content)
+    for call in m.tool_calls or []:
+        n += _estimate_tokens(call.name + _json.dumps(call.arguments, default=str))
+    return n
+
+
+def _tools_tokens(tools: list[dict] | None) -> int:
+    import json as _json
+
+    return _estimate_tokens(_json.dumps(tools)) if tools else 0
+
+
+def _shorten(m: ChatMessage, chars: int) -> ChatMessage:
+    if len(m.content) <= chars:
+        return m
+    return ChatMessage(m.role, m.content[:chars] + f"… [shortened, {len(m.content) - chars} chars cut to fit]",
+                       tool_calls=m.tool_calls, tool_name=m.tool_name)
+
+
+def fit_turn(messages: list[ChatMessage], tools: list[dict] | None, *, request: ChatMessage, budget: int,
+             keep_tools: set[str] = frozenset()) -> tuple[list[ChatMessage], list[dict] | None]:
+    """Make one model call fit the context window. Ollama would otherwise reject it
+    (or silently cut the persona and safety rules off the front).
+
+    Layout: [system, *history, context note, request, *this turn's tool work].
+    Shrinks in order of least harm: oldest history → earlier tool results of this
+    turn → tools nobody asked for → the latest tool result.
+    """
+    msgs = list(messages)
+    tools = list(tools) if tools else tools
+
+    def size() -> int:
+        return sum(_message_tokens(m) for m in msgs) + _tools_tokens(tools)
+
+    if size() <= budget:
+        return msgs, tools
+    anchor = next(i for i, m in enumerate(msgs) if m is request)
+    # 1. oldest history (index 1 .. before the context note)
+    while size() > budget and anchor > 2:
+        msgs.pop(1)
+        anchor -= 1
+        while anchor > 2 and msgs[1].role == "tool":  # never start on an orphaned tool result
+            msgs.pop(1)
+            anchor -= 1
+    # 2. earlier tool results of this turn
+    tool_idx = [i for i in range(anchor + 1, len(msgs)) if msgs[i].role == "tool"]
+    for i in tool_idx[:-1]:
+        if size() <= budget:
+            break
+        msgs[i] = _shorten(msgs[i], 600)
+    # 3. tools: drop the biggest optional schemas first
+    if tools and size() > budget:
+        import json as _json
+
+        optional = sorted((t for t in tools if t["function"]["name"] not in keep_tools), key=lambda t: -len(_json.dumps(t)))
+        for t in optional:
+            if size() <= budget:
+                break
+            tools.remove(t)
+    # 4. the latest tool result
+    if tool_idx and size() > budget:
+        over = size() - budget
+        last = msgs[tool_idx[-1]]
+        msgs[tool_idx[-1]] = _shorten(last, max(300, len(last.content) - int(over * 3.2) - 200))
+    if size() > budget:
+        log.warning("Prompt still ~%d tokens over budget after trimming", size() - budget)
+    return msgs, tools
 
 
 def fit_to_context(*, system: ChatMessage, history: list[ChatMessage], tail: list[ChatMessage],
                    tools: list[dict] | None, context_window: int, reserve: int) -> list[ChatMessage]:
-    """Drop the oldest history until the prompt fits. Ollama would otherwise cut
-    from the *front* — the persona and the safety rules — without saying so."""
-    import json as _json
-
+    """Drop the oldest history until the prompt fits (tools untouched)."""
     budget = context_window - reserve - 256
-    fixed = _estimate_tokens(system.content) + sum(_estimate_tokens(m.content) for m in tail)
-    if tools:
-        fixed += _estimate_tokens(_json.dumps(tools))
-    kept = list(history)
-    while kept and fixed + sum(_estimate_tokens(m.content) + 8 * len(m.tool_calls or []) for m in kept) > budget:
-        kept.pop(0)
-        while kept and kept[0].role == "tool":  # never start on an orphaned tool result
-            kept.pop(0)
-    if len(kept) < len(history):
-        log.debug("Trimmed %d old messages to fit the context window", len(history) - len(kept))
-    return [system, *kept, *tail]
+    msgs, _ = fit_turn([system, *history, *tail], None, request=tail[-1], budget=budget - _tools_tokens(tools))
+    return msgs
+
+
+def _is_context_overflow(exc: Exception) -> bool:
+    return "exceeds the available context" in str(exc) or "context size" in str(exc)
 
 
 def _clean(text: str) -> str:

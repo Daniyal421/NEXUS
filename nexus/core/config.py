@@ -52,9 +52,9 @@ class AIConfig:
     fast_model: str = ""
     temperature: float = 0.5
     top_p: float = 0.95
-    # 6144 keeps more of a 4B model on a 4 GB GPU than 8192 (38 vs 33 tok/s here);
-    # history is trimmed to fit (orchestrator), so prompts never overflow it.
-    context_window: int = 6144
+    # Room for ~34 tool schemas (~4k tokens) plus browser pages and conversation.
+    # Every model call is trimmed to fit (orchestrator.fit_turn), so it never overflows.
+    context_window: int = 8192
     max_output_tokens: int = 1024
     timeout_seconds: float = 120.0
     stream: bool = True

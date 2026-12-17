@@ -29,7 +29,7 @@ Every key below is read by the code; there are no placeholder settings.
 | `model` | `qwen3:4b-instruct` | Chat and tool model. Switching unloads the previous one |
 | `fast_model` | `""` | Model for background memory extraction. Empty reuses the chat model: on a 4 GB GPU a second model evicts the chat model and the next turn pays a 3–6 s reload |
 | `temperature`, `top_p` | 0.5, 0.95 | Sampling. Higher made the 4B model florid and prone to inventing things |
-| `context_window`, `max_output_tokens` | 6144, 1024 | Passed to Ollama. 6144 fits more of the model on a 4 GB GPU than 8192 (38 vs 33 tokens/s). The oldest history is dropped to fit, never the persona |
+| `context_window`, `max_output_tokens` | 8192, 1024 | Passed to Ollama. Before every model call the prompt is fitted to the window: oldest history goes first, then earlier tool output, then tools the request doesn't need; the persona and safety rules are never cut. Smaller values are a little faster on a 4 GB GPU but leave less room for browser pages |
 | `think` | `false` | Qwen3 reasoning mode. In tests it doubled latency without improving tool choice |
 | `keep_alive` | `60m` | How long Ollama keeps the model loaded. Every request uses identical options so Ollama never reloads it |
 | `warm_up` | `true` | Load the model and cache the start of the prompt at start-up, so the first request is as fast as the rest |
