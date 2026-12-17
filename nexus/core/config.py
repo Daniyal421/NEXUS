@@ -46,7 +46,7 @@ class GeneralConfig:
 class AIConfig:
     provider: str = "ollama"
     base_url: str = "http://127.0.0.1:11434"
-    model: str = "qwen3:4b"
+    model: str = "qwen3:4b-instruct"
     fast_model: str = "qwen3:0.6b"
     temperature: float = 0.6
     top_p: float = 0.95

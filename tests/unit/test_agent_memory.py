@@ -227,3 +227,45 @@ def test_notifications_muted_are_recorded_not_shown():
 
     rec, crit, shown, hist = asyncio.run(go())
     assert not rec["delivered"] and crit["delivered"] and len(shown) == 1 and len(hist) == 2
+
+
+class Broken(Tool):
+    name = "draft_thing"
+    description = "always fails"
+    category = "filesystem"
+
+    async def run(self, args, ctx):
+        return ToolResult.failure("Gmail wants you to sign in first")
+
+
+def _orch_with_broken(script):
+    s, o, p = _orch(script)
+    o.registry.register(Broken())
+    return s, o, p
+
+
+def test_reply_that_hides_a_failed_step_is_corrected():
+    async def go():
+        s, o, p = _orch_with_broken([[call("draft_thing"), call("count_files")], "Draft opened and you have 42 files.",
+                                     "You have 42 files, but the draft didn't open: Gmail wants you to sign in."])
+        return await o.submit("draft it and count my files"), p
+
+    result, p = asyncio.run(go())
+    assert "didn't open" in result.text
+    assert "draft_thing" in p.calls[2]["messages"][-1].content
+
+
+def test_hidden_failure_is_appended_if_the_model_insists():
+    async def go():
+        s, o, p = _orch_with_broken([[call("draft_thing"), call("count_files")], "All done.", "All done."])
+        return await o.submit("draft it and count my files")
+
+    result = asyncio.run(go())
+    assert result.text.startswith("All done.") and "Not everything worked: draft_thing" in result.text
+
+
+def test_failure_fixed_by_a_retry_needs_no_apology():
+    from nexus.core.orchestrator import _unresolved_failures
+
+    assert _unresolved_failures([{"tool": "a", "ok": False, "summary": "x"}, {"tool": "a", "ok": True, "summary": "y"}]) == []
+    assert len(_unresolved_failures([{"tool": "a", "ok": True, "summary": "y"}, {"tool": "b", "ok": False, "summary": "x"}])) == 1

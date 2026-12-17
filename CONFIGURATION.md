@@ -26,7 +26,7 @@ Every key below is read by the code; there are no placeholder settings.
 ## ai
 | Key | Default | Effect |
 |---|---|---|
-| `model` | `qwen3:4b` | Chat and tool model. Switching unloads the previous one |
+| `model` | `qwen3:4b-instruct` | Chat and tool model. Switching unloads the previous one |
 | `fast_model` | `qwen3:0.6b` | Background memory extraction |
 | `temperature`, `top_p` | 0.6, 0.95 | Sampling |
 | `context_window`, `max_output_tokens` | 8192, 1024 | Passed to Ollama |

@@ -45,6 +45,17 @@ _NEEDS_TOOL = (
 )
 LIVE_DATA_CATEGORIES = {"system", "desktop", "filesystem", "vision", "development", "automation", "terminal", "browser"}
 
+_ACKNOWLEDGES_FAILURE = re.compile(
+    r"\b(not|n't|couldn't|could not|failed|fail|unable|error|didn't|wasn't|isn't|but|however|sign in|log in|"
+    r"declined|denied|blocked|refused|problem|issue|unfortunately)\b",
+    re.IGNORECASE,
+)
+
+_FAILURE_CHECK = (
+    "SYSTEM CHECK: some actions in this turn failed: {failures}. Your reply does not say so. "
+    "Rewrite your reply so the user knows exactly what worked and what did not."
+)
+
 _CORRECTION = (
     "SYSTEM CHECK: your last reply describes an action as done, but no tool was executed "
     "successfully in this turn. Either call the appropriate tool now, or tell the user plainly "
@@ -236,6 +247,7 @@ class Orchestrator:
         ctx = ToolContext(services=s, cancel=self._cancel, trace_id=current_trace.get() or "", task_id=task_id)
         corrected = False
         nudged = False
+        failure_checked = False
         needs_live_data = bool(self.selector.categories_for(text, include_recent=False) & LIVE_DATA_CATEGORIES) and not text.rstrip().endswith("?!")
         reply = ""
 
@@ -263,6 +275,16 @@ class Orchestrator:
                     continue
                 if corrected and not succeeded and tools and _ACTION_CLAIM.search(reply) and not re.search(r"\b(not|haven't|didn't|couldn't|can't)\b", reply, re.I):
                     reply += "\n\n(For the record: no action was actually performed.)"
+                unresolved = _unresolved_failures(executed)
+                if unresolved and not _ACKNOWLEDGES_FAILURE.search(reply):
+                    listing = "; ".join(f"{e['tool']}: {e['summary']}" for e in unresolved)
+                    if not failure_checked and step < s.config.tools.max_steps:
+                        failure_checked = True
+                        log.info("Reply hides failed actions; asking for an honest summary: %r", reply[:120])
+                        await s.bus.publish(Event(EventType.RESPONSE_CHUNK, {"retract": True, "reason": "a step failed; correcting the summary"}))
+                        messages += [ChatMessage("assistant", reply), ChatMessage("user", _FAILURE_CHECK.format(failures=listing))]
+                        continue
+                    reply += "\n\n(Not everything worked: " + listing + ")"
                 break
 
             messages.append(ChatMessage("assistant", reply, tool_calls=calls))
@@ -332,6 +354,15 @@ class Orchestrator:
     async def drain(self) -> None:
         if self._background:
             await asyncio.wait(self._background, timeout=10)
+
+
+def _unresolved_failures(executed: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Failed calls not followed by a successful call of the same tool."""
+    out = []
+    for i, e in enumerate(executed):
+        if not e["ok"] and not any(later["ok"] and later["tool"] == e["tool"] for later in executed[i + 1:]):
+            out.append(e)
+    return out
 
 
 _JSON_OBJ = re.compile(r"\{.*\}", re.S)

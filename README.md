@@ -93,7 +93,7 @@ Things to say:
   `ollama-cuda` (needs sudo: `sudo pacman -S ollama-cuda`, then restart
   `ollama`) should make it several times faster. NEXUS warns about this in
   Diagnostics.
-- **The default model is small** (`qwen3:4b`, chosen to fit 4 GB VRAM). It
+- **The default model is small** (`qwen3:4b-instruct`, chosen to fit 4 GB VRAM). It
   sometimes answers without using a tool, or loses track of long multi-step
   requests. NEXUS detects claimed-but-not-performed actions and unverified
   system answers, and makes the model retry. `qwen3:1.7b` is faster but weaker.
