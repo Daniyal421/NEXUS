@@ -1,0 +1,857 @@
+import asyncio
+import json
+import re
+from typing import Any
+
+from nexus.brain.assistant import NexusAssistant
+from nexus.tools.executor import ToolExecutionError, ToolExecutor
+from nexus.tools.registry import ToolRegistry
+
+
+class ToolAgent:
+    def __init__(
+        self,
+        assistant: NexusAssistant,
+        registry: ToolRegistry,
+        executor: ToolExecutor,
+    ) -> None:
+        self.assistant = assistant
+        self.registry = registry
+        self.executor = executor
+        self.pending_confirmation: dict[str, Any] | None = None
+        self.pending_window_selection: dict[str, Any] | None = None
+
+    def _build_tool_schemas(self) -> list[dict[str, Any]]:
+        schemas = []
+
+        for tool in self.registry.list_tools():
+            name = tool["name"]
+            description = tool["description"]
+
+            if name == "open_application":
+                parameters = {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "enum": ["zen", "firefox", "terminal", "files"],
+                        }
+                    },
+                    "required": ["name"],
+                    "additionalProperties": False,
+                }
+                description = (
+                    "Launch an allowlisted desktop application. "
+                    "Use Zen as the default browser unless Firefox is "
+                    "explicitly requested."
+                )
+            elif name == "focus_window":
+                parameters = {
+                    "type": "object",
+                    "properties": {
+                        "window_address": {
+                            "type": "string",
+                            "description": (
+                                "Exact window address returned by get_all_windows."
+                            ),
+                        }
+                    },
+                    "required": ["window_address"],
+                    "additionalProperties": False,
+                }
+                description = (
+                    "Focus an existing window. First call get_all_windows "
+                    "and use the exact address returned; never invent one."
+                )
+            elif name == "close_application":
+                parameters = {
+                    "type": "object",
+                    "properties": {
+                        "name": {
+                            "type": "string",
+                            "enum": ["zen", "firefox", "terminal", "files"],
+                        },
+                        "window_address": {"type": "string"},
+                    },
+                    "required": ["name", "window_address"],
+                    "additionalProperties": False,
+                }
+                description = (
+                    "Request closure of one specific allowlisted window. "
+                    "Never invent a window address or treat a tool call "
+                    "as user confirmation."
+                )
+            else:
+                parameters = {
+                    "type": "object",
+                    "properties": {},
+                    "additionalProperties": False,
+                }
+
+            schemas.append({
+                "type": "function",
+                "function": {
+                    "name": name,
+                    "description": description,
+                    "parameters": parameters,
+                },
+            })
+
+        return schemas
+
+    def _display_name(self, name: str) -> str:
+        return {
+            "zen": "Zen Browser",
+            "firefox": "Firefox",
+            "terminal": "Terminal",
+            "files": "File Manager",
+        }.get(name, name)
+
+    def _resolve_application(self, text: str) -> str | None:
+        aliases = {
+            "zen browser": "zen",
+            "my browser": "zen",
+            "the browser": "zen",
+            "browser": "zen",
+            "zen": "zen",
+            "firefox": "firefox",
+            "kitty": "terminal",
+            "terminal": "terminal",
+            "file manager": "files",
+            "thunar": "files",
+            "files": "files",
+        }
+
+        for phrase, name in sorted(
+            aliases.items(),
+            key=lambda item: len(item[0]),
+            reverse=True,
+        ):
+            if phrase in text:
+                return name
+
+        if any(word in text.split() for word in ("it", "that", "this")):
+            return self.assistant.context.last_application
+
+        return None
+
+    async def _get_windows(
+        self,
+        app_name: str,
+    ) -> list[dict[str, Any]]:
+        result = await self.executor.execute(
+            "get_running_applications",
+            {},
+        )
+
+        if not isinstance(result, list):
+            return []
+
+        return [
+            item
+            for item in result
+            if isinstance(item, dict)
+            and item.get("application") == app_name
+            and str(item.get("address", "")).startswith("0x")
+        ]
+
+    @staticmethod
+    def _window_title(window: dict[str, Any]) -> str:
+        title = str(window.get("title") or "").strip()
+        return title or "(untitled window)"
+
+    def _remember_window(
+        self,
+        app_name: str,
+        window: dict[str, Any],
+    ) -> None:
+        self.assistant.context.remember_application(
+            app_name,
+            window_address=str(window["address"]),
+            window_title=str(window.get("title") or ""),
+        )
+
+    def _ask_close_confirmation(
+        self,
+        app_name: str,
+        window: dict[str, Any],
+        remaining_steps: list[str] | None = None,
+    ) -> str:
+        self._remember_window(app_name, window)
+        self.pending_confirmation = {
+            "name": "close_application",
+            "arguments": {
+                "name": app_name,
+                "window_address": str(window["address"]),
+            },
+            "remaining_steps": list(remaining_steps or []),
+        }
+
+        return (
+            f"Close {self._display_name(app_name)} window "
+            f"'{self._window_title(window)}'? "
+            "Reply 'yes' to confirm or 'no' to cancel."
+        )
+
+    def _selection_prompt(
+        self,
+        app_name: str,
+        windows: list[dict[str, Any]],
+    ) -> str:
+        lines = [
+            f"I found {len(windows)} {self._display_name(app_name)} windows.",
+            "Which one should I close? Reply with its number or title:",
+            "",
+        ]
+
+        for index, window in enumerate(windows, start=1):
+            lines.append(f"{index}. {self._window_title(window)}")
+
+        lines.extend(["", "Say 'cancel' to leave them all open."])
+        return "\n".join(lines)
+
+    def _select_window(
+        self,
+        text: str,
+        windows: list[dict[str, Any]],
+    ) -> dict[str, Any] | None:
+        choice = text.strip().strip(" .!?")
+        candidate = choice
+
+        if choice.lower().startswith("window "):
+            candidate = choice[7:].strip()
+
+        if candidate.isdigit():
+            index = int(candidate) - 1
+            if 0 <= index < len(windows):
+                return windows[index]
+            return None
+
+        exact = [
+            window for window in windows
+            if self._window_title(window).casefold() == choice.casefold()
+        ]
+        if len(exact) == 1:
+            return exact[0]
+
+        partial = [
+            window for window in windows
+            if choice and choice.casefold()
+            in self._window_title(window).casefold()
+        ]
+        if len(partial) == 1:
+            return partial[0]
+
+        return None
+
+    async def _list_all_windows(self) -> str:
+        result = await self.executor.execute("get_all_windows", {})
+        windows = result if isinstance(result, list) else []
+
+        if not windows:
+            return "Hyprland reports no open windows."
+
+        lines = [f"Hyprland reports {len(windows)} open windows:"]
+
+        for index, window in enumerate(windows, start=1):
+            if not isinstance(window, dict):
+                continue
+
+            title = str(window.get("title") or "(untitled)")
+            app_class = str(window.get("class") or "unknown")
+            workspace = str(window.get("workspace") or "?")
+            visibility = (
+                "visible" if window.get("visible") else "not visible"
+            )
+            lines.append(
+                f"{index}. {title} "
+                f"[{app_class}; workspace {workspace}; {visibility}]"
+            )
+
+        return "\n".join(lines)
+
+    async def _confirm_close(self, user_text: str) -> str:
+        pending = self.pending_confirmation
+        self.pending_confirmation = None
+
+        if pending is None:
+            return "There is no pending action to confirm."
+
+        remaining_steps = list(pending.get("remaining_steps", []))
+        try:
+            result = await self.executor.execute(
+                pending["name"], pending["arguments"], confirmed=True
+            )
+        except (KeyError, ToolExecutionError) as exc:
+            return f"The close action failed: {exc}"
+
+        status = result.get("status") if isinstance(result, dict) else None
+        app_name = str(pending["arguments"]["name"])
+
+        if status == "close_requested":
+            self.assistant.context.forget_application()
+            reply = f"Close requested for {self._display_name(app_name)}."
+        elif status == "window_not_found":
+            self.assistant.context.forget_application()
+            reply = (
+                f"The {self._display_name(app_name)} window was not found "
+                "when I tried to close it."
+            )
+        else:
+            return (
+                "The close action was not confirmed as successful: "
+                + json.dumps(result, default=str)
+            )
+
+        if remaining_steps:
+            continuation = await self._execute_steps(remaining_steps)
+            return f"{reply}\n\n{continuation}"
+        return reply
+
+    @staticmethod
+    def _split_sequence(text: str) -> list[str]:
+        """Split a simple ordered request into independently executable steps."""
+        parts = re.split(
+            r"\s*(?:,\s*then\s+|\s+then\s+|\s+after that\s+|\s+and then\s+)",
+            text,
+            flags=re.IGNORECASE,
+        )
+        return [part.strip(" ,.!?") for part in parts if part.strip(" ,.!?")]
+
+    def _is_window_list_request(self, text: str) -> bool:
+        phrases = (
+            "show my currently open windows",
+            "show currently open windows",
+            "show open windows",
+            "list open windows",
+            "list my windows",
+            "what windows are open",
+            "which windows are open",
+            "currently open windows",
+            "show running applications",
+            "list running applications",
+            "what applications are running",
+            "what apps are running",
+            "show my open windows",
+        )
+        return any(phrase in text.lower() for phrase in phrases)
+
+    async def _launch_step(self, app_name: str) -> tuple[str, bool]:
+        """Return user-facing launch status and whether the window was verified."""
+        result = await self.executor.execute(
+            "open_application",
+            {"name": app_name},
+        )
+
+        if not isinstance(result, dict):
+            return f"{self._display_name(app_name)} returned an invalid launch result.", False
+
+        status = result.get("status")
+
+        if status == "window_detected":
+            address = str(result.get("window_address") or "")
+            title = str(result.get("window_title") or "")
+
+            if address.startswith("0x"):
+                self.assistant.context.remember_application(
+                    app_name,
+                    window_address=address,
+                    window_title=title,
+                )
+            else:
+                self.assistant.context.remember_application(app_name)
+
+            return (
+                f"{self._display_name(app_name)} opened"
+                + (f": {title}" if title else "."),
+                True,
+            )
+
+        if status in {"launched_window_not_detected", "launched"}:
+            self.assistant.context.remember_application(app_name)
+            waited = result.get("waited_seconds", 5)
+            return (
+                f"{self._display_name(app_name)} was launched, "
+                f"but I couldn't verify its window within {waited} seconds.",
+                False,
+            )
+
+        return f"{self._display_name(app_name)} launch failed: {result}", False
+
+    async def _execute_steps(self, steps: list[str]) -> str:
+        """Execute supported steps, pausing safely for window confirmation."""
+        outcomes: list[str] = []
+        launch_aliases = {
+            "zen": "zen",
+            "zen browser": "zen",
+            "firefox": "firefox",
+            "firefox browser": "firefox",
+            "terminal": "terminal",
+            "kitty": "terminal",
+            "file manager": "files",
+            "files": "files",
+            "thunar": "files",
+        }
+
+        for index, step in enumerate(steps):
+            normalized = step.lower().strip()
+            remaining_steps = steps[index + 1:]
+
+            if normalized.startswith(("close ", "shut ", "quit ", "exit ")):
+                app_name = self._resolve_application(normalized)
+                if app_name is None:
+                    outcomes.extend([
+                        f"Step {index + 1}: I couldn't safely identify which application to close.",
+                        "Remaining steps were not run.",
+                    ])
+                    break
+
+                try:
+                    windows = await self._get_windows(app_name)
+                except (KeyError, ToolExecutionError) as exc:
+                    outcomes.extend([
+                        f"Step {index + 1}: I couldn't inspect the windows: {exc}",
+                        "Remaining steps were not run.",
+                    ])
+                    break
+
+                if len(windows) > 1:
+                    self.pending_window_selection = {
+                        "application": app_name,
+                        "windows": windows,
+                        "remaining_steps": remaining_steps,
+                    }
+                    outcomes.append(
+                        f"Step {index + 1}:\n"
+                        + self._selection_prompt(app_name, windows)
+                    )
+                    return "\n\n".join(outcomes)
+
+                if len(windows) == 1:
+                    outcomes.append(
+                        f"Step {index + 1}: "
+                        + self._ask_close_confirmation(
+                            app_name,
+                            windows[0],
+                            remaining_steps=remaining_steps,
+                        )
+                    )
+                    return "\n\n".join(outcomes)
+
+                self.assistant.context.forget_application()
+                outcomes.append(
+                    f"Step {index + 1}: I couldn't find an identifiable open "
+                    f"{self._display_name(app_name)} window."
+                )
+                continue
+
+            launch_target = None
+            for prefix in ("open ", "launch ", "start "):
+                if normalized.startswith(prefix):
+                    target = normalized[len(prefix):].strip(" .!?")
+                    launch_target = launch_aliases.get(target)
+                    break
+
+            if launch_target is not None:
+                try:
+                    message, verified = await self._launch_step(launch_target)
+                except (KeyError, ToolExecutionError) as exc:
+                    outcomes.append(f"Step {index + 1} failed: {exc}")
+                    break
+                outcomes.append(f"Step {index + 1}: {message}")
+                if not verified:
+                    outcomes.append("Remaining steps were not run.")
+                    break
+                continue
+
+            if self._is_window_list_request(normalized):
+                try:
+                    message = await self._list_all_windows()
+                except (KeyError, ToolExecutionError) as exc:
+                    outcomes.append(
+                        f"Step {index + 1} failed to list windows: {exc}"
+                    )
+                    break
+                outcomes.append(f"Step {index + 1}:\n{message}")
+                continue
+
+            outcomes.extend([
+                f"Step {index + 1} was not executed because I don't have "
+                f"a deterministic handler for: '{step}'.",
+                "Remaining steps were not run.",
+            ])
+            break
+
+        return "\n\n".join(outcomes) or "I couldn't identify any actions to run."
+
+    async def _execute_sequence(self, user_text: str) -> str:
+        return await self._execute_steps(self._split_sequence(user_text))
+
+    async def handle(self, user_text: str) -> str:
+        text = user_text.lower().strip()
+        context = self.assistant.context
+
+        if self.pending_window_selection is not None:
+            pending = self.pending_window_selection
+
+            if text in {"cancel", "no", "never mind", "nevermind"}:
+                self.pending_window_selection = None
+                reply = "Cancelled. Nothing was closed."
+            else:
+                selected = self._select_window(
+                    user_text,
+                    pending["windows"],
+                )
+
+                if selected is None:
+                    reply = (
+                        "I couldn't identify that window. Reply with one "
+                        "of the listed numbers or a unique part of its title, "
+                        "or say 'cancel'.\n\n"
+                        + self._selection_prompt(
+                            pending["application"],
+                            pending["windows"],
+                        )
+                    )
+                else:
+                    self.pending_window_selection = None
+                    reply = self._ask_close_confirmation(
+                        pending["application"],
+                        selected,
+                        remaining_steps=pending.get("remaining_steps", []),
+                    )
+
+            context.add_user(user_text)
+            context.add_assistant(reply)
+            return reply
+
+        if self.pending_confirmation is not None:
+            if text in {"yes", "confirm", "confirmed", "do it", "proceed"}:
+                context.add_user(user_text)
+                reply = await self._confirm_close(user_text)
+                context.add_assistant(reply)
+                return reply
+
+            if text in {
+                "no", "cancel", "don't", "dont",
+                "never mind", "nevermind",
+            }:
+                pending = self.pending_confirmation
+                self.pending_confirmation = None
+                reply = "Cancelled. Nothing was closed."
+                remaining_steps = pending.get("remaining_steps", []) if pending else []
+                if remaining_steps:
+                    continuation = await self._execute_steps(remaining_steps)
+                    reply = f"{reply}\n\n{continuation}"
+                context.add_user(user_text)
+                context.add_assistant(reply)
+                return reply
+
+            # A different request cannot confirm a pending destructive action.
+            self.pending_confirmation = None
+
+        # Multi-step requests are handled before single-step fast paths.
+        steps = self._split_sequence(user_text)
+        if len(steps) > 1:
+            context.add_user(user_text)
+            reply = await self._execute_sequence(user_text)
+            context.add_assistant(reply)
+            return reply
+
+        close_intent = any(
+            phrase in text
+            for phrase in ("close ", "shut ", "quit ", "exit ")
+        )
+
+        if close_intent:
+            app_name = self._resolve_application(text)
+
+            if app_name is None:
+                reply = (
+                    "Which application do you want me to close? "
+                    "I couldn't safely identify the target."
+                )
+            else:
+                try:
+                    windows = await self._get_windows(app_name)
+
+                    if len(windows) > 1:
+                        self.pending_window_selection = {
+                            "application": app_name,
+                            "windows": windows,
+                        }
+                        reply = self._selection_prompt(app_name, windows)
+                    elif len(windows) == 1:
+                        reply = self._ask_close_confirmation(
+                            app_name,
+                            windows[0],
+                        )
+                    else:
+                        context.forget_application()
+                        reply = (
+                            f"I couldn't find an identifiable open "
+                            f"{self._display_name(app_name)} window."
+                        )
+                except (KeyError, ToolExecutionError) as exc:
+                    reply = f"I couldn't inspect the open windows: {exc}"
+
+            context.add_user(user_text)
+            context.add_assistant(reply)
+            return reply
+
+        if self._is_window_list_request(text):
+            try:
+                reply = await self._list_all_windows()
+            except (KeyError, ToolExecutionError) as exc:
+                reply = f"I couldn't inspect Hyprland windows: {exc}"
+
+            context.add_user(user_text)
+            context.add_assistant(reply)
+            return reply
+
+        launch_aliases = {
+            "zen": "zen",
+            "zen browser": "zen",
+            "firefox": "firefox",
+            "firefox browser": "firefox",
+            "terminal": "terminal",
+            "kitty": "terminal",
+            "file manager": "files",
+            "files": "files",
+            "thunar": "files",
+        }
+
+        if text.startswith(("open ", "launch ", "start ")):
+            target = text.split(maxsplit=1)[1].strip(" .!?")
+            app_name = launch_aliases.get(target)
+
+            if app_name:
+                return await self._launch_direct(user_text, app_name)
+
+        browser_phrases = (
+            "my browser",
+            "the browser",
+            "a browser",
+            "pull up browser",
+            "bring up browser",
+            "get browser up",
+        )
+
+        if (
+            any(phrase in text for phrase in browser_phrases)
+            and "firefox" not in text
+        ):
+            return await self._launch_direct(user_text, "zen")
+
+        return await self._handle_with_tools(user_text)
+
+    async def _launch_direct(
+        self,
+        user_text: str,
+        app_name: str,
+    ) -> str:
+        context = self.assistant.context
+        context.add_user(user_text)
+
+        try:
+            outcome, _ = await self._launch_step(app_name)
+            reply = outcome
+        except (KeyError, ToolExecutionError) as exc:
+            reply = f"I couldn't open {self._display_name(app_name)}: {exc}"
+
+        context.add_assistant(reply)
+        return reply
+
+    async def _handle_with_tools(self, user_text: str) -> str:
+        model = self.assistant.router.select(self.assistant.tier)
+        messages = self.assistant.context.get_messages()
+
+        instructions = (
+            "You are NEXUS, a local desktop assistant. Interpret natural "
+            "language and use registered tools when appropriate. Zen is the "
+            "default browser unless Firefox is explicitly requested. Never "
+            "claim success without a real tool result. Ask if a request is "
+            "ambiguous. Closing a window requires explicit user confirmation. "
+            "Never invent tool names, window addresses, or tool results."
+        )
+
+        if messages and messages[0].get("role") == "system":
+            messages[0] = {
+                **messages[0],
+                "content": messages[0].get("content", "") + "\n\n" + instructions,
+            }
+        else:
+            messages.insert(0, {"role": "system", "content": instructions})
+
+        messages.append({"role": "user", "content": user_text})
+
+        response = await self.assistant.client.chat_completion(
+            messages,
+            model=model,
+            tools=self._build_tool_schemas(),
+        )
+
+        message = response.get("message", {})
+        if not isinstance(message, dict):
+            raise RuntimeError("Ollama returned an invalid assistant message.")
+
+        self.assistant.context.add_user(user_text)
+        tool_calls = message.get("tool_calls") or []
+
+        if not tool_calls:
+            reply = message.get("content", "").strip()
+            if not reply:
+                reply = "I didn't receive a usable response. Please try again."
+            self.assistant.context.add_assistant(reply)
+            return reply
+
+        messages.append(message)
+        registered_names = {
+            tool["name"] for tool in self.registry.list_tools()
+        }
+
+        for call in tool_calls:
+            function = call.get("function", {})
+            name = function.get("name")
+            arguments = function.get("arguments", {})
+
+            if (
+                not isinstance(name, str)
+                or name not in registered_names
+                or not isinstance(arguments, dict)
+            ):
+                tool_name = "unknown"
+                result = {"error": "Unknown tool or malformed tool call."}
+
+            elif name == "close_application":
+                app_name = arguments.get("name")
+
+                if not isinstance(app_name, str) or app_name not in {
+                    "zen", "firefox", "terminal", "files"
+                }:
+                    result = {"error": "Invalid application name."}
+                else:
+                    try:
+                        windows = await self._get_windows(app_name)
+
+                        if len(windows) == 1:
+                            self.pending_confirmation = {
+                                "name": name,
+                                "arguments": {
+                                    "name": app_name,
+                                    "window_address": str(windows[0]["address"]),
+                                },
+                                "remaining_steps": [],
+                            }
+                            self._remember_window(app_name, windows[0])
+                            result = {
+                                "status": "confirmation_required",
+                                "application": app_name,
+                                "window_title": windows[0].get("title", ""),
+                            }
+                        elif len(windows) > 1:
+                            self.pending_window_selection = {
+                                "application": app_name,
+                                "windows": windows,
+                                "remaining_steps": [],
+                            }
+                            result = {
+                                "status": "window_selection_required",
+                                "application": app_name,
+                                "count": len(windows),
+                            }
+                        else:
+                            result = {
+                                "status": "window_not_found",
+                                "application": app_name,
+                            }
+                    except (KeyError, ToolExecutionError) as exc:
+                        result = {"error": str(exc)}
+
+                tool_name = name
+
+            else:
+                tool_name = name
+
+                try:
+                    result = await self.executor.execute(name, arguments)
+
+                    if name == "open_application" and isinstance(result, dict):
+                        app_name = str(
+                            result.get("application", arguments.get("name", ""))
+                        )
+
+                        if result.get("status") == "window_detected":
+                            address = str(result.get("window_address") or "")
+                            title = str(result.get("window_title") or "")
+
+                            if address.startswith("0x"):
+                                self.assistant.context.remember_application(
+                                    app_name,
+                                    window_address=address,
+                                    window_title=title,
+                                )
+                            else:
+                                self.assistant.context.remember_application(app_name)
+
+                        elif result.get("status") in {
+                            "launched_window_not_detected", "launched"
+                        }:
+                            self.assistant.context.remember_application(app_name)
+
+                except (KeyError, ToolExecutionError) as exc:
+                    result = {"error": str(exc)}
+                except Exception as exc:
+                    result = {"error": f"Tool failure: {type(exc).__name__}"}
+
+            messages.append({
+                "role": "tool",
+                "tool_name": tool_name,
+                "content": json.dumps(result, default=str),
+            })
+
+        if self.pending_confirmation is not None:
+            pending_args = self.pending_confirmation["arguments"]
+            app_name = pending_args["name"]
+            title = self.assistant.context.last_window_title
+            suffix = f" ({title})" if title else ""
+            reply = (
+                f"Do you want me to close {self._display_name(app_name)}"
+                f"{suffix}? Reply 'yes' to confirm or 'no' to cancel."
+            )
+            self.assistant.context.add_assistant(reply)
+            return reply
+
+        if self.pending_window_selection is not None:
+            pending = self.pending_window_selection
+            reply = self._selection_prompt(
+                pending["application"],
+                pending["windows"],
+            )
+            self.assistant.context.add_assistant(reply)
+            return reply
+
+        messages.append({
+            "role": "system",
+            "content": (
+                "Summarize actual tool results accurately. Report failures "
+                "honestly and never invent successful outcomes."
+            ),
+        })
+
+        final_result = await self.assistant.client.chat_completion(
+            messages,
+            model=model,
+        )
+        final_message = final_result.get("message", {})
+        reply = (
+            final_message.get("content", "").strip()
+            if isinstance(final_message, dict)
+            else ""
+        )
+
+        if not reply:
+            reply = "The tools returned results, but I couldn't summarize them."
+
+        self.assistant.context.add_assistant(reply)
+        return reply

@@ -1,0 +1,13 @@
+.venv*/
+__pycache__/
+*.pyc
+.pytest_cache/
+data/
+logs/
+models/
+*.wav
+*.onnx
+*.bin
+*.db
+*.db-*
+.env
