@@ -234,7 +234,11 @@ class LockScreen(Tool):
 
     async def run(self, args, ctx):
         locker = next(l for l in LOCKERS if shutil.which(l))
-        process.spawn_detached([locker])
+        argv = [locker]
+        if locker == "hyprlock" and not (Path.home() / ".config/hypr/hyprlock.conf").is_file() \
+                and Path("/usr/share/hypr/hyprlock.conf").is_file():
+            argv += ["--config", "/usr/share/hypr/hyprlock.conf"]  # no user config: the packaged default, not a blank screen
+        process.spawn_detached(argv)
         return ToolResult.success("Screen locked")
 
 
@@ -266,6 +270,11 @@ class PowerAction(Tool):
 # ── phone (KDE Connect) ──────────────────────────────────────────────────
 async def _phone_id() -> tuple[str | None, str]:
     ok, out = await _run(["kdeconnect-cli", "--list-available", "--id-name-only"], timeout=10)
+    if not out.strip():
+        # kdeconnectd may have only just been started (D-Bus activation): look for the phone again
+        await _run(["kdeconnect-cli", "--refresh"], timeout=10)
+        await asyncio.sleep(4)
+        ok, out = await _run(["kdeconnect-cli", "--list-available", "--id-name-only"], timeout=10)
     line = next((l for l in out.splitlines() if l.strip()), "")
     if not ok or not line:
         return None, "Your phone isn't reachable over KDE Connect (same Wi-Fi, app open, paired?)"
