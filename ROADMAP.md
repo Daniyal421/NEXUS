@@ -68,3 +68,32 @@ Legend: ✅ done and verified on this machine · 🔶 partial · ⬜ not started
 5. **MCP client** (optional in the spec). The tool registry already loads
    plugins from entry points and configured directories. MCP servers would be
    added as explicitly configured, trusted tool providers.
+
+## Computer control (added 2026-12-17)
+
+Verified on this machine:
+- Browser tools against a real headless Zen with a throwaway profile (7 tests):
+  - tabs, open, read, type, click and close all work;
+  - a "Send" button raises a level-3 approval, and denying it blocks the click;
+  - password fields are refused;
+  - Enter in a non-search field asks first.
+- Live with `qwen3:4b-instruct` on the CPU:
+  - "open example.com and tell me what the page heading says" → `open_url` and
+    `browser_read_page`, correct answer, 88 s;
+  - "draft an email … then open youtube.com" → both tools called, YouTube opened.
+- `click_on_screen` on a real test window: OCR found the label and `wlrctl`
+  clicked it, after a level-2 approval.
+- `type_text` into a real Qt window, including non-ASCII text.
+
+Not yet verified:
+- Driving the user's real Zen, which needs one restart after `--setup-browser`.
+- Gmail drafting and sending while signed in.
+- YouTube autoplay.
+- Speed on the GPU.
+
+Next:
+1. After the GPU works, re-run a wider live evaluation of multi-step requests.
+2. Tool schemas take about 3–4k tokens per request. Trim them if responses are
+   slow on the GPU too.
+3. Optional: a small browser extension, so Zen needs no remote-control port and
+   a crash can't leave the session locked.
