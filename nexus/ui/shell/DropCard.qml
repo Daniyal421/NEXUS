@@ -16,9 +16,7 @@ Rectangle {
     width: 380
     height: Math.min(col.implicitHeight + 32, 560)
     radius: 26
-    color: Theme.card
-    border.width: 1
-    border.color: Theme.hairline
+    color: "transparent"
     clip: true
 
     // morph out of the capsule like the island does
@@ -31,6 +29,11 @@ Rectangle {
     Behavior on height { NumberAnimation { duration: Theme.medium; easing.type: Easing.OutCubic } }
 
     HoverHandler { id: hover }
+
+    AdaptiveSurface {
+        anchors.fill: parent
+        radius: card.radius
+    }
 
     Column {
         id: col

@@ -136,7 +136,7 @@ ColumnLayout {
         radius: 22
         color: Theme.module
         border.width: input.activeFocus ? 1 : 0
-        border.color: "#330a84ff"
+        border.color: Theme.alpha(Theme.accent, 0.55)
 
         TextEdit {
             id: input

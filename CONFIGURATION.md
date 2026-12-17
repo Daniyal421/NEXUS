@@ -149,7 +149,8 @@ quiet hours and "be quiet for an hour", but never through mute.
 |---|---|---|
 | `frontend` | `shell` | `shell`: run in the background with the Quickshell capsule, card and sidebar (`nexus/ui/shell`). `window`: the old standalone Qt window (also `nexus --window`) |
 | `shell_position` | `top-right` | Where the capsule sits in the top strip: `top-right` or `top-left` (the sidebar follows) |
-| `accent` | `#0A84FF` | Accent colour of the orb and buttons (tide-island's blue) |
+| `accent` | `#0A84FF` | Accent colour of the orb and buttons (tide-island's blue); used when `adaptive_colors` is off or no wallpaper is found |
+| `adaptive_colors` | `true` | Shell only: take the accents and the capsule/card/sidebar tint from the wallpaper (awww or swww), picking colours that contrast with the strip behind the top bar. Needs Pillow; runs locally |
 | `mode` | `compact` | Old window only: initial size, compact 380×560 or expanded 980×680 |
 | `position`, `margin` | `middle-left`, 28 | Old window only: placement through Hyprland IPC |
 | `always_on_top` | `true` | Old window only: pin it across workspaces |

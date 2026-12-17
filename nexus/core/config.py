@@ -267,6 +267,7 @@ class UIConfig:
     quickshell_mirror: bool = False  # also drive the legacy Quickshell overlay (docs/quickshell-overlay.md)
     frontend: str = "shell"  # shell (Quickshell capsule + sidebar, runs in the background) | window (old Qt window)
     shell_position: str = "top-right"  # where the capsule sits in the top strip: top-right | top-left
+    adaptive_colors: bool = True  # shell accents/surfaces follow the wallpaper (falls back to `accent`)
 
 
 @dataclass(slots=True)

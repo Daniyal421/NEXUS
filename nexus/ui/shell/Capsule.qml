@@ -29,6 +29,12 @@ Rectangle {
 
     Behavior on width { NumberAnimation { duration: Theme.morph; easing.type: Easing.OutQuint } }
 
+    AdaptiveSurface {
+        anchors.fill: parent
+        radius: capsule.radius
+        intensity: 1.1
+    }
+
     Row {
         id: content
         anchors.centerIn: parent

@@ -45,7 +45,8 @@ def test_activity_records_focus_segments_and_recaps_without_private_titles():
         s = make_services()
         a = ActivityTracker(s)
         await a.start()
-        t = time.time()
+        # anchor inside today so the "today" recap holds whatever time the tests run
+        t = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp() + 5000
         rows = [(t - 4000, t - 2200, "code", "main.py - NEXUS"), (t - 2200, t - 1000, "zen", clean_title("zen", "YouTube — Zen Browser")),
                 (t - 1000, t - 400, "zen", clean_title("zen", "Private Browsing — Zen Browser"))]
         for r in rows:

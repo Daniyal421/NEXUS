@@ -294,6 +294,7 @@ class ShellServer:
             "health": [{"name": n, "status": h.status.value, "detail": h.detail} for n, h in sorted(s.state.health.items())],
             "position": ui.shell_position,
             "accent": ui.accent,
+            "adaptiveColors": ui.adaptive_colors,
             "reduceMotion": ui.reduce_motion,
             "version": _version(),
             "configFile": str(s.config.paths.config_file),

@@ -52,11 +52,15 @@ PanelWindow {
         x: (Backend.position === "top-left" ? -1 : 1) * (1 - win.slide) * (width + 24)
         opacity: Math.min(1, win.slide * 1.6)
         radius: 26
-        color: Theme.card
-        border.width: 1
-        border.color: Theme.hairline
+        color: "transparent"
         focus: true
         Keys.onEscapePressed: win.open = false
+
+        AdaptiveSurface {
+            anchors.fill: parent
+            radius: panel.radius
+            intensity: 0.8
+        }
 
         ColumnLayout {
             anchors.fill: parent

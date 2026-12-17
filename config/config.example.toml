@@ -189,3 +189,4 @@ reduce_motion = false
 quickshell_mirror = false
 frontend = "shell"
 shell_position = "top-right"
+adaptive_colors = true

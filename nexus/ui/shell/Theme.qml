@@ -2,21 +2,69 @@ pragma Singleton
 
 import QtQuick
 import Quickshell
+import Quickshell.Io
 
-// Visual tokens matched to tide-island: matte black capsules, SF-style greys,
-// the system blue accent and JetBrainsMono Nerd Font throughout.
+// Visual tokens matched to tide-island: SF-style greys and JetBrainsMono Nerd Font.
+// With ui.adaptive_colors on, the accents and surfaces follow the wallpaper:
+// palette.py picks colours that contrast with the strip behind the top bar.
 Singleton {
+    id: theme
+
+    // ── adaptive palette ──
+    readonly property bool adaptive: Backend.adaptiveColors && pal.ok === true
+    property var pal: ({ ok: false })
+    readonly property string _script: Qt.resolvedUrl("palette.py").toString().replace("file://", "")
+    Process {
+        id: probe
+        command: ["python3", "-I", theme._script]
+        running: Backend.adaptiveColors
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try {
+                    const v = JSON.parse(text);
+                    if (v.ok !== theme.pal.ok || v.accent !== theme.pal.accent || v.mode !== theme.pal.mode)
+                        theme.pal = v;
+                } catch (e) {}
+            }
+        }
+    }
+    function refreshPalette() { if (!probe.running) probe.running = true; else repoll.restart(); }
+    Timer { id: repoll; interval: 400; onTriggered: theme.refreshPalette() }
+    Timer { interval: 30000; repeat: true; running: Backend.adaptiveColors; onTriggered: theme.refreshPalette() }
+    // awww rewrites a small cache file on every wallpaper change: watch it for instant re-tints
+    property string _wallCache: ""
+    Process {
+        command: ["sh", "-c", "ls -1t \"${XDG_CACHE_HOME:-$HOME/.cache}\"/awww/*/* 2>/dev/null | head -n1"]
+        running: Backend.adaptiveColors
+        stdout: StdioCollector { onStreamFinished: theme._wallCache = text.trim() }
+    }
+    FileView {
+        path: theme._wallCache
+        watchChanges: theme._wallCache !== ""
+        onFileChanged: repoll.restart()
+    }
+
     readonly property color black: "#000000"
     readonly property color card: "#000000"
-    readonly property color module: "#1c1c1e"
-    readonly property color moduleHover: "#2c2c2e"
-    readonly property color moduleActive: "#3a3a3d"
+    readonly property color module: adaptive ? "#1cffffff" : "#1c1c1e"
+    readonly property color moduleHover: adaptive ? "#2affffff" : "#2c2c2e"
+    readonly property color moduleActive: adaptive ? "#38ffffff" : "#3a3a3d"
     readonly property color hairline: "#1effffff"
     readonly property color textPrimary: "#f5f5f7"
     readonly property color textSecondary: "#9da0a8"
     readonly property color textTertiary: "#63656c"
-    readonly property color accent: Backend.accent !== "" ? Backend.accent : "#0a84ff"
-    readonly property color accentSoft: "#73d4ff"
+    readonly property color accent: adaptive ? pal.accent : (Backend.accent !== "" ? Backend.accent : "#0a84ff")
+    readonly property color accent2: adaptive ? pal.accent2 : "#bf5af2"
+    readonly property color accentSoft: adaptive ? pal.accent3 : "#73d4ff"
+    function alpha(c, a) { return Qt.rgba(c.r, c.g, c.b, a); }
+
+    // surfaces tuned to stand out from what is behind them
+    readonly property bool lightBackdrop: adaptive && pal.mode === "light"
+    readonly property color surfaceTop: lightBackdrop ? "#1d1d23" : "#111116"
+    readonly property color surfaceMid: lightBackdrop ? "#121216" : "#08080b"
+    readonly property color surfaceBottom: lightBackdrop ? "#0b0b0e" : "#030304"
+    readonly property real rimAlpha: adaptive ? (lightBackdrop ? 0.14 : 0.28) : 0.12
+    readonly property real highlightAlpha: lightBackdrop ? 0.35 : 0.6
     readonly property color green: "#34c759"
     readonly property color yellow: "#ffcc00"
     readonly property color red: "#ff3b30"

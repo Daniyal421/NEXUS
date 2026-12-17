@@ -22,6 +22,7 @@ Singleton {
     property string model: ""
     property var models: []
     property string accent: ""
+    property bool adaptiveColors: true
     property bool reduceMotion: false
     property string position: "top-right"
     property string version: ""
@@ -142,6 +143,7 @@ Singleton {
             wakeEnabled = m.wakeEnabled !== false;
             model = m.model || "";
             accent = m.accent || "";
+            adaptiveColors = m.adaptiveColors !== false;
             reduceMotion = !!m.reduceMotion;
             position = m.position || "top-right";
             version = m.version || "";
