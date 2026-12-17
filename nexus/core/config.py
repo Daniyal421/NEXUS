@@ -62,7 +62,11 @@ class AIConfig:
 @dataclass(slots=True)
 class WakewordConfig:
     enabled: bool = True
-    engine: str = "openwakeword"
+    # "keyword": VAD + whisper spots the word "NEXUS" (no custom model needed).
+    # "openwakeword": a dedicated openWakeWord model (model_path).
+    engine: str = "keyword"
+    keyword: str = "nexus"
+    aliases: list[str] = field(default_factory=lambda: ["nexis", "nexxus", "next us", "nexes", "nexa", "lexus"])
     model_path: str = "package:hey_jarvis_v0.1.onnx"
     threshold: float = 0.5
     sample_rate: int = 16000
@@ -84,7 +88,7 @@ class STTConfig:
 class TTSConfig:
     enabled: bool = True
     engine: str = "piper"
-    voice_path: str = ""
+    voice_path: str = "~/.local/share/nexus/voices/en_GB-alan-medium.onnx"
     speed: float = 1.0
     volume: float = 1.0
 
@@ -95,11 +99,14 @@ class AudioConfig:
     output_device: str = ""
     vad_sensitivity: float = 0.5
     max_utterance_seconds: float = 15.0
+    end_silence_seconds: float = 0.8
 
 
 @dataclass(slots=True)
 class VoiceConfig:
-    enabled: bool = False
+    enabled: bool = True
+    followup_seconds: float = 6.0
+    barge_in: bool = True
     wakeword: WakewordConfig = field(default_factory=WakewordConfig)
     stt: STTConfig = field(default_factory=STTConfig)
     tts: TTSConfig = field(default_factory=TTSConfig)
@@ -111,6 +118,9 @@ class MemoryConfig:
     enabled: bool = True
     auto_create: bool = True
     history_messages: int = 24
+    retrieval_limit: int = 6
+    importance_threshold: float = 0.5
+    embedding_model: str = ""
 
 
 @dataclass(slots=True)
@@ -121,6 +131,58 @@ class SecurityConfig:
     auto_approve_level: int = 1
     command_timeout_seconds: float = 30.0
     max_output_bytes: int = 64_000
+    approval_timeout_seconds: float = 120.0
+    # Per-tool policy: "allow" (levels 0-2 only), "ask" or "deny".
+    tool_overrides: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(slots=True)
+class ToolsConfig:
+    disabled: list[str] = field(default_factory=list)
+    max_steps: int = 8
+    web_access: bool = True
+    # Extra plugin directories (*.py defining Tool subclasses). Only trusted code.
+    plugin_paths: list[str] = field(default_factory=list)
+
+
+@dataclass(slots=True)
+class VisionConfig:
+    enabled: bool = True
+    # Screen capture: "ask" every time, "allow", or "deny".
+    capture_permission: str = "ask"
+    model: str = ""
+    ocr: bool = True
+    unload_chat_model: bool = True
+
+
+@dataclass(slots=True)
+class NotificationsConfig:
+    enabled: bool = True
+    desktop: bool = True
+    spoken: bool = False
+    muted: bool = False
+    quiet_hours_start: str = ""
+    quiet_hours_end: str = ""
+    min_priority: str = "low"
+
+
+@dataclass(slots=True)
+class AutomationConfig:
+    enabled: bool = True
+    tick_seconds: float = 15.0
+
+
+@dataclass(slots=True)
+class UIConfig:
+    mode: str = "compact"
+    always_on_top: bool = True
+    opacity: float = 0.94
+    position: str = "middle-left"
+    margin: int = 28
+    accent: str = "#6FD3FF"
+    start_hidden: bool = False
+    graphics_api: str = "auto"
+    reduce_motion: bool = False
 
 
 @dataclass(slots=True)
@@ -131,6 +193,11 @@ class NexusConfig:
     voice: VoiceConfig = field(default_factory=VoiceConfig)
     memory: MemoryConfig = field(default_factory=MemoryConfig)
     security: SecurityConfig = field(default_factory=SecurityConfig)
+    tools: ToolsConfig = field(default_factory=ToolsConfig)
+    vision: VisionConfig = field(default_factory=VisionConfig)
+    notifications: NotificationsConfig = field(default_factory=NotificationsConfig)
+    automation: AutomationConfig = field(default_factory=AutomationConfig)
+    ui: UIConfig = field(default_factory=UIConfig)
 
     # Not loaded from TOML; attached by load_config().
     paths: NexusPaths = field(default_factory=resolve_paths, metadata={"runtime": True})
@@ -184,6 +251,12 @@ def _coerce(value: Any, hint: Any, where: str) -> Any:
             except ConfigError:
                 continue
         raise ConfigError(f"{where}: invalid value {value!r}")
+
+    if origin is dict:
+        if not isinstance(value, dict):
+            raise ConfigError(f"{where}: expected a table, got {type(value).__name__}")
+        _, val_hint = typing.get_args(hint) or (str, Any)
+        return {str(k): _coerce(v, val_hint, f"{where}.{k}") for k, v in value.items()}
 
     if origin is list:
         if not isinstance(value, list):
@@ -266,6 +339,27 @@ def _validate(config: NexusConfig) -> None:
         raise ConfigError("voice.wakeword sample_rate and chunk_size must be positive")
     if not 0 <= config.security.auto_approve_level <= 3:
         raise ConfigError("security.auto_approve_level must be 0–3")
+    for tool, mode in config.security.tool_overrides.items():
+        if mode not in {"allow", "ask", "deny"}:
+            raise ConfigError(f"security.tool_overrides.{tool} must be allow, ask or deny")
+    if config.vision.capture_permission not in {"ask", "allow", "deny"}:
+        raise ConfigError("vision.capture_permission must be ask, allow or deny")
+    if config.ui.mode not in {"compact", "expanded", "floating"}:
+        raise ConfigError("ui.mode must be compact, expanded or floating")
+    if config.ui.graphics_api not in {"auto", "vulkan", "opengl", "software"}:
+        raise ConfigError("ui.graphics_api must be auto, vulkan, opengl or software")
+    if not 0.2 <= config.ui.opacity <= 1.0:
+        raise ConfigError("ui.opacity must be between 0.2 and 1")
+    if config.notifications.min_priority not in {"low", "normal", "high", "critical"}:
+        raise ConfigError("notifications.min_priority must be low, normal, high or critical")
+    for key in ("quiet_hours_start", "quiet_hours_end"):
+        value = getattr(config.notifications, key)
+        if value and not __import__("re").fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
+            raise ConfigError(f"notifications.{key} must be HH:MM")
+    if config.tools.max_steps < 1:
+        raise ConfigError("tools.max_steps must be at least 1")
+    if config.voice.wakeword.engine not in {"keyword", "openwakeword"}:
+        raise ConfigError("voice.wakeword.engine must be keyword or openwakeword")
     if config.general.log_level.upper() not in {"DEBUG", "INFO", "WARNING", "ERROR"}:
         raise ConfigError("general.log_level must be DEBUG, INFO, WARNING or ERROR")
 

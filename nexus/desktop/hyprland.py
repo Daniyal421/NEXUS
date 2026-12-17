@@ -1,0 +1,234 @@
+"""Hyprland adapter: the only module that talks to the compositor.
+
+Uses the IPC sockets directly ($XDG_RUNTIME_DIR/hypr/<signature>/.socket.sock
+for requests, .socket2.sock for the event stream) rather than shelling out.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import re
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+log = logging.getLogger("nexus.desktop.hyprland")
+
+_ADDRESS = re.compile(r"^0x[0-9a-fA-F]+$")
+_SAFE_SHORTCUT_KEY = re.compile(r"^[A-Za-z0-9_]+$")
+
+
+class HyprlandError(RuntimeError):
+    pass
+
+
+@dataclass(slots=True)
+class Window:
+    address: str
+    title: str
+    app_class: str
+    workspace: str
+    workspace_id: int
+    pid: int
+    floating: bool
+    fullscreen: bool
+    focus_history: int
+    at: tuple[int, int]
+    size: tuple[int, int]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "address": self.address, "title": self.title, "class": self.app_class,
+            "workspace": self.workspace, "floating": self.floating,
+            "fullscreen": self.fullscreen, "focused": self.focus_history == 0,
+        }
+
+    @classmethod
+    def from_client(cls, c: dict[str, Any]) -> "Window":
+        ws = c.get("workspace") or {}
+        return cls(
+            address=str(c.get("address", "")),
+            title=str(c.get("title", "")),
+            app_class=str(c.get("class") or c.get("initialClass") or ""),
+            workspace=str(ws.get("name", ws.get("id", "?"))),
+            workspace_id=int(ws.get("id", 0) or 0),
+            pid=int(c.get("pid", 0) or 0),
+            floating=bool(c.get("floating")),
+            fullscreen=bool(c.get("fullscreen")),
+            focus_history=int(c.get("focusHistoryID", 99)),
+            at=tuple(c.get("at", (0, 0))),  # type: ignore[arg-type]
+            size=tuple(c.get("size", (0, 0))),  # type: ignore[arg-type]
+        )
+
+
+def socket_dir() -> Path | None:
+    signature = os.environ.get("HYPRLAND_INSTANCE_SIGNATURE")
+    if not signature or "/" in signature:
+        return None
+    base = Path(os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")) / "hypr" / signature
+    return base if base.is_dir() else None
+
+
+def _check_address(address: str) -> str:
+    if not _ADDRESS.match(address):
+        raise HyprlandError(f"invalid window address {address!r}")
+    return address
+
+
+class Hyprland:
+    def __init__(self, directory: Path | None = None) -> None:
+        self.directory = directory or socket_dir()
+        self._event_task: asyncio.Task[None] | None = None
+
+    @property
+    def available(self) -> bool:
+        return self.directory is not None and (self.directory / ".socket.sock").exists()
+
+    async def request(self, command: str, *, timeout: float = 3.0) -> str:
+        if not self.available:
+            raise HyprlandError("Hyprland IPC socket not available")
+        assert self.directory
+        if "\n" in command or "\x00" in command:
+            raise HyprlandError("invalid command")
+        try:
+            reader, writer = await asyncio.wait_for(
+                asyncio.open_unix_connection(str(self.directory / ".socket.sock")), timeout
+            )
+            writer.write(command.encode())
+            await writer.drain()
+            data = await asyncio.wait_for(reader.read(-1), timeout)
+            writer.close()
+        except (OSError, TimeoutError) as exc:
+            raise HyprlandError(f"IPC failed: {exc}") from exc
+        return data.decode(errors="replace")
+
+    async def query(self, what: str) -> Any:
+        raw = await self.request(f"j/{what}")
+        try:
+            return json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise HyprlandError(f"unexpected reply to {what}: {raw[:200]}") from exc
+
+    async def dispatch(self, dispatcher: str, arg: str = "") -> None:
+        reply = (await self.request(f"dispatch {dispatcher} {arg}".strip())).strip()
+        if reply != "ok":
+            raise HyprlandError(f"{dispatcher} failed: {reply or 'no reply'}")
+
+    # ── queries ──────────────────────────────────────────────────────────
+    async def windows(self) -> list[Window]:
+        clients = await self.query("clients")
+        wins = [Window.from_client(c) for c in clients if c.get("mapped", True) and c.get("address")]
+        return sorted(wins, key=lambda w: w.focus_history)
+
+    async def active_window(self) -> Window | None:
+        data = await self.query("activewindow")
+        return Window.from_client(data) if isinstance(data, dict) and data.get("address") else None
+
+    async def workspaces(self) -> list[dict[str, Any]]:
+        return await self.query("workspaces")
+
+    async def active_workspace(self) -> dict[str, Any]:
+        return await self.query("activeworkspace")
+
+    async def monitors(self) -> list[dict[str, Any]]:
+        return await self.query("monitors")
+
+    async def version(self) -> str:
+        return (await self.query("version")).get("tag", "unknown")
+
+    # ── actions ──────────────────────────────────────────────────────────
+    async def focus(self, address: str) -> None:
+        await self.dispatch("focuswindow", f"address:{_check_address(address)}")
+
+    async def close(self, address: str) -> None:
+        await self.dispatch("closewindow", f"address:{_check_address(address)}")
+
+    async def switch_workspace(self, workspace: int | str) -> None:
+        ws = str(workspace)
+        if not re.fullmatch(r"-?\d{1,3}|name:[\w-]{1,32}|special(:[\w-]{1,32})?|[+-e]\d{1,2}", ws):
+            raise HyprlandError(f"invalid workspace {ws!r}")
+        await self.dispatch("workspace", ws)
+
+    async def move_to_workspace(self, address: str, workspace: int, *, silent: bool = True) -> None:
+        cmd = "movetoworkspacesilent" if silent else "movetoworkspace"
+        await self.dispatch(cmd, f"{int(workspace)},address:{_check_address(address)}")
+
+    async def set_floating(self, address: str, floating: bool) -> None:
+        await self.dispatch("setfloating" if floating else "settiled", f"address:{_check_address(address)}")
+
+    async def toggle_fullscreen(self, address: str) -> None:
+        await self.focus(address)
+        await self.dispatch("fullscreen", "0")
+
+    async def move_resize(self, address: str, x: int | None, y: int | None, w: int | None, h: int | None) -> None:
+        addr = _check_address(address)
+        if w is not None and h is not None:
+            await self.dispatch("resizewindowpixel", f"exact {int(w)} {int(h)},address:{addr}")
+        if x is not None and y is not None:
+            await self.dispatch("movewindowpixel", f"exact {int(x)} {int(y)},address:{addr}")
+
+    async def pin(self, address: str) -> None:
+        await self.dispatch("pin", f"address:{_check_address(address)}")
+
+    async def minimize(self, address: str) -> None:
+        """Hyprland has no minimise; move the window to the special workspace."""
+        await self.move_to_workspace_name(address, "special:minimized")
+
+    async def move_to_workspace_name(self, address: str, name: str) -> None:
+        if not re.fullmatch(r"special(:[\w-]{1,32})?|name:[\w-]{1,32}", name):
+            raise HyprlandError("invalid workspace name")
+        await self.dispatch("movetoworkspacesilent", f"{name},address:{_check_address(address)}")
+
+    async def send_shortcut(self, mods: list[str], key: str, address: str | None = None) -> None:
+        allowed = {"SUPER", "SHIFT", "CTRL", "CONTROL", "ALT", "MOD2", "MOD3", "MOD5"}
+        mods_u = [m.upper() for m in mods]
+        if any(m not in allowed for m in mods_u) or not _SAFE_SHORTCUT_KEY.match(key):
+            raise HyprlandError("invalid shortcut")
+        target = f",address:{_check_address(address)}" if address else ","
+        await self.dispatch("sendshortcut", f"{' '.join(mods_u)},{key}{target}")
+
+    async def move_cursor(self, x: int, y: int) -> None:
+        await self.dispatch("movecursor", f"{int(x)} {int(y)}")
+
+    async def exec(self, command: str) -> None:
+        """Run a desktop-entry Exec line through Hyprland (used only for trusted .desktop entries)."""
+        await self.dispatch("exec", command)
+
+    # ── event stream ─────────────────────────────────────────────────────
+    def watch_events(self, callback: Callable[[str, str], Awaitable[None] | None]) -> None:
+        if not self.available or self._event_task:
+            return
+        self._event_task = asyncio.create_task(self._event_loop(callback), name="hyprland-events")
+
+    async def _event_loop(self, callback: Callable[[str, str], Awaitable[None] | None]) -> None:
+        assert self.directory
+        delay = 1.0
+        while True:
+            try:
+                reader, writer = await asyncio.open_unix_connection(str(self.directory / ".socket2.sock"))
+                delay = 1.0
+                while line := await reader.readline():
+                    name, _, data = line.decode(errors="replace").rstrip("\n").partition(">>")
+                    result = callback(name, data)
+                    if asyncio.iscoroutine(result):
+                        await result
+                writer.close()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                log.debug("Hyprland event stream error: %s", exc)
+            await asyncio.sleep(delay)
+            delay = min(delay * 2, 30.0)  # bounded backoff, never a hot loop
+
+    async def stop(self) -> None:
+        if self._event_task:
+            self._event_task.cancel()
+            try:
+                await self._event_task
+            except asyncio.CancelledError:
+                pass
+            self._event_task = None

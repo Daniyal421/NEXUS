@@ -1,13 +1,220 @@
+"""Read-only system inspection plus volume/media control."""
 
+from __future__ import annotations
+
+import asyncio
+import os
 import platform
+import re
 import shutil
+import time
+from datetime import datetime
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field
+
+from nexus.core import process
+from nexus.security.policy import RiskLevel
+from nexus.tools.base import Tool, ToolArgs, ToolResult
 
 
-def get_system_status() -> dict[str, str | None]:
-    return {
-        "operating_system": platform.system(),
-        "release": platform.release(),
-        "architecture": platform.machine(),
-        "python_version": platform.python_version(),
-        "ollama_path": shutil.which("ollama"),
-    }
+def _meminfo() -> dict[str, int]:
+    out = {}
+    for line in Path("/proc/meminfo").read_text().splitlines():
+        key, _, rest = line.partition(":")
+        out[key] = int(rest.split()[0]) * 1024
+    return out
+
+
+def _gb(n: float) -> str:
+    return f"{n / 1024**3:.1f} GB"
+
+
+class SystemInfo(Tool):
+    name = "get_system_information"
+    description = "OS, kernel, CPU, memory, uptime, GPU and battery status."
+    category = "system"
+
+    async def run(self, args, ctx):
+        mem = _meminfo()
+        load = os.getloadavg()
+        uptime = float(Path("/proc/uptime").read_text().split()[0])
+        os_name = "Linux"
+        try:
+            for line in Path("/etc/os-release").read_text().splitlines():
+                if line.startswith("PRETTY_NAME="):
+                    os_name = line.split("=", 1)[1].strip('"')
+        except OSError:
+            pass
+        cpu = platform.processor() or ""
+        try:
+            m = re.search(r"model name\s*:\s*(.+)", Path("/proc/cpuinfo").read_text())
+            cpu = m.group(1) if m else cpu
+        except OSError:
+            pass
+        data = {
+            "os": os_name,
+            "kernel": platform.release(),
+            "cpu": f"{cpu} ({os.cpu_count()} threads)",
+            "load_average": [round(x, 2) for x in load],
+            "memory": f"{_gb(mem['MemTotal'] - mem['MemAvailable'])} used of {_gb(mem['MemTotal'])}",
+            "uptime": f"{int(uptime // 3600)}h {int(uptime % 3600 // 60)}m",
+        }
+        if shutil.which("nvidia-smi"):
+            r = await process.run(["nvidia-smi", "--query-gpu=name,utilization.gpu,memory.used,memory.total,temperature.gpu", "--format=csv,noheader"], timeout=5)
+            if r.ok:
+                data["gpu"] = r.stdout.strip()
+        for bat in Path("/sys/class/power_supply").glob("BAT*"):
+            try:
+                data["battery"] = f"{(bat / 'capacity').read_text().strip()}% ({(bat / 'status').read_text().strip()})"
+            except OSError:
+                pass
+        return ToolResult.success(f"{os_name}, {data['memory']}", data)
+
+
+class Processes(Tool):
+    name = "inspect_processes"
+    description = "List the top processes by CPU or memory, optionally filtered by name."
+    category = "system"
+
+    class Args(ToolArgs):
+        sort_by: Literal["cpu", "memory"] = "cpu"
+        name_filter: str = ""
+        limit: int = Field(15, ge=1, le=60)
+
+    async def run(self, args, ctx):
+        key = "-%cpu" if args.sort_by == "cpu" else "-%mem"
+        r = await process.run(["ps", "-eo", "pid,%cpu,%mem,etime,comm", f"--sort={key}"], timeout=5)
+        rows = []
+        for line in r.stdout.splitlines()[1:]:
+            parts = line.split(None, 4)
+            if len(parts) < 5:
+                continue
+            if args.name_filter and args.name_filter.casefold() not in parts[4].casefold():
+                continue
+            rows.append({"pid": int(parts[0]), "cpu%": float(parts[1]), "mem%": float(parts[2]), "elapsed": parts[3], "name": parts[4]})
+            if len(rows) >= args.limit:
+                break
+        return ToolResult.success(f"{len(rows)} processes", rows)
+
+
+class DiskUsage(Tool):
+    name = "inspect_disk_usage"
+    description = "How much disk/storage space is used and free (per drive), or how big a directory is. Use for 'how much space do I have left'."
+    category = "system"
+    timeout = 60.0
+
+    class Args(ToolArgs):
+        directory: str | None = Field(None, description="ONLY to measure how big a folder is. Omit it to get free/used space per drive.")
+
+    async def run(self, args, ctx):
+        if args.directory:
+            path = ctx.services.policy.guard.resolve(args.directory)
+            r = await process.run(["du", "-sh", "--", str(path)], timeout=55)
+            size = r.stdout.split()[0] if r.stdout else "unknown"
+            return ToolResult.success(f"{path}: {size}", {"path": str(path), "size": size})
+        seen, data = set(), []
+        for line in Path("/proc/mounts").read_text().splitlines():
+            dev, mnt, fstype = line.split()[:3]
+            if not dev.startswith("/dev/") or dev in seen or fstype in ("squashfs",):
+                continue
+            seen.add(dev)
+            mnt = mnt.replace("\\040", " ")
+            try:
+                u = shutil.disk_usage(mnt)
+            except OSError:
+                continue
+            data.append({"mount": mnt, "device": dev, "used": _gb(u.used), "free": _gb(u.free), "total": _gb(u.total), "percent": round(u.used / u.total * 100)})
+        return ToolResult.success(f"{len(data)} filesystems", data)
+
+
+class NetworkStatus(Tool):
+    name = "inspect_network_status"
+    description = "Network interfaces, addresses, default route and Wi-Fi connection (local inspection only)."
+    category = "system"
+
+    async def run(self, args, ctx):
+        data: dict = {}
+        r = await process.run(["ip", "-brief", "address"], timeout=5)
+        data["interfaces"] = [l for l in r.stdout.splitlines() if not l.startswith("lo ")]
+        r = await process.run(["ip", "route", "show", "default"], timeout=5)
+        data["default_route"] = r.stdout.strip() or "none"
+        if shutil.which("nmcli"):
+            r = await process.run(["nmcli", "-t", "-f", "NAME,TYPE,DEVICE", "connection", "show", "--active"], timeout=5)
+            data["active_connections"] = r.stdout.splitlines()
+        online = data["default_route"] != "none"
+        return ToolResult.success("connected" if online else "no default route (offline)", data)
+
+
+class CurrentTime(Tool):
+    name = "get_datetime"
+    description = "Current local date and time."
+    category = "system"
+
+    async def run(self, args, ctx):
+        now = datetime.now().astimezone()
+        return ToolResult.success(now.strftime("%A %d %B %Y, %H:%M:%S %Z"), {"iso": now.isoformat(), "unix": int(time.time())})
+
+
+class Volume(Tool):
+    name = "set_volume"
+    description = "Get or change the output volume: action get | set (percent) | up | down | mute | unmute."
+    category = "system"
+    risk = RiskLevel.REVERSIBLE
+
+    class Args(ToolArgs):
+        action: Literal["get", "set", "up", "down", "mute", "unmute"]
+        percent: int | None = Field(None, ge=0, le=150)
+
+    def available(self, s):
+        return (shutil.which("wpctl") is not None, "wpctl (PipeWire) not installed")
+
+    async def run(self, args, ctx):
+        sink = "@DEFAULT_AUDIO_SINK@"
+        cmd = {
+            "set": ["wpctl", "set-volume", sink, f"{(args.percent or 50) / 100:.2f}"],
+            "up": ["wpctl", "set-volume", "-l", "1.0", sink, f"{(args.percent or 10)}%+"],
+            "down": ["wpctl", "set-volume", sink, f"{(args.percent or 10)}%-"],
+            "mute": ["wpctl", "set-mute", sink, "1"],
+            "unmute": ["wpctl", "set-mute", sink, "0"],
+        }.get(args.action)
+        if cmd:
+            r = await process.run(cmd, timeout=5)
+            if not r.ok:
+                return ToolResult.failure(r.stderr or "wpctl failed")
+        r = await process.run(["wpctl", "get-volume", sink], timeout=5)
+        return ToolResult.success(r.stdout.strip())
+
+
+class MediaControl(Tool):
+    name = "media_control"
+    description = "Control media players: play, pause, play-pause, next, previous, status."
+    category = "system"
+    risk = RiskLevel.REVERSIBLE
+
+    class Args(ToolArgs):
+        action: Literal["play", "pause", "play-pause", "next", "previous", "status"]
+
+    def available(self, s):
+        return (shutil.which("playerctl") is not None, "playerctl not installed")
+
+    async def run(self, args, ctx):
+        if args.action == "status":
+            r = await process.run(["playerctl", "metadata", "--format", "{{status}}: {{artist}} — {{title}}"], timeout=5)
+        else:
+            r = await process.run(["playerctl", args.action], timeout=5)
+        return ToolResult.success(r.stdout.strip() or args.action) if r.ok else ToolResult.failure(r.stderr.strip() or "no player")
+
+
+class Wait(Tool):
+    name = "wait"
+    description = "Pause for a few seconds (e.g. to let an application finish starting)."
+    category = "system"
+
+    class Args(ToolArgs):
+        seconds: float = Field(ge=0.1, le=30)
+
+    async def run(self, args, ctx):
+        await asyncio.sleep(args.seconds)
+        return ToolResult.success(f"Waited {args.seconds}s")

@@ -1,0 +1,229 @@
+import asyncio
+from datetime import datetime, time
+
+import pytest
+
+from nexus.ai.provider import ProviderError
+from nexus.core.orchestrator import Orchestrator
+from nexus.core.tasks import InvalidTransition, TaskState
+from nexus.memory.manager import MemoryError_
+from nexus.notifications.manager import in_quiet_hours
+from nexus.tools.base import Tool, ToolArgs, ToolResult
+from nexus.tools.registry import ToolRegistry
+from nexus.security.policy import RiskLevel
+from tests.helpers import FakeProvider, call, make_services
+
+
+class Counter(Tool):
+    name = "count_files"
+    description = "count"
+    category = "filesystem"
+    runs = 0
+
+    async def run(self, args, ctx):
+        Counter.runs += 1
+        return ToolResult.success("42 files", {"count": 42})
+
+
+class Risky(Tool):
+    name = "close_window"
+    description = "close"
+    risk = RiskLevel.SENSITIVE
+
+    class Args(ToolArgs):
+        window: str
+
+    async def run(self, args, ctx):
+        return ToolResult.success(f"closed {args.window}")
+
+
+def _orch(script, **cfg):
+    provider = FakeProvider(script)
+    s = make_services(provider, memory__auto_create=False, **cfg)
+    reg = ToolRegistry()
+    reg.register(Counter())
+    reg.register(Risky())
+    return s, Orchestrator(s, reg), provider
+
+
+def test_tool_loop_and_persistence():
+    async def go():
+        s, o, p = _orch([[call("count_files")], "You have 42 files."])
+        result = await o.submit("how many files do I have")
+        task = await s.tasks.get(result.task_id)
+        return result, task, p, s
+
+    result, task, p, s = asyncio.run(go())
+    assert result.ok and result.text == "You have 42 files."
+    assert result.tools == [{"tool": "count_files", "ok": True, "summary": "42 files"}]
+    assert task.state == TaskState.COMPLETED and task.steps[0]["tool"] == "count_files"
+    second_call_msgs = p.calls[1]["messages"]
+    assert second_call_msgs[-1].role == "tool" and "42" in second_call_msgs[-1].content
+    hist = s.store.recent_messages(s.store.latest_conversation(), 10)
+    assert [m["role"] for m in hist] == ["user", "assistant"]
+
+
+def test_unverified_action_claim_is_corrected():
+    async def go():
+        s, o, p = _orch(["I've closed the window.", "I haven't closed anything yet."])
+        return await o.submit("close firefox"), p
+
+    result, p = asyncio.run(go())
+    assert result.text == "I haven't closed anything yet."
+    assert "SYSTEM CHECK" in p.calls[1]["messages"][-1].content
+
+
+def test_declined_approval_is_reported_not_executed():
+    async def go():
+        s, o, p = _orch([[call("close_window", window="firefox")], "Okay, left it open."])
+        s.bus.subscribe("tool.approval_required", lambda e: s.approvals.resolve(e.payload["id"], False))
+        result = await o.submit("close firefox")
+        return result, p
+
+    result, p = asyncio.run(go())
+    assert result.tools[0]["ok"] is False
+    assert "declined" in p.calls[1]["messages"][-1].content
+
+
+def test_provider_failure_is_graceful():
+    async def go():
+        s, o, _ = _orch([ProviderError("connection refused")])
+        result = await o.submit("hello")
+        task = await s.tasks.get(result.task_id)
+        return result, task, s
+
+    result, task, s = asyncio.run(go())
+    assert not result.ok and "isn't available" in result.text
+    assert task.state == TaskState.FAILED
+    assert s.state.state.value == "error"
+
+
+def test_new_request_preempts_running_one():
+    async def go():
+        s, o, p = _orch(["fast answer"])  # the cancelled turn never consumes a reply
+        p.delay = 0.3
+        first = asyncio.create_task(o.submit("first"))
+        await asyncio.sleep(0.05)
+        p.delay = 0
+        second = await o.submit("second")
+        return await first, second, s
+
+    first, second, s = asyncio.run(go())
+    assert first.cancelled
+    assert second.text == "fast answer"
+
+
+def test_memory_is_injected_into_prompt():
+    async def go():
+        s, o, p = _orch(["Noted."])
+        await s.memory.add("User's main project is NEXUS in ~/NEXUS", kind="project")
+        await o.submit("continue my NEXUS project")
+        return p
+
+    p = asyncio.run(go())
+    context_msg = p.calls[0]["messages"][-2]
+    assert context_msg.role == "system" and "main project is NEXUS" in context_msg.content
+
+
+def test_tool_selection_limits_schemas():
+    async def go():
+        s, o, p = _orch(["hi"])
+        await o.submit("hello there")
+        return p
+
+    p = asyncio.run(go())
+    names = {t["function"]["name"] for t in p.calls[0]["tools"]}
+    assert "close_window" in names  # core tool
+    assert "count_files" not in names  # filesystem category not triggered
+
+
+# ── memory ────────────────────────────────────────────────────────────────
+
+
+def test_memory_crud_search_and_secret_filter():
+    async def go():
+        s = make_services()
+        m = s.memory
+        await m.start()
+        a = await m.add("User prefers Zen Browser for web browsing", kind="preference")
+        dup = await m.add("User prefers Zen Browser for web browsing")
+        await m.add("NEXUS project uses Python 3.14 and PySide6", kind="project", project="NEXUS")
+        with pytest.raises(MemoryError_):
+            await m.add("my password is hunter2")
+        hits = await m.search("which browser do I like")
+        upd = await m.update(a.id, content="User prefers Firefox", pinned=True)
+        ctx = await m.context_for("anything")
+        exported = await m.export()
+        deleted = await m.delete(a.id)
+        remaining = await m.list()
+        return a, dup, hits, upd, ctx, exported, deleted, remaining, m
+
+    a, dup, hits, upd, ctx, exported, deleted, remaining, m = asyncio.run(go())
+    assert dup.id == a.id
+    assert m.embedding_model == "nomic-embed-text:latest"
+    assert hits and hits[0].id == a.id
+    assert upd.pinned and upd.content == "User prefers Firefox"
+    assert any("Firefox" in line for line in ctx)
+    assert "PySide6" in exported
+    assert deleted and len(remaining) == 1
+
+
+def test_memory_extraction_uses_fast_model_and_threshold():
+    async def go():
+        p = FakeProvider(['{"memories": [{"content": "User keeps projects in ~/Projects", "kind": "fact", "importance": 0.8}, {"content": "User said hi", "importance": 0.1}]}'])
+        s = make_services(p)
+        created = await s.memory.extract_from_turn("I keep all my projects in ~/Projects", "Got it.")
+        return created, p
+
+    created, p = asyncio.run(go())
+    assert [c.content for c in created] == ["User keeps projects in ~/Projects"]
+    assert p.calls[0]["model"] == "qwen3:0.6b"
+
+
+# ── tasks ─────────────────────────────────────────────────────────────────
+
+
+def test_task_state_machine_and_restart_recovery():
+    async def go():
+        s = make_services()
+        t = await s.tasks.create("do things")
+        await s.tasks.set_state(t.id, TaskState.RUNNING)
+        with pytest.raises(InvalidTransition):
+            await s.tasks.set_state(t.id, TaskState.CREATED)
+        await s.tasks.set_plan(t.id, ["a", "b"], current=1, done=[0])
+        s.tasks._live.clear()  # simulate a restart
+        interrupted = await s.tasks.mark_interrupted_on_startup()
+        return t, interrupted, await s.tasks.get(t.id)
+
+    t, interrupted, after = asyncio.run(go())
+    assert [i.id for i in interrupted] == [t.id]
+    assert after.state == TaskState.INTERRUPTED
+    assert after.plan == [{"step": "a", "status": "done"}, {"step": "b", "status": "active"}]
+
+
+# ── notifications ─────────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    "start, end, now, expected",
+    [("22:00", "07:00", time(23, 0), True), ("22:00", "07:00", time(6, 59), True), ("22:00", "07:00", time(12, 0), False),
+     ("09:00", "17:00", time(12, 0), True), ("", "", time(12, 0), False)],
+)
+def test_quiet_hours(start, end, now, expected):
+    assert in_quiet_hours(start, end, now) is expected
+
+
+def test_notifications_muted_are_recorded_not_shown():
+    async def go():
+        s = make_services(notifications__muted=True, notifications__desktop=False)
+        from nexus.notifications.manager import NotificationManager
+
+        n = NotificationManager(s)
+        shown = []
+        s.bus.subscribe("notification.shown", lambda e: shown.append(e))
+        rec = await n.notify("Build", "done")
+        crit = await n.notify("Disk", "full", priority="critical")
+        return rec, crit, shown, await n.history()
+
+    rec, crit, shown, hist = asyncio.run(go())
+    assert not rec["delivered"] and crit["delivered"] and len(shown) == 1 and len(hist) == 2

@@ -1,0 +1,73 @@
+"""Chooses which tool schemas to send for a request.
+
+Sending all ~60 schemas costs ~6k tokens per call, which a small local model
+handles poorly. A compact core set is always offered; other categories are
+added when the request (or the previous turn) is about them.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import deque
+
+CORE = {
+    "open_application", "list_windows", "focus_window", "close_window", "get_active_window",
+    "list_directory", "search_files", "read_file", "open_path", "open_url",
+    "run_command", "remember", "search_memory", "update_plan", "get_datetime",
+}
+
+CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "desktop": ("window", "workspace", "focus", "move", "fullscreen", "float", "tile", "minimi", "pin", "shortcut",
+                "type ", "press", "cursor", "mouse", "app", "application", "launch", "open", "close"),
+    "filesystem": ("file", "folder", "directory", "dir ", "path", "create", "write", "edit", "rename", "move", "delete",
+                   "remove", "trash", "search", "find", "grep", "contain", "~/", "/home", ".py", ".txt", ".md"),
+    "system": ("system", "cpu", "memory usage", "ram", "disk", "storage", "space", "process", "network", "wifi", "internet",
+               "ip ", "battery", "volume", "sound", "mute", "music", "song", "pause", "play", "skip", "next track", "time", "date",
+               "uptime", "gpu", "vram", "temperature", "wait"),
+    "terminal": ("run", "command", "terminal", "execute", "shell", "install", "package", "log", "journal", "systemctl", "service"),
+    "development": ("project", "repo", "git", "commit", "branch", "test", "dependenc", "build", "code", "python", "node", "rust", "bug", "error", "fix"),
+    "research": ("search the web", "web", "google", "look up", "online", "internet", "news", "website", "url", "http", "article", "research", "latest", "wikipedia", "page"),
+    "memory": ("remember", "forget", "recall", "memory", "memories", "know about me", "my preference", "last time", "previous"),
+    "vision": ("screen", "see", "look", "visible", "what's on", "whats on", "screenshot", "error on", "button", "image", "picture", "photo", "png", "jpg", "ocr", "read the text", "this page", "explain this"),
+    "media": ("screenshot", "audio", "transcribe", "recording", "mp3", "wav"),
+    "automation": ("routine", "automat", "every ", "schedule", "remind", "reminder", "when i ", "whenever", "each morning", "every morning", "daily", "timer", "in an hour", "minutes", "later", "focus mode"),
+    "notifications": ("notif", "notify", "alert", "mute", "do not disturb", "quiet", "focus mode"),
+    "planning": ("and then", "then ", "after that", "step", "plan", "check", "fix", "all my", "every"),
+}
+
+
+# Keywords match at a word start ("app" ≠ "happy", but "automat" matches "automation").
+_PATTERNS = {
+    c: re.compile("|".join(r"(?<![\w])" + re.escape(w.strip()) for w in words))
+    for c, words in CATEGORY_KEYWORDS.items()
+}
+
+
+class ToolSelector:
+    def __init__(self, max_tools: int = 30) -> None:
+        self.max_tools = max_tools
+        self._recent: deque[set[str]] = deque(maxlen=2)
+
+    def categories_for(self, text: str, *, include_recent: bool = True) -> set[str]:
+        t = f" {text.casefold()} "
+        cats = {c for c, pattern in _PATTERNS.items() if pattern.search(t)}
+        if len(re.findall(r"\b(and|then|also)\b", t)) >= 2 or len(t) > 160:
+            cats.add("planning")
+        if include_recent:
+            for recent in self._recent:
+                cats |= recent
+        return cats
+
+    def select(self, text: str, tools: list) -> list:
+        cats = self.categories_for(text)
+        chosen = [t for t in tools if t.name in CORE or t.category in cats]
+        if len(chosen) > self.max_tools:
+            core = [t for t in chosen if t.name in CORE]
+            rest = [t for t in chosen if t.name not in CORE]
+            chosen = core + rest[: self.max_tools - len(core)]
+        return chosen
+
+    def record(self, used_tools: list, all_tools: list) -> None:
+        by_name = {t.name: t.category for t in all_tools}
+        cats = {by_name[name] for name in used_tools if name in by_name}
+        self._recent.append(cats)
