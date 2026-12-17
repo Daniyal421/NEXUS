@@ -30,6 +30,7 @@ CHOICES: dict[str, list[str]] = {
     "general.log_level": ["DEBUG", "INFO", "WARNING", "ERROR"],
     "general.personality": ["default", "detailed", "concise"],
     "ui.mode": ["compact", "expanded"],
+    "voice.audio.echo_cancel": "Echo cancellation (stops NEXUS hearing itself)",
     "ui.frontend": ["shell", "window"],
     "ui.shell_position": ["top-right", "top-left"],
     "ui.position": ["middle-left", "middle-right", "top-left", "bottom-left", "center"],

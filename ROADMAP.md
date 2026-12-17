@@ -118,3 +118,16 @@ Verified on this machine (Hyprland 0.56, Quickshell 0.3.2, tide-island 1.0.39):
 
 Not verified: multi-monitor setups (the shell uses the first screen), the
 `top-left` position, and how the capsule looks with tide-island auto-hide on.
+
+## Not hearing itself (added 2026-12-17)
+
+Reported: NEXUS picked up its own voice as input. Reproduced on this laptop
+(speakers next to the internal mic, own voice at the mic ≈ −12…−20 dB): with the
+protection off, the end of a 14 s reply became a new request ("find the way.").
+Fix (`nexus/voice/echo.py`): PipeWire WebRTC echo canceller in monitor mode
+(child process, removed on exit), a playback-aware gate that learns how loud its
+own echo is, and a transcript check that only applies to speech overlapping
+its playback. Live harness (real mic/speakers, scripted brain, reply ending in
+"Nexus"): 0 phantom requests in 5 runs with protection, 1 in 1 without; the gate
+alone blocked ~96% of echo frames. Not verified: talking over it with a real
+human voice (barge-in threshold), and Bluetooth headsets.

@@ -27,7 +27,10 @@ sudo systemctl restart ollama
 | `model not installed` | `ollama pull qwen3:1.7b`, or choose an installed model in Settings → AI models |
 | Model says it did something but nothing happened | It shouldn't, because such claims are withdrawn and annotated. If you see one, the log line `Unverified action claim` has the trace; please report it. A larger model (`llama3.2:3b`) is more reliable |
 | Wake word not detected | Speak "Nexus" clearly at the start. Raise `voice.audio.vad_sensitivity`. Add how whisper hears you to `voice.wakeword.aliases` (the log shows `Ignored speech (no wake word): '…'` at DEBUG level) |
-| Wakes on its own / hears itself | Lower `vad_sensitivity`. Use headphones, or turn off `voice.barge_in` |
+| Hears itself / answers its own reply | Should not happen: echo cancellation + a playback gate + a transcript check (`nexus/voice/echo.py`). Check the Activity tab: **echo** should say *echo cancellation on …*. The log shows `Ignored own voice: '…'` when the last line of defence caught something. If it still happens, set `voice.barge_in = false` (mic muted while it talks) or use headphones |
+| Can't interrupt it by voice | Your voice must be clearly louder than its own at the mic. Speak up, lower the volume, or press ■ / SUPER+Space |
+| "echo: no echo cancellation" in Activity | `pw-cli`/`pactl` or PipeWire's echo-cancel module missing (`pipewire` provides it on Arch). The playback gate still works |
+| Wakes on its own | Lower `voice.audio.vad_sensitivity`; add how whisper mis-hears to `voice.wakeword.aliases` only if needed |
 | `voice unavailable: whisper.cpp is not available` | Check `voice.stt.executable` / `model_path` (`nexus --diagnose`) |
 | No speech output | `voice.tts.voice_path` must point to a Piper `.onnx` with its `.onnx.json` next to it; also check `wpctl status` |
 | Wrong microphone | Settings → Voice → input device |

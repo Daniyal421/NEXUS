@@ -40,7 +40,7 @@ Every key below is read by the code; there are no placeholder settings.
 |---|---|---|
 | `enabled` | `true` | Start microphone + wake word with the UI |
 | `followup_seconds` | 6 | After a reply, speak again without the wake word |
-| `barge_in` | `true` | Saying the wake word while NEXUS talks interrupts it |
+| `barge_in` | `true` | Talking over NEXUS can interrupt it (you must be clearly louder than its own voice at the mic). `false`: the mic is muted while it speaks; use ■ or SUPER+Space |
 | `wakeword.enabled` | `true` | `false` makes it push-to-talk only (orb, Ctrl+Space, `nexus --activate`) |
 | `wakeword.engine` | `keyword` | `keyword`: whisper transcribes short speech segments and matches `keyword` + `aliases`. `openwakeword`: a trained model at `model_path` |
 | `wakeword.keyword`, `aliases` | `nexus` + common mishearings | Words that wake NEXUS |
@@ -50,6 +50,7 @@ Every key below is read by the code; there are no placeholder settings.
 | `audio.input_device`, `output_device` | system default | Device name substring or index (the Settings page lists them) |
 | `audio.vad_sensitivity` | 0.5 | Higher reacts to quieter speech |
 | `audio.end_silence_seconds` | 0.8 | Silence that ends a request |
+| `audio.echo_cancel` | `true` | Keep NEXUS from hearing itself with PipeWire's WebRTC echo canceller. It exists only while voice runs (a `pw-cli` child process), uses your default mic and speakers, and changes no defaults or volumes. Skipped if `audio.input_device` is set. A playback-aware gate and a transcript check are always on |
 | `audio.max_utterance_seconds` | 15 | Hard cap; buffers never grow beyond it |
 
 ## memory

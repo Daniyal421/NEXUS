@@ -95,6 +95,9 @@ class AudioConfig:
     vad_sensitivity: float = 0.5
     max_utterance_seconds: float = 15.0
     end_silence_seconds: float = 0.8
+    # Stop NEXUS hearing itself: PipeWire's WebRTC echo canceller (only while voice runs;
+    # default devices untouched) plus a playback-aware gate. Off: only the gate is used.
+    echo_cancel: bool = True
 
 
 @dataclass(slots=True)

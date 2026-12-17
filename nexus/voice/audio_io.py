@@ -116,9 +116,10 @@ class AudioCapture:
 class AudioPlayer:
     """Plays queued int16 mono chunks; ``interrupt()`` stops within one block."""
 
-    def __init__(self, device: str = "", on_level: Callable[[float], None] | None = None) -> None:
+    def __init__(self, device: str = "", on_level: Callable[[float], None] | None = None, trace=None) -> None:
         self.device = device
         self.on_level = on_level
+        self.trace = trace  # echo.PlaybackTrace: what is audible when, for the echo gate
         self._queue: queue.Queue[tuple[np.ndarray, int] | None] = queue.Queue(maxsize=64)
         self._interrupt = threading.Event()
         self._idle = threading.Event()
@@ -145,6 +146,8 @@ class AudioPlayer:
 
     def interrupt(self) -> None:
         self._interrupt.set()
+        if self.trace is not None:
+            self.trace.stopped()
         while True:
             try:
                 self._queue.get_nowait()
@@ -185,6 +188,8 @@ class AudioPlayer:
                         break
                     piece = data[i : i + block]
                     stream.write(piece.reshape(-1, 1))
+                    if self.trace is not None:
+                        self.trace.played(piece, sample_rate, float(getattr(stream, "latency", 0.0) or 0.0))
                     if self.on_level:
                         self.on_level(rms_level(piece))
         except Exception:

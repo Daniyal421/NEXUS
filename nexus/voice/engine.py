@@ -11,8 +11,8 @@ interrupt ("NEXUS, stop" / "stop" / "cancel") while NEXUS is speaking or working
 from __future__ import annotations
 
 import asyncio
-import difflib
 import logging
+import os
 import random
 import re
 import time
@@ -23,6 +23,7 @@ import numpy as np
 from nexus.core.events import Event, EventType
 from nexus.core.state import AssistantState, ComponentHealth, HealthStatus
 from nexus.voice.audio_io import FRAME, SAMPLE_RATE, AudioCapture, AudioPlayer
+from nexus.voice.echo import SOURCE_NODE, EchoCanceller, EchoGate, PlaybackTrace, looks_like_echo
 from nexus.voice.tts import PiperTTS, SentenceBuffer
 from nexus.voice.vad import Segmenter, make_vad
 from nexus.voice.wake_word import KeywordMatcher, OpenWakeWordDetector
@@ -39,10 +40,6 @@ YES = re.compile(r"\b(yes|yeah|yep|sure|ok|okay|do it|go ahead|approve|confirm|a
 NO = re.compile(r"\b(no|nope|don't|do not|cancel|stop|deny|negative|never ?mind)\b", re.I)
 
 
-def _similar(a: str, b: str) -> float:
-    return difflib.SequenceMatcher(None, a.casefold(), b.casefold()).ratio()
-
-
 class VoiceEngine:
     def __init__(self, services: "Services", orchestrator: "Orchestrator") -> None:
         self.s = services
@@ -50,7 +47,10 @@ class VoiceEngine:
         cfg = services.config.voice
         self.cfg = cfg
         self.capture = AudioCapture(cfg.audio.input_device)
-        self.player = AudioPlayer(cfg.audio.output_device, on_level=self._on_tts_level)
+        self.trace = PlaybackTrace()
+        self.gate = EchoGate(self.trace)
+        self.aec = EchoCanceller()
+        self.player = AudioPlayer(cfg.audio.output_device, on_level=self._on_tts_level, trace=self.trace)
         self.player.volume = cfg.tts.volume
         self.tts = PiperTTS(cfg.tts)
         self.segmenter = Segmenter(make_vad(), cfg.audio.vad_sensitivity, cfg.audio.end_silence_seconds, cfg.audio.max_utterance_seconds)
@@ -91,7 +91,7 @@ class VoiceEngine:
         await s.state.set_health(ComponentHealth("tts", HealthStatus.OK if self.tts_ok else HealthStatus.UNAVAILABLE, "Piper " + (why if self.tts_ok else f"unavailable: {why}")))
 
         self.player.start()
-        await self.capture.start()
+        await self._start_capture()
         self._speaker_task = asyncio.create_task(self._speaker(), name="voice-speaker")
         self._loop_task = asyncio.create_task(self._mic_loop(), name="voice-mic")
         self._unsubs = [
@@ -118,6 +118,9 @@ class VoiceEngine:
                     pass
         await self.capture.stop()
         self.player.close()
+        await self.aec.stop()
+        if os.environ.get("PULSE_SOURCE") == SOURCE_NODE:
+            del os.environ["PULSE_SOURCE"]
         await self.s.state.set_health(ComponentHealth("voice", HealthStatus.DISABLED, "stopped"))
 
     # ── helpers ──────────────────────────────────────────────────────────
@@ -143,10 +146,41 @@ class VoiceEngine:
     def busy(self) -> bool:
         return self.orch.busy or self.player.playing
 
-    def _is_echo(self, transcript: str) -> bool:
+    async def _start_capture(self) -> None:
+        """Microphone, through PipeWire's echo canceller when possible (see voice/echo.py)."""
+        a = self.cfg.audio
+        if a.echo_cancel and not a.input_device:
+            if await self.aec.start():
+                os.environ["PULSE_SOURCE"] = SOURCE_NODE  # read by the ALSA "pulse" device when it opens
+                self.capture.device = "pulse"
+                try:
+                    await self.capture.start()
+                    await self.s.state.set_health(ComponentHealth("echo", HealthStatus.OK, self.aec.detail))
+                    return
+                except Exception as exc:
+                    log.warning("Echo-cancelled microphone failed (%s); using the plain microphone", exc)
+                    await self.aec.stop()
+                    os.environ.pop("PULSE_SOURCE", None)
+                    self.capture.device = a.input_device
+            await self.s.state.set_health(ComponentHealth(
+                "echo", HealthStatus.DEGRADED, f"no echo cancellation ({self.aec.detail}); playback gate only"))
+        else:
+            await self.s.state.set_health(ComponentHealth("echo", HealthStatus.DISABLED, "echo cancellation off; playback gate only"))
+        await self.capture.start()
+
+    def _recent_speech(self) -> list[str]:
         now = time.monotonic()
         self._spoken_recently = [(t, x) for t, x in self._spoken_recently if now - t < 20]
-        return any(_similar(transcript, said) > 0.6 or transcript.casefold() in said.casefold() for _, said in self._spoken_recently)
+        return [x for _, x in self._spoken_recently]
+
+    def _is_echo(self, transcript: str, overlapped: bool) -> bool:
+        if looks_like_echo(transcript, self._recent_speech(), overlapped_playback=overlapped):
+            log.info("Ignored own voice: %r", transcript[:80])
+            return True
+        return False
+
+    def _said_wake_word_recently(self) -> bool:
+        return any(self.matcher.match(x).detected for x in self._recent_speech())
 
     # ── microphone loop ──────────────────────────────────────────────────
     async def _mic_loop(self) -> None:
@@ -156,6 +190,11 @@ class VoiceEngine:
             if now - self._last_level_pub > 0.05:
                 self._last_level_pub = now
                 await self.s.bus.publish(Event("voice.level", {"source": "mic", "level": round(self.capture.level, 3), "speech": self.segmenter.active}, source="voice"))
+
+            # While NEXUS is audible, its own voice is replaced by silence before
+            # the wake-word and speech detectors see it (louder speech — you — passes).
+            if self.gate.in_echo_zone(now) and (not self.cfg.barge_in or not self.gate.admit(frame, now)):
+                frame = np.zeros_like(frame)
 
             if self.oww and self.cfg.wakeword.enabled and self.mode == "sleep" and not self.busy:
                 detected, score = await asyncio.to_thread(self.oww.detect, frame)
@@ -169,7 +208,9 @@ class VoiceEngine:
             if self.segmenter.active and not was_active:
                 await self.s.bus.publish(Event(EventType.SPEECH_STARTED, {"mode": self.mode}, source="voice"))
             if utterance is not None:
-                self._spawn(self._on_utterance(utterance, self.mode))
+                started = now - len(utterance) / SAMPLE_RATE
+                overlapped = started <= self.trace.last_audible + self.gate.tail
+                self._spawn(self._on_utterance(utterance, self.mode, overlapped))
                 continue
 
             idle = now - self._mode_since
@@ -187,7 +228,7 @@ class VoiceEngine:
             await self.s.state.set_health(ComponentHealth("whisper", HealthStatus.DEGRADED, str(exc)))
             return ""
 
-    async def _on_utterance(self, audio: np.ndarray, mode: str) -> None:
+    async def _on_utterance(self, audio: np.ndarray, mode: str, overlapped: bool = False) -> None:
         seconds = len(audio) / SAMPLE_RATE
         # A bare upper-case "NEXUS" prompt makes whisper skip the word as already
         # said; a capitalised sentence ("Nexus.") biases spelling without that.
@@ -196,7 +237,7 @@ class VoiceEngine:
         # While NEXUS speaks or works: only "NEXUS …" or a stop word interrupts.
         if self.busy and mode != "listen":
             text = await self._transcribe(audio[: int(SAMPLE_RATE * 4)] if seconds > 5 else audio, prompt=keyword)
-            if not text or self._is_echo(text):
+            if not text or self._is_echo(text, overlapped=overlapped):
                 return
             wake = self.matcher.match(text)
             if STOP_WORDS.match(text) or (wake.detected and STOP_WORDS.match(wake.remainder or "")):
@@ -221,6 +262,8 @@ class VoiceEngine:
             if not wake.detected:
                 log.debug("Ignored speech (no wake word): %r", text[:60])
                 return
+            if overlapped and (self._is_echo(text, True) or self._said_wake_word_recently()):
+                return  # it said "Nexus" itself
             remainder = wake.remainder
             if seconds > 3:
                 remainder = self.matcher.match(await self._transcribe(audio, prompt=keyword)).remainder
@@ -231,7 +274,7 @@ class VoiceEngine:
             return  # openWakeWord handles waking frame by frame
 
         text = await self._transcribe(audio)
-        if not text or self._is_echo(text):
+        if not text or self._is_echo(text, overlapped=overlapped):
             return
         wake = self.matcher.match(text)
         if wake.detected:
