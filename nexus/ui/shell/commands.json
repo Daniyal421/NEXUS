@@ -1,0 +1,705 @@
+{
+ "groups": [
+  {
+   "section": "Talking to NEXUS",
+   "icon": "",
+   "items": [
+    {
+     "say": "Nexus",
+     "does": "Wakes it up; the capsule says Listening. Then say your request.",
+     "tools": [],
+     "asks": ""
+    },
+    {
+     "say": "Nexus, what time is it?",
+     "does": "Wake word and request in one breath.",
+     "tools": [
+      "get_datetime"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "stop  /  cancel  /  never mind",
+     "does": "Stops speech and the current request (completed steps are kept).",
+     "tools": [],
+     "asks": ""
+    },
+    {
+     "say": "yes  /  no",
+     "does": "Answers an “Allow this?” question out loud.",
+     "tools": [],
+     "asks": ""
+    },
+    {
+     "say": "(just keep talking)",
+     "does": "For a few seconds after a reply it still listens for a follow-up — no wake word needed.",
+     "tools": [],
+     "asks": ""
+    }
+   ]
+  },
+  {
+   "section": "Browser (your Zen)",
+   "icon": "",
+   "items": [
+    {
+     "say": "open youtube.com",
+     "does": "Opens a site in a new Zen tab.",
+     "tools": [
+      "open_url"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "what tabs do I have open?",
+     "does": "Lists your tabs.",
+     "tools": [
+      "browser_list_tabs"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "switch to the GitHub tab",
+     "does": "Finds a tab by title or site and brings Zen forward.",
+     "tools": [
+      "browser_switch_tab"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "close this tab  /  close the Reddit tab",
+     "does": "Closes a tab (Ctrl+Shift+T brings it back).",
+     "tools": [
+      "browser_close_tab"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "what's on this page?  /  summarise this article",
+     "does": "Reads the current tab.",
+     "tools": [
+      "browser_read_page"
+     ],
+     "asks": "Asks first on banking / login pages"
+    },
+    {
+     "say": "click Sign in  /  click the second result",
+     "does": "Clicks a link or button by its text or number.",
+     "tools": [
+      "browser_read_page",
+      "browser_click"
+     ],
+     "asks": "Asks for buttons like Buy, Send, Delete, Submit"
+    },
+    {
+     "say": "type 'cheap flights to Rome' in the search box and press Enter",
+     "does": "Fills a field on the page.",
+     "tools": [
+      "browser_type"
+     ],
+     "asks": "Asks before submitting forms or chat messages"
+    },
+    {
+     "say": "scroll down  /  go to the top",
+     "does": "Scrolls the page.",
+     "tools": [
+      "browser_scroll"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "go back  /  reload the page",
+     "does": "History navigation.",
+     "tools": [
+      "browser_navigate"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "press Escape  /  press k to pause",
+     "does": "Sends a key to the page.",
+     "tools": [
+      "browser_press_key"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "search for best mechanical keyboards 2026",
+     "does": "Web search in Zen.",
+     "tools": [
+      "browser_search"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "search Wikipedia / GitHub / Reddit / Amazon / Maps for …",
+     "does": "Searches inside a site.",
+     "tools": [
+      "browser_search"
+     ],
+     "asks": ""
+    }
+   ]
+  },
+  {
+   "section": "YouTube & media",
+   "icon": "",
+   "items": [
+    {
+     "say": "play lofi hip hop on YouTube",
+     "does": "Finds and plays the first matching video.",
+     "tools": [
+      "play_youtube"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "pause  /  resume  /  next track  /  previous",
+     "does": "Controls any media player (Spotify, YouTube, mpv…).",
+     "tools": [
+      "media_control"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "what's playing?",
+     "does": "Now-playing status.",
+     "tools": [
+      "media_control"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "volume to 40  /  turn it up  /  mute",
+     "does": "System volume.",
+     "tools": [
+      "set_volume"
+     ],
+     "asks": ""
+    }
+   ]
+  },
+  {
+   "section": "Email (Gmail in Zen)",
+   "icon": "",
+   "items": [
+    {
+     "say": "draft an email to sam@example.com saying I'll be late on Friday",
+     "does": "Writes the whole email and opens it as a Gmail draft for you to check.",
+     "tools": [
+      "draft_email"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "write a polite email to my landlord about the broken heater",
+     "does": "Drafts it; tell it the address or fill it in yourself.",
+     "tools": [
+      "draft_email"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "send it",
+     "does": "Sends the open Gmail draft.",
+     "tools": [
+      "send_email"
+     ],
+     "asks": "Always asks, showing the real recipient and subject"
+    },
+    {
+     "say": "draft an email to … then open YouTube",
+     "does": "Multi-step: does each part in order.",
+     "tools": [
+      "draft_email",
+      "open_url"
+     ],
+     "asks": ""
+    }
+   ]
+  },
+  {
+   "section": "Apps, windows & workspaces",
+   "icon": "",
+   "items": [
+    {
+     "say": "open the file manager  /  open a terminal  /  open Zen",
+     "does": "Launches an installed app.",
+     "tools": [
+      "open_application"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "what apps do I have for video editing?",
+     "does": "Searches installed apps.",
+     "tools": [
+      "list_applications"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "what windows are open?  /  what am I focused on?",
+     "does": "Lists windows.",
+     "tools": [
+      "list_windows",
+      "get_active_window"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "focus the terminal",
+     "does": "Brings a window to the front.",
+     "tools": [
+      "focus_window"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "close the Discord window",
+     "does": "Closes a window.",
+     "tools": [
+      "close_window"
+     ],
+     "asks": "Asks first (unsaved work)"
+    },
+    {
+     "say": "make this window float  /  fullscreen  /  pin it",
+     "does": "Window layout.",
+     "tools": [
+      "arrange_window"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "go to workspace 3  /  move Spotify to workspace 5",
+     "does": "Workspaces.",
+     "tools": [
+      "switch_workspace",
+      "move_window_to_workspace"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "list my workspaces",
+     "does": "Workspace overview.",
+     "tools": [
+      "list_workspaces"
+     ],
+     "asks": ""
+    }
+   ]
+  },
+  {
+   "section": "Keyboard & mouse (any app)",
+   "icon": "",
+   "items": [
+    {
+     "say": "type 'see you at 6' in the chat window",
+     "does": "Types into the focused window.",
+     "tools": [
+      "type_text"
+     ],
+     "asks": "Asks before pressing Enter"
+    },
+    {
+     "say": "press Ctrl+S  /  press Escape",
+     "does": "Sends a shortcut.",
+     "tools": [
+      "send_shortcut"
+     ],
+     "asks": "Asks for Super-key shortcuts"
+    },
+    {
+     "say": "click the Save button",
+     "does": "Finds the text on screen (OCR) and clicks it.",
+     "tools": [
+      "click_on_screen"
+     ],
+     "asks": "Asks first"
+    },
+    {
+     "say": "where is the Settings button on screen?",
+     "does": "Locates text on screen.",
+     "tools": [
+      "find_on_screen"
+     ],
+     "asks": ""
+    }
+   ]
+  },
+  {
+   "section": "Screen & images",
+   "icon": "",
+   "items": [
+    {
+     "say": "what's on my screen?  /  explain this error",
+     "does": "Looks at the screen with the vision model.",
+     "tools": [
+      "analyse_screen"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "read the text on my screen",
+     "does": "Fast OCR of the screen or focused window.",
+     "tools": [
+      "read_screen_text"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "take a screenshot",
+     "does": "Saves to ~/Pictures/Screenshots.",
+     "tools": [
+      "save_screenshot"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "describe ~/Pictures/photo.jpg  /  read the text in this image",
+     "does": "Analyses an image file.",
+     "tools": [
+      "analyse_image"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "compare these two screenshots",
+     "does": "Pixel difference between images.",
+     "tools": [
+      "compare_images"
+     ],
+     "asks": ""
+    }
+   ]
+  },
+  {
+   "section": "Files & folders",
+   "icon": "",
+   "items": [
+    {
+     "say": "what's in my Downloads?",
+     "does": "Lists a folder, newest first.",
+     "tools": [
+      "list_directory"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "find my CV  /  find all PDFs in Documents",
+     "does": "Finds files by name.",
+     "tools": [
+      "search_files"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "which files mention 'invoice'?",
+     "does": "Searches inside text files.",
+     "tools": [
+      "search_text"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "read ~/notes/todo.md",
+     "does": "Reads a text file.",
+     "tools": [
+      "read_file"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "create notes.txt on the Desktop with …",
+     "does": "Creates a new file.",
+     "tools": [
+      "create_file"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "in todo.md change 'buy milk' to 'buy oat milk'",
+     "does": "Edits a file (backup kept).",
+     "tools": [
+      "edit_file"
+     ],
+     "asks": "Asks first"
+    },
+    {
+     "say": "make a folder called Projects/site",
+     "does": "Creates folders.",
+     "tools": [
+      "make_directory"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "rename a.txt to b.txt  /  move it to Documents",
+     "does": "Moves or renames (never overwrites).",
+     "tools": [
+      "move_path"
+     ],
+     "asks": "Asks first"
+    },
+    {
+     "say": "delete old.log",
+     "does": "Moves it to the trash (recoverable).",
+     "tools": [
+      "delete_path"
+     ],
+     "asks": "Always asks"
+    },
+    {
+     "say": "open the Downloads folder  /  open report.pdf",
+     "does": "Opens with the default app.",
+     "tools": [
+      "open_path"
+     ],
+     "asks": ""
+    }
+   ]
+  },
+  {
+   "section": "System",
+   "icon": "",
+   "items": [
+    {
+     "say": "how's my system?  /  what GPU do I have?  /  battery?",
+     "does": "OS, CPU, memory, GPU, battery, uptime.",
+     "tools": [
+      "get_system_information"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "how much disk space do I have left?",
+     "does": "Disk usage per drive or folder.",
+     "tools": [
+      "inspect_disk_usage"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "what's using my CPU / RAM?",
+     "does": "Top processes.",
+     "tools": [
+      "inspect_processes"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "am I connected to Wi-Fi?  /  what's my IP?",
+     "does": "Local network status.",
+     "tools": [
+      "inspect_network_status"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "run git status in ~/NEXUS",
+     "does": "Runs one program (no shell tricks).",
+     "tools": [
+      "run_command"
+     ],
+     "asks": "Asks unless it's read-only"
+    },
+    {
+     "say": "what's the date?",
+     "does": "Date and time.",
+     "tools": [
+      "get_datetime"
+     ],
+     "asks": ""
+    }
+   ]
+  },
+  {
+   "section": "Coding",
+   "icon": "",
+   "items": [
+    {
+     "say": "find my projects",
+     "does": "Finds git repos and code folders.",
+     "tools": [
+      "find_projects"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "what changed in ~/NEXUS?",
+     "does": "Git branch, changes, recent commits.",
+     "tools": [
+      "inspect_git_status"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "run the tests in ~/NEXUS",
+     "does": "Detects and runs the test suite.",
+     "tools": [
+      "run_tests"
+     ],
+     "asks": "Asks first"
+    },
+    {
+     "say": "are all dependencies installed for this project?",
+     "does": "Checks manifests vs. installed packages.",
+     "tools": [
+      "check_project_dependencies"
+     ],
+     "asks": ""
+    }
+   ]
+  },
+  {
+   "section": "Web research",
+   "icon": "",
+   "items": [
+    {
+     "say": "look up the latest Hyprland release",
+     "does": "Searches the web (DuckDuckGo) and answers.",
+     "tools": [
+      "search_web"
+     ],
+     "asks": "Asks first (your query goes to the internet)"
+    },
+    {
+     "say": "summarise https://example.com/article",
+     "does": "Downloads and reads a page.",
+     "tools": [
+      "retrieve_webpage"
+     ],
+     "asks": "Asks first (contacts that site)"
+    }
+   ]
+  },
+  {
+   "section": "Reminders & routines",
+   "icon": "",
+   "items": [
+    {
+     "say": "remind me in 20 minutes to take the pizza out",
+     "does": "Desktop notification later.",
+     "tools": [
+      "set_reminder"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "remind me at 18:30 to call mum",
+     "does": "At a time today/tomorrow.",
+     "tools": [
+      "set_reminder"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "every weekday at 9 open my email and the calendar",
+     "does": "Creates a routine.",
+     "tools": [
+      "create_routine"
+     ],
+     "asks": "Asks first"
+    },
+    {
+     "say": "what routines do I have?  /  run the morning routine",
+     "does": "Lists or runs routines.",
+     "tools": [
+      "list_routines",
+      "run_routine"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "pause the morning routine  /  delete it",
+     "does": "Enable, disable, delete.",
+     "tools": [
+      "set_routine_enabled",
+      "delete_routine"
+     ],
+     "asks": "Delete asks"
+    },
+    {
+     "say": "notify me when … / mute notifications",
+     "does": "Notifications and focus mode.",
+     "tools": [
+      "send_notification",
+      "set_notifications_muted"
+     ],
+     "asks": ""
+    }
+   ]
+  },
+  {
+   "section": "Memory",
+   "icon": "",
+   "items": [
+    {
+     "say": "remember that my sister's name is Aisha",
+     "does": "Saves a fact for future sessions.",
+     "tools": [
+      "remember"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "what do you know about my projects?",
+     "does": "Searches what it remembers.",
+     "tools": [
+      "search_memory"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "forget that",
+     "does": "Deletes a memory.",
+     "tools": [
+      "forget_memory"
+     ],
+     "asks": "Asks first"
+    }
+   ]
+  },
+  {
+   "section": "Audio files",
+   "icon": "",
+   "items": [
+    {
+     "say": "transcribe ~/Music/voice-note.ogg",
+     "does": "Speech to text with whisper.cpp.",
+     "tools": [
+      "transcribe_audio"
+     ],
+     "asks": ""
+    }
+   ]
+  }
+ ],
+ "shortcuts": [
+  {
+   "key": "Click the capsule",
+   "does": "Open / close the sidebar"
+  },
+  {
+   "key": "Right-click the capsule",
+   "does": "Talk now (no wake word)"
+  },
+  {
+   "key": "Middle-click the capsule",
+   "does": "Show / hide the last reply"
+  },
+  {
+   "key": "■ in the capsule",
+   "does": "Stop what NEXUS is doing"
+  },
+  {
+   "key": "Esc in the sidebar",
+   "does": "Close it"
+  },
+  {
+   "key": "nexus --toggle / --activate / --cancel",
+   "does": "The same from a terminal or keybind"
+  }
+ ]
+}

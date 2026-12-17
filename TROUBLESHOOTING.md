@@ -35,6 +35,11 @@ sudo systemctl restart ollama
 | `qt.qpa.services: Failed to register with host portal` | Harmless: there is no `nexus.desktop` file for the XDG portal |
 | Blank or black window | Try `ui.graphics_api = "opengl"` or `"software"`. Diagnostics shows the renderer in use |
 | `NEXUS is already running` | `nexus --toggle` shows it. Otherwise `pgrep -af nexus` |
+| No capsule in the top bar | `quickshell` must be installed. `nexus` starts the shell only if none connects within 2.5 s. Start it by hand: `quickshell -p ~/NEXUS/nexus/ui/shell`. Its log: `quickshell log -p ~/NEXUS/nexus/ui/shell` |
+| Capsule is a grey ring | The shell is running but NEXUS isn't. Start `nexus`; the capsule reconnects within 2 s |
+| Capsule overlaps something in the top-right | Set `ui.shell_position = "top-left"` |
+| Two capsules | Two shells are running: `pkill -f 'nexus/ui/shell'`, then start `nexus` again |
+| Sidebar text box doesn't take typing | Click into it once. The sidebar takes keyboard focus on demand and gives it back when it closes |
 | `type_text` unavailable | `sudo pacman -S wtype` |
 | "Zen is open but wasn't started with remote control" | Zen was started before `nexus --setup-browser`, or by something that bypasses `~/.local/bin/zen-browser`. Close Zen completely (all windows) and reopen it |
 | "remote control is still held by an earlier NEXUS run" | NEXUS crashed while connected. Zen keeps the session until it restarts, so restart Zen |
@@ -47,7 +52,7 @@ sudo systemctl restart ollama
 
 ## Resetting
 
-- Conversations: Conversation page → *Delete all history*.
-- Memories: Memory page → *Export*, then *Clear all*.
+- Conversation: sidebar → **+** (new conversation).
+- Memories: say "what do you remember about me?", then "forget …". The old window (`nexus --window`) also has a Memory page with Export and Clear all.
 - Settings: delete `~/.config/nexus/config.toml`.
 - Everything: stop NEXUS, then remove `~/.local/share/nexus/nexus.db`.

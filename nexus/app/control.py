@@ -79,14 +79,16 @@ class ControlServer:
             return {"ok": True, "state": s.state.state.value, "voice": rt.voice is not None, "model": s.models.active}
         if command == "cancel":
             if rt.voice:
-                await rt.voice.interrupt("cancelled via control socket")
+                await rt.voice.stand_by("cancelled via control socket")
             else:
                 await rt.orchestrator.cancel("cancelled via control socket")
             return {"ok": True}
         if command == "activate":
             if rt.voice is None and not await rt.start_voice():
                 return {"ok": False, "error": "voice unavailable"}
-            await s.bus.publish(Event("control.command", {"command": "show"}, source="control"))
+            # The old window pops up; the shell shows listening in its capsule instead.
+            cmd = "show" if s.config.ui.frontend == "window" else "listen"
+            await s.bus.publish(Event("control.command", {"command": cmd}, source="control"))
             await rt.voice.activate()
             return {"ok": True}
         if command == "submit":

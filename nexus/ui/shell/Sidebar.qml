@@ -1,0 +1,186 @@
+import QtQuick
+import QtQuick.Layouts
+import Quickshell
+import Quickshell.Wayland
+
+// Slide-in panel on the right edge, below the island's strip: chat, commands,
+// activity and settings. Takes keyboard focus only while open.
+PanelWindow {
+    id: win
+
+    property bool open: false
+    property real slide: open ? 1 : 0
+    property int page: 0
+
+    function toggle() { open = !open; }
+    function show(pageName) {
+        const pages = ["chat", "commands", "activity", "settings"];
+        const i = pages.indexOf(pageName);
+        if (i >= 0) page = i;
+        open = true;
+    }
+    function prefill(text) {
+        chat.setInput(text);
+        page = 0;
+    }
+
+    Behavior on slide { NumberAnimation { duration: Theme.morph; easing.type: Easing.OutQuint } }
+
+    visible: slide > 0.001
+    color: "transparent"
+    anchors { top: true; right: Backend.position !== "top-left"; left: Backend.position === "top-left"; bottom: true }
+    margins { top: 6; right: 10; left: 10; bottom: 10 }
+    implicitWidth: 410
+    exclusionMode: ExclusionMode.Normal
+    exclusiveZone: 0
+    WlrLayershell.namespace: "nexus-sidebar"
+    WlrLayershell.layer: WlrLayer.Top
+    WlrLayershell.keyboardFocus: open ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+
+    onPageChanged: if (open && page === 3) Backend.refreshModels()
+    onOpenChanged: {
+        if (open) {
+            if (page === 0) chat.focusInput();
+            if (page === 3) Backend.refreshModels();
+        }
+    }
+
+    Rectangle {
+        id: panel
+        width: parent.width
+        height: parent.height
+        x: (Backend.position === "top-left" ? -1 : 1) * (1 - win.slide) * (width + 24)
+        opacity: Math.min(1, win.slide * 1.6)
+        radius: 26
+        color: Theme.card
+        border.width: 1
+        border.color: Theme.hairline
+        focus: true
+        Keys.onEscapePressed: win.open = false
+
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: 16
+            spacing: 14
+
+            // header
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 10
+                Orb { size: 14 }
+                Column {
+                    Layout.fillWidth: true
+                    spacing: 1
+                    Text {
+                        text: "NEXUS"
+                        color: Theme.textPrimary
+                        font.family: Theme.font
+                        font.pixelSize: 15
+                        font.weight: Font.Bold
+                        font.letterSpacing: 1.5
+                    }
+                    Text {
+                        width: parent.width
+                        elide: Text.ElideRight
+                        text: !Backend.online ? "offline — start it with `nexus`"
+                            : Backend.approval ? "waiting for your OK"
+                            : Backend.listening ? "listening…"
+                            : Backend.speaking ? "speaking"
+                            : Backend.working ? (Backend.currentStep || "thinking…")
+                            : Backend.voiceRunning ? "say “" + Backend.wakeWord + "” · " + Backend.model
+                            : "voice off · " + Backend.model
+                        color: Theme.textSecondary
+                        font.family: Theme.font
+                        font.pixelSize: 11
+                    }
+                }
+                IconButton {
+                    icon: Theme.iStop
+                    visible: Backend.working || Backend.speaking
+                    tip: "Stop"
+                    onClicked: Backend.cancel()
+                }
+                IconButton {
+                    icon: Theme.iPlus
+                    tip: "New conversation"
+                    onClicked: Backend.newConversation()
+                }
+                IconButton {
+                    icon: Theme.iClose
+                    onClicked: win.open = false
+                }
+            }
+
+            // segmented tabs, island style
+            Rectangle {
+                Layout.fillWidth: true
+                height: 34
+                radius: 17
+                color: Theme.module
+                Rectangle {
+                    width: (parent.width - 6) / 4
+                    height: parent.height - 6
+                    y: 3
+                    x: 3 + win.page * width
+                    radius: height / 2
+                    color: Theme.moduleActive
+                    Behavior on x { NumberAnimation { duration: Theme.medium; easing.type: Easing.OutCubic } }
+                }
+                Row {
+                    anchors.fill: parent
+                    anchors.margins: 3
+                    Repeater {
+                        model: [["Chat", Theme.iChat], ["Commands", Theme.iList], ["Activity", Theme.iPulse], ["Settings", Theme.iGear]]
+                        Item {
+                            required property var modelData
+                            required property int index
+                            width: parent.width / 4
+                            height: parent.height
+                            Text {
+                                anchors.centerIn: parent
+                                text: modelData[1] + "  " + modelData[0]
+                                color: win.page === index ? Theme.textPrimary : Theme.textSecondary
+                                font.family: Theme.font
+                                font.pixelSize: 11
+                                font.weight: Font.DemiBold
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: {
+                                    win.page = index;
+                                    if (index === 0) chat.focusInput();
+                                    if (index === 3) Backend.refreshModels();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            ApprovalView {
+                Layout.fillWidth: true
+            }
+
+            StackLayout {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                currentIndex: win.page
+                ChatPage { id: chat }
+                CommandsPage { onPicked: text => win.prefill(text) }
+                ActivityPage {}
+                SettingsPage {}
+            }
+
+            Text {
+                Layout.fillWidth: true
+                visible: Backend.toast !== ""
+                text: Backend.toast
+                wrapMode: Text.Wrap
+                color: Backend.toastKind === "error" ? Theme.redSoft : Theme.textSecondary
+                font.family: Theme.font
+                font.pixelSize: 11
+            }
+        }
+    }
+}

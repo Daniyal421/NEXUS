@@ -97,13 +97,16 @@ Every key below is read by the code; there are no placeholder settings.
 ## ui
 | Key | Default | Effect |
 |---|---|---|
-| `mode` | `compact` | Initial size: compact 380×560, expanded 980×680 |
-| `position`, `margin` | `middle-left`, 28 | Placement through Hyprland IPC |
-| `always_on_top` | `true` | Pin the window across workspaces |
-| `opacity`, `accent` | 0.94, `#6FD3FF` | Look |
-| `start_hidden` | `false` | Start in the background; show with `nexus --toggle` |
+| `frontend` | `shell` | `shell`: run in the background with the Quickshell capsule, card and sidebar (`nexus/ui/shell`). `window`: the old standalone Qt window (also `nexus --window`) |
+| `shell_position` | `top-right` | Where the capsule sits in the top strip: `top-right` or `top-left` (the sidebar follows) |
+| `accent` | `#0A84FF` | Accent colour of the orb and buttons (tide-island's blue) |
+| `mode` | `compact` | Old window only: initial size, compact 380×560 or expanded 980×680 |
+| `position`, `margin` | `middle-left`, 28 | Old window only: placement through Hyprland IPC |
+| `always_on_top` | `true` | Old window only: pin it across workspaces |
+| `opacity` | 0.94 | Old window only |
+| `start_hidden` | `false` | Old window only: start hidden; show with `nexus --toggle` |
 | `graphics_api` | `auto` | `auto` (OpenGL), `vulkan`, `opengl` or `software`; the one in use is shown in Diagnostics (restart) |
-| `reduce_motion` | `false` | Slower, calmer visualiser |
+| `reduce_motion` | `false` | Turns off the breathing, shimmer and morph animations |
 | `quickshell_mirror` | `false` | Also drive the older Quickshell overlay (docs/quickshell-overlay.md) |
 
 ## Locations

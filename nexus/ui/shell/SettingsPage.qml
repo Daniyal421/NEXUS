@@ -1,0 +1,147 @@
+import QtQuick
+import Quickshell
+
+Flickable {
+    id: page
+    contentHeight: col.implicitHeight
+    clip: true
+    boundsBehavior: Flickable.StopAtBounds
+
+    component Header: Text {
+        color: Theme.textTertiary
+        font.family: Theme.font
+        font.pixelSize: 10
+        font.weight: Font.Bold
+        font.letterSpacing: 1.2
+    }
+
+    Column {
+        id: col
+        width: page.width
+        spacing: 12
+
+        Header { text: "VOICE" }
+        Rectangle {
+            width: col.width
+            height: 56
+            radius: 16
+            color: Theme.module
+            Column {
+                x: 14
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 2
+                Text {
+                    text: "Always listening for “" + Backend.wakeWord + "”"
+                    color: Theme.textPrimary
+                    font.family: Theme.font
+                    font.pixelSize: 12
+                }
+                Text {
+                    text: !Backend.voiceRunning ? "Off — microphone closed"
+                        : Backend.voiceMode === "sleep" ? "Waiting for the wake word"
+                        : Backend.voiceMode === "followup" ? "Listening for a follow-up"
+                        : "Listening"
+                    color: Theme.textSecondary
+                    font.family: Theme.font
+                    font.pixelSize: 10
+                }
+            }
+            // iOS-style switch
+            Rectangle {
+                anchors.right: parent.right
+                anchors.rightMargin: 14
+                anchors.verticalCenter: parent.verticalCenter
+                width: 44; height: 26; radius: 13
+                color: Backend.voiceRunning ? Theme.green : Theme.moduleActive
+                Behavior on color { ColorAnimation { duration: Theme.fast } }
+                Rectangle {
+                    width: 22; height: 22; radius: 11
+                    y: 2
+                    x: Backend.voiceRunning ? parent.width - width - 2 : 2
+                    color: "white"
+                    Behavior on x { NumberAnimation { duration: Theme.medium; easing.type: Easing.OutCubic } }
+                }
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: Backend.setVoice(!Backend.voiceRunning)
+                }
+            }
+        }
+
+        Header { text: "MODEL" }
+        Text {
+            visible: Backend.models.length === 0
+            text: "Loading installed models…"
+            color: Theme.textSecondary
+            font.family: Theme.font
+            font.pixelSize: 11
+        }
+        Repeater {
+            model: Backend.models
+            Rectangle {
+                required property string modelData
+                readonly property bool current: modelData === Backend.model
+                width: col.width
+                height: 38
+                radius: 14
+                color: current ? Theme.moduleActive : (m.containsMouse ? Theme.moduleHover : Theme.module)
+                Text {
+                    x: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: modelData
+                    color: Theme.textPrimary
+                    font.family: Theme.font
+                    font.pixelSize: 12
+                }
+                Text {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: parent.current
+                    text: Theme.iCheck
+                    color: Theme.accent
+                    font.family: Theme.font
+                    font.pixelSize: 12
+                }
+                MouseArea {
+                    id: m
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: if (!parent.current) Backend.switchModel(modelData)
+                }
+            }
+        }
+
+        Header { text: "MORE" }
+        Row {
+            spacing: 8
+            IconButton {
+                text: "Edit config file"
+                icon: Theme.iGear
+                onClicked: Backend.send({ cmd: "config" })
+            }
+            IconButton {
+                text: "Clear chat"
+                icon: Theme.iPlus
+                onClicked: Backend.newConversation()
+            }
+        }
+        Text {
+            width: col.width
+            wrapMode: Text.Wrap
+            text: "Safety level, browser, email service, wake word and everything else live in the config file. "
+                + "Changes to the model and voice above apply immediately; the rest after restarting NEXUS."
+            color: Theme.textTertiary
+            font.family: Theme.font
+            font.pixelSize: 10
+        }
+        Text {
+            text: "NEXUS " + Backend.version
+            color: Theme.textTertiary
+            font.family: Theme.font
+            font.pixelSize: 10
+        }
+    }
+}

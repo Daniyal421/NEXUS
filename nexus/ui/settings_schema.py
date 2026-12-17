@@ -30,6 +30,8 @@ CHOICES: dict[str, list[str]] = {
     "general.log_level": ["DEBUG", "INFO", "WARNING", "ERROR"],
     "general.personality": ["default", "detailed", "concise"],
     "ui.mode": ["compact", "expanded"],
+    "ui.frontend": ["shell", "window"],
+    "ui.shell_position": ["top-right", "top-left"],
     "ui.position": ["middle-left", "middle-right", "top-left", "bottom-left", "center"],
     "ui.graphics_api": ["auto", "vulkan", "opengl", "software"],
     "vision.capture_permission": ["ask", "allow", "deny"],
@@ -54,13 +56,15 @@ RANGES: dict[str, tuple[float, float, float]] = {
 RESTART: set[str] = {
     "ai.base_url", "ai.timeout_seconds", "voice.stt.executable", "voice.stt.model_path", "voice.stt.threads",
     "voice.audio.input_device", "voice.audio.output_device", "voice.wakeword.engine", "voice.wakeword.model_path",
-    "ui.graphics_api", "tools.plugin_paths", "browser.enabled", "browser.debugging_port", "security.allowed_roots", "general.log_level",
+    "ui.graphics_api", "ui.frontend", "tools.plugin_paths", "browser.enabled", "browser.debugging_port", "security.allowed_roots", "general.log_level",
 }
 
 HIDDEN = {"version"}
 
 LABELS = {
     "ai.model": "Chat model",
+    "ui.frontend": "Front end (shell = top-bar capsule and sidebar)",
+    "ui.shell_position": "Capsule position",
     "ai.fast_model": "Fast model (memory extraction)",
     "security.auto_approve_level": "Auto-approve up to risk level",
     "security.tool_overrides": "Per-tool policy (allow / ask / deny)",

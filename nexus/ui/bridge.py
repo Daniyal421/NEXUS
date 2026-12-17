@@ -326,7 +326,7 @@ class Bridge(QObject):
     def cancel(self) -> None:
         async def go():
             if self.rt.voice:
-                await self.rt.voice.interrupt("cancelled from UI")
+                await self.rt.voice.stand_by("cancelled from UI")
             else:
                 await self.rt.orchestrator.cancel("cancelled from UI")
         self._run(go())

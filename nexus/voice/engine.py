@@ -376,6 +376,12 @@ class VoiceEngine:
             await self.orch.cancel(reason)
         await self.s.bus.publish(Event("voice.interrupted", {"reason": reason}, source="voice"))
 
+    async def stand_by(self, reason: str = "cancelled") -> None:
+        """Stop everything and go back to waiting for the wake word (the Stop button)."""
+        await self.interrupt(reason)
+        if self.mode != "sleep":
+            await self._set_mode("sleep")
+
     async def activate(self) -> None:
         """Push-to-talk / click: behave as if the wake word was heard."""
         if self.busy:

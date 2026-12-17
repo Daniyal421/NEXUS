@@ -187,11 +187,13 @@ class UIConfig:
     opacity: float = 0.94
     position: str = "middle-left"
     margin: int = 28
-    accent: str = "#6FD3FF"
+    accent: str = "#0A84FF"
     start_hidden: bool = False
     graphics_api: str = "auto"
     reduce_motion: bool = False
     quickshell_mirror: bool = False  # also drive the legacy Quickshell overlay (docs/quickshell-overlay.md)
+    frontend: str = "shell"  # shell (Quickshell capsule + sidebar, runs in the background) | window (old Qt window)
+    shell_position: str = "top-right"  # where the capsule sits in the top strip: top-right | top-left
 
 
 @dataclass(slots=True)
@@ -354,6 +356,10 @@ def _validate(config: NexusConfig) -> None:
         raise ConfigError("vision.capture_permission must be ask, allow or deny")
     if config.ui.mode not in {"compact", "expanded", "floating"}:
         raise ConfigError("ui.mode must be compact, expanded or floating")
+    if config.ui.frontend not in {"shell", "window"}:
+        raise ConfigError("ui.frontend must be shell or window")
+    if config.ui.shell_position not in {"top-right", "top-left"}:
+        raise ConfigError("ui.shell_position must be top-right or top-left")
     if config.ui.graphics_api not in {"auto", "vulkan", "opengl", "software"}:
         raise ConfigError("ui.graphics_api must be auto, vulkan, opengl or software")
     if not 0.2 <= config.ui.opacity <= 1.0:

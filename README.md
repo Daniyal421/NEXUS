@@ -15,7 +15,12 @@ used or required.
   ("Nexus, open my file manager"). Replies stream to the speaker sentence by
   sentence. Say "stop" or "NEXUS" while it is talking to interrupt. For a few
   seconds after a reply you can carry on without the wake word.
-- **Type to it.** Use the floating widget or `nexus --text` in a terminal.
+- **Lives in your top bar.** No app window: a black capsule beside the
+  tide island breathes while it waits for the wake word, shows a live waveform
+  while listening, and says what it is doing. A card drops out of it with each
+  step and the reply; a sidebar holds chat, every command, activity and
+  settings. See [The shell](#the-shell).
+- **Type to it.** In the sidebar, or `nexus --text` in a terminal.
 - **Use the computer.** 73 tools: open apps, focus/close/arrange windows,
   switch workspaces, type into any app, press shortcuts, click on-screen text in
   any app (OCR + `wlrctl`), search, read and edit files, run safe commands, check
@@ -44,24 +49,55 @@ used or required.
 ```fish
 cd ~/NEXUS
 .venv/bin/nexus --diagnose      # what works on this machine
-.venv/bin/nexus                 # floating widget + voice
+.venv/bin/nexus                 # runs in the background + top-bar capsule + voice
 .venv/bin/nexus --text          # terminal conversation
 ```
 
-Floating widget shortcuts: **Ctrl+E** expand/compact · **Ctrl+Space** talk ·
-**Esc** stop · **Ctrl+N** new conversation · **Ctrl+W** hide. Click the orb to
-talk; drag the header to move the window.
+`nexus` starts the background service and the Quickshell front end (if one
+isn't already running), then waits for the wake word. Ctrl+C stops both.
+**Everything you can say is in [docs/COMMANDS.md](docs/COMMANDS.md)** and in the
+sidebar's Commands tab.
 
-Control a running instance, e.g. from Hyprland keybinds (`hyprland.lua`):
+## The shell
+
+The front end is a Quickshell config in `nexus/ui/shell/`, styled to match
+tide-island (matte black, JetBrainsMono Nerd Font, the same 38 px capsule).
+
+| | |
+|---|---|
+| **Capsule** (top right) | breathing blue dot = waiting for “Nexus” · waveform = listening / speaking · spinner + text = working · yellow = needs your OK · grey ring = NEXUS not running |
+| Click it | open / close the sidebar |
+| Right-click | talk now, no wake word |
+| Middle-click | show / hide the last reply |
+| ■ | stop (also says “stop”) |
+| **Card** | drops down while NEXUS works: what you asked, each step (✓ / ✗), the reply. Hides itself a few seconds after; hover to keep it |
+| **Allow this?** | Deny / Allow buttons (or say yes / no). It never takes keyboard focus, so a stray Enter can't approve anything |
+| **Sidebar** | Chat (type, Enter to send) · Commands (search; click one to put it in the chat box) · Activity (steps, tasks, component health) · Settings (voice on/off, model, config file). Esc closes |
+
+Keybinds (`~/.config/hypr/modules/binds.lua`), using Quickshell IPC so they're instant:
 
 ```lua
-hl.bind("SUPER + N", hl.dsp.exec_cmd("~/NEXUS/.venv/bin/nexus --toggle"))
-hl.bind("SUPER + SHIFT + N", hl.dsp.exec_cmd("~/NEXUS/.venv/bin/nexus --activate"))
+local nexus = "/usr/bin/quickshell ipc --any-display -p ~/NEXUS/nexus/ui/shell call nexus "
+hl.bind("SUPER + A", hl.dsp.exec_cmd(nexus .. "toggle"))      -- sidebar
+hl.bind("SUPER + Space", hl.dsp.exec_cmd(nexus .. "talk"))    -- listen now
 ```
 
-Other commands: `--show`, `--hide`, `--activate` (listen now), `--cancel`,
-`--status`, `--benchmark`, `--dump-config`, `--no-voice`, `--install-service`
-(asks before changing anything), `--version`.
+IPC functions: `toggle`, `open`, `close`, `talk`, `cancel`, `peek`, `commands`.
+The same from a terminal: `nexus --toggle`, `--show`, `--hide`, `--activate`,
+`--cancel`, `--status`.
+
+Start with Hyprland (`autostart.lua`, inside `hl.on("hyprland.start", …)`):
+`hl.exec_cmd("~/NEXUS/.venv/bin/nexus")`. Or use the systemd user service:
+`nexus --install-service` (asks first).
+
+Options (`[ui]` in the config): `frontend = "shell"` (or `"window"` for the old
+Qt window, also `nexus --window`), `shell_position = "top-right"` / `"top-left"`.
+`nexus --no-shell` runs only the background service.
+
+How it fits together: the daemon serves a private Unix socket
+(`$XDG_RUNTIME_DIR/nexus/shell.sock`, mode 0600, same-user only, never TCP).
+The shell is only a view. It sends typed requests, approvals and toggles, and
+the daemon applies the same policy and approval rules as for voice.
 
 ## Browser control
 

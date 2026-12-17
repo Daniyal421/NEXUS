@@ -1,0 +1,423 @@
+"""Live link between the NEXUS daemon and its Quickshell front end.
+
+A Unix socket at $XDG_RUNTIME_DIR/nexus/shell.sock (directory 0700, socket
+0600, peer uid checked with SO_PEERCRED; never TCP). Newline-delimited JSON
+both ways:
+
+  daemon → shell   {"t": "hello" | "state" | "level" | "voice" | "user" | "chunk" |
+                     "retract" | "reply" | "tool" | "approval" | "approval_done" |
+                     "heard" | "task" | "control" | "models" | "toast", ...}
+  shell → daemon   {"cmd": "submit" | "cancel" | "activate" | "approve" | "voice" |
+                     "new" | "model" | "models" | "hello", ...}
+
+Commands from the shell go through the same paths as the old Qt window
+(orchestrator.submit, ApprovalBroker.resolve, …), so policy and approval rules
+are enforced by the backend exactly as before. The shell is only a view.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import os
+import re
+import shutil
+import subprocess
+from datetime import datetime
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from nexus.app.control import _peer_uid
+from nexus.core.events import Event, EventType
+from nexus.core.paths import runtime_dir
+
+if TYPE_CHECKING:
+    from nexus.app.runtime import NexusRuntime
+
+log = logging.getLogger("nexus.ui.shell")
+
+SHELL_DIR = Path(__file__).parent / "shell"
+MAX_LINE = 64 * 1024
+LEVEL_HZ = 30
+
+
+# Plain-language step labels for the capsule and card. {0} is the first quoted
+# argument of the tool call (a URL, a query, a path…) when there is one.
+STEP_LABELS: dict[str, str] = {
+    "get_datetime": "Checking the time",
+    "get_system_information": "Checking the system",
+    "inspect_disk_usage": "Checking disk space",
+    "inspect_processes": "Looking at running processes",
+    "inspect_network_status": "Checking the network",
+    "media_control": "Media: {0}",
+    "set_volume": "Volume: {0}",
+    "wait": "Waiting",
+    "run_command": "Running {0}",
+    "open_url": "Opening {0}",
+    "open_application": "Opening {0}",
+    "open_path": "Opening {0}",
+    "browser_list_tabs": "Looking at your tabs",
+    "browser_switch_tab": "Switching to {0}",
+    "browser_close_tab": "Closing tab {0}",
+    "browser_read_page": "Reading the page",
+    "browser_click": "Clicking {0}",
+    "browser_type": "Typing into the page",
+    "browser_press_key": "Pressing {0}",
+    "browser_scroll": "Scrolling {0}",
+    "browser_navigate": "Browser: {0}",
+    "browser_search": "Searching for {0}",
+    "play_youtube": "Finding {0} on YouTube",
+    "draft_email": "Drafting the email",
+    "send_email": "Sending the email",
+    "list_windows": "Looking at your windows",
+    "get_active_window": "Checking the focused window",
+    "focus_window": "Focusing {0}",
+    "close_window": "Closing {0}",
+    "arrange_window": "Arranging the window",
+    "switch_workspace": "Switching workspace",
+    "move_window_to_workspace": "Moving the window",
+    "list_workspaces": "Looking at workspaces",
+    "list_applications": "Searching your apps",
+    "type_text": "Typing",
+    "send_shortcut": "Pressing {0}",
+    "click_on_screen": "Clicking {0}",
+    "mouse_click": "Clicking",
+    "move_cursor": "Moving the pointer",
+    "find_on_screen": "Looking for {0} on screen",
+    "analyse_screen": "Looking at your screen",
+    "read_screen_text": "Reading the screen",
+    "save_screenshot": "Taking a screenshot",
+    "analyse_image": "Looking at the image",
+    "compare_images": "Comparing images",
+    "list_directory": "Listing {0}",
+    "search_files": "Searching files for {0}",
+    "search_text": "Searching inside files for {0}",
+    "read_file": "Reading {0}",
+    "create_file": "Creating {0}",
+    "edit_file": "Editing {0}",
+    "make_directory": "Creating folder {0}",
+    "move_path": "Moving {0}",
+    "delete_path": "Moving {0} to the trash",
+    "search_web": "Searching the web for {0}",
+    "retrieve_webpage": "Reading {0}",
+    "remember": "Remembering that",
+    "search_memory": "Checking my memory",
+    "forget_memory": "Forgetting that",
+    "set_reminder": "Setting a reminder",
+    "create_routine": "Creating a routine",
+    "list_routines": "Looking at routines",
+    "run_routine": "Running the routine",
+    "send_notification": "Sending a notification",
+    "find_projects": "Finding your projects",
+    "inspect_git_status": "Checking git status",
+    "run_tests": "Running the tests",
+    "check_project_dependencies": "Checking dependencies",
+    "transcribe_audio": "Transcribing {0}",
+    "update_plan": "Planning the steps",
+}
+_FIRST_ARG = re.compile(r"""=(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|(\d+))""")
+
+
+def step_label(tool: str, summary: str) -> str:
+    """Friendly text for a tool step; tools with their own describe() keep it."""
+    if not summary.startswith(f"{tool}("):
+        return summary
+    template = STEP_LABELS.get(tool)
+    if template is None:
+        return tool.replace("_", " ").capitalize()
+    m = _FIRST_ARG.search(summary)
+    value = next((g for g in m.groups() if g), "") if m else ""
+    if "{0}" in template:
+        if not value:
+            return template.replace(": {0}", "").replace(" {0}", "").replace("{0}", "").strip()
+        value = value.replace("\\\"", "\"").replace("\\'", "'")
+        value = value if len(value) <= 48 else value[:47] + "…"
+        return template.format(value)
+    return template
+
+
+def socket_path() -> Path:
+    return runtime_dir() / "shell.sock"
+
+
+def _now() -> str:
+    return datetime.now().strftime("%H:%M")
+
+
+def _jsonable(value: Any) -> Any:
+    return json.loads(json.dumps(value, default=str))
+
+
+class ShellServer:
+    def __init__(self, runtime: "NexusRuntime") -> None:
+        self.rt = runtime
+        self.s = runtime.services
+        self._server: asyncio.base_events.Server | None = None
+        self._clients: set[asyncio.StreamWriter] = set()
+        self._unsubs: list[Any] = []
+        self._levels = {"mic": 0.0, "tts": 0.0, "speech": False}
+        self._levels_dirty = False
+        self._ticker: asyncio.Task | None = None
+        self._tasks: set[asyncio.Task] = set()
+        self.client_connected = asyncio.Event()
+
+    # ── lifecycle ────────────────────────────────────────────────────────
+    async def start(self) -> None:
+        path = socket_path()
+        if path.exists():
+            path.unlink()
+        self._server = await asyncio.start_unix_server(self._handle, path=str(path), limit=MAX_LINE)
+        os.chmod(path, 0o600)
+        self._unsubs.append(self.s.bus.subscribe("*", self._on_event))
+        self._ticker = asyncio.create_task(self._level_ticker())
+        log.info("Shell socket at %s", path)
+
+    async def stop(self) -> None:
+        for u in self._unsubs:
+            u()
+        self._unsubs.clear()
+        if self._ticker:
+            self._ticker.cancel()
+        for w in list(self._clients):
+            w.close()
+        self._clients.clear()
+        if self._server:
+            self._server.close()
+            await self._server.wait_closed()
+        try:
+            socket_path().unlink()
+        except FileNotFoundError:
+            pass
+
+    @property
+    def clients(self) -> int:
+        return len(self._clients)
+
+    # ── connections ──────────────────────────────────────────────────────
+    async def _handle(self, reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        if _peer_uid(writer) != os.getuid():
+            writer.close()
+            return
+        self._clients.add(writer)
+        self.client_connected.set()
+        try:
+            await self._send(writer, await self.hello())
+            while True:
+                try:
+                    line = await reader.readline()
+                except (asyncio.LimitOverrunError, ValueError):
+                    break
+                if not line:
+                    break
+                try:
+                    msg = json.loads(line)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(msg, dict):
+                    try:
+                        await self.command(msg, writer)
+                    except Exception as exc:
+                        log.exception("Shell command failed")
+                        await self._send(writer, {"t": "toast", "kind": "error", "text": str(exc)[:200]})
+        except (ConnectionError, OSError):
+            pass
+        finally:
+            self._clients.discard(writer)
+            writer.close()
+
+    async def _send(self, writer: asyncio.StreamWriter, msg: dict[str, Any]) -> None:
+        try:
+            writer.write(json.dumps(msg, default=str, separators=(",", ":")).encode() + b"\n")
+            await asyncio.wait_for(writer.drain(), 2)
+        except (ConnectionError, OSError, TimeoutError):
+            self._clients.discard(writer)
+            writer.close()
+
+    async def broadcast(self, msg: dict[str, Any]) -> None:
+        for w in list(self._clients):
+            await self._send(w, msg)
+
+    # ── snapshot ─────────────────────────────────────────────────────────
+    async def hello(self) -> dict[str, Any]:
+        s, rt = self.s, self.rt
+        conv = []
+        try:
+            rows = await s.store.call(s.store.recent_messages, rt.orchestrator.conversation.conversation_id, 30)
+            conv = [{"role": m["role"], "text": m["content"], "time": m["created_at"][11:16]} for m in rows
+                    if m["role"] in ("user", "assistant") and m["content"]]
+        except Exception:
+            log.debug("history unavailable", exc_info=True)
+        pending = s.approvals.pending
+        tasks = []
+        try:
+            tasks = [t.to_dict() for t in await s.tasks.recent(15)]
+        except Exception:
+            pass
+        ui, voice_cfg = s.config.ui, s.config.voice
+        return _jsonable({
+            "t": "hello",
+            "state": s.state.state.value,
+            "detail": "",
+            "voiceRunning": rt.voice is not None,
+            "voice": rt.voice.mode if rt.voice else "off",
+            "voiceEnabled": voice_cfg.enabled,
+            "wakeWord": voice_cfg.wakeword.keyword,
+            "wakeEnabled": voice_cfg.wakeword.enabled,
+            "model": s.models.active if s.models else "",
+            "conversation": conv,
+            "approval": pending[-1].to_dict() if pending else None,
+            "tasks": tasks,
+            "health": [{"name": n, "status": h.status.value, "detail": h.detail} for n, h in sorted(s.state.health.items())],
+            "position": ui.shell_position,
+            "accent": ui.accent,
+            "reduceMotion": ui.reduce_motion,
+            "version": _version(),
+            "configFile": str(s.config.paths.config_file),
+        })
+
+    # ── bus → shell ──────────────────────────────────────────────────────
+    def _on_event(self, e: Event) -> None:
+        if not self._clients:
+            return
+        t, p = str(e.type), e.payload
+        if t == "voice.level":
+            if p.get("source") == "mic":
+                self._levels["mic"] = round(float(p.get("level", 0)), 3)
+                self._levels["speech"] = bool(p.get("speech", False))
+            else:
+                self._levels["tts"] = round(float(p.get("level", 0)), 3)
+            self._levels_dirty = True
+            return
+        msg = self._translate(t, p)
+        if msg is not None:
+            task = asyncio.get_running_loop().create_task(self.broadcast(_jsonable(msg)))
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
+
+    def _translate(self, t: str, p: dict[str, Any]) -> dict[str, Any] | None:
+        if t == EventType.STATE_CHANGED:
+            return {"t": "state", "state": p.get("state", "idle"), "detail": str(p.get("detail", ""))[:200]}
+        if t == "voice.mode":
+            return {"t": "voice", "mode": p.get("mode", "off"), "running": self.rt.voice is not None}
+        if t == EventType.USER_REQUEST:
+            return {"t": "user", "text": p.get("text", ""), "modality": p.get("modality", "text"), "time": _now()}
+        if t == EventType.RESPONSE_CHUNK:
+            return {"t": "retract"} if p.get("retract") else {"t": "chunk", "text": p.get("text", "")}
+        if t == EventType.RESPONSE_GENERATED:
+            return {"t": "reply", "text": p.get("text", ""), "ok": p.get("ok", True), "ms": p.get("ms"), "time": _now()}
+        if t in (EventType.TOOL_STARTED, EventType.TOOL_COMPLETED, EventType.TOOL_FAILED):
+            phase = t.split(".")[-1]
+            tool = str(p.get("tool", ""))
+            label = step_label(tool, str(p.get("summary") or tool))
+            if phase == "failed" and p.get("result"):
+                label = f"{label} — {str(p['result'])[:120]}"
+            return {"t": "tool", "phase": phase, "tool": tool, "summary": label[:200]}
+        if t == EventType.APPROVAL_REQUIRED:
+            return {"t": "approval", **p}
+        if t == "tool.approval_resolved":
+            return {"t": "approval_done", "id": p.get("id"), "approved": bool(p.get("approved"))}
+        if t == EventType.SPEECH_RECOGNIZED:
+            return {"t": "heard", "text": p.get("text", "")}
+        if t == EventType.WAKE_WORD_DETECTED:
+            return {"t": "wake"}
+        if t == "task.updated":
+            return {"t": "task", "task": p}
+        if t == EventType.HEALTH_CHANGED:
+            return {"t": "health", "items": [{"name": n, "status": h.status.value, "detail": h.detail}
+                                             for n, h in sorted(self.s.state.health.items())]}
+        if t == "control.command":
+            return {"t": "control", "command": p.get("command", ""), "page": p.get("page", "")}
+        if t == "ai.stats":
+            return {"t": "stats", **{k: v for k, v in p.items() if isinstance(v, (int, float, str))}}
+        return None
+
+    async def _level_ticker(self) -> None:
+        last_zero = True
+        while True:
+            await asyncio.sleep(1 / LEVEL_HZ)
+            if not self._levels_dirty or not self._clients:
+                continue
+            self._levels_dirty = False
+            quiet = self._levels["mic"] < 0.01 and self._levels["tts"] < 0.01
+            if quiet and last_zero:
+                continue  # don't stream silence
+            last_zero = quiet
+            await self.broadcast({"t": "level", **self._levels})
+
+    # ── shell → backend ──────────────────────────────────────────────────
+    async def command(self, msg: dict[str, Any], writer: asyncio.StreamWriter) -> None:
+        cmd = str(msg.get("cmd", ""))
+        rt, s = self.rt, self.s
+        if cmd == "hello":
+            await self._send(writer, await self.hello())
+        elif cmd == "submit":
+            text = str(msg.get("text", "")).strip()[:4000]
+            if text:
+                self._spawn(rt.orchestrator.submit(text, modality="text"))
+        elif cmd == "cancel":
+            if rt.voice:
+                await rt.voice.stand_by("cancelled from the shell")
+            else:
+                await rt.orchestrator.cancel("cancelled from the shell")
+        elif cmd == "activate":
+            if rt.voice is None and not await rt.start_voice():
+                await self._send(writer, {"t": "toast", "kind": "error", "text": "Voice could not start — run `nexus --diagnose`."})
+                return
+            await rt.voice.activate()
+        elif cmd == "approve":
+            s.approvals.resolve(str(msg.get("id", "")), bool(msg.get("approved")))
+        elif cmd == "voice":
+            if msg.get("enabled"):
+                ok = await rt.start_voice()
+                if not ok:
+                    await self._send(writer, {"t": "toast", "kind": "error", "text": "Voice could not start — run `nexus --diagnose`."})
+            else:
+                await rt.stop_voice()
+            await self.broadcast({"t": "voice", "mode": rt.voice.mode if rt.voice else "off", "running": rt.voice is not None})
+        elif cmd == "new":
+            rt.orchestrator.new_conversation()
+            await self.broadcast({"t": "cleared"})
+        elif cmd == "models":
+            await s.models.refresh()
+            await self._send(writer, {"t": "models", "models": self._chat_models(), "active": s.models.active})
+        elif cmd == "model":
+            from nexus.core.config import save_user_settings
+
+            info = await s.models.switch(str(msg.get("name", ""))[:200])
+            save_user_settings({"ai": {"model": info.name}})
+            s.config.ai.model = info.name
+            await self.broadcast({"t": "models", "models": self._chat_models(), "active": info.name})
+            await self.broadcast({"t": "toast", "kind": "info", "text": f"Model: {info.name}"})
+        elif cmd == "config":
+            path = s.config.paths.config_file
+            if not path.exists():
+                from nexus.core.config import dump_defaults
+
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(dump_defaults(), encoding="utf-8")
+                path.chmod(0o600)
+            opener = shutil.which("xdg-open")
+            if opener is None:
+                await self._send(writer, {"t": "toast", "kind": "error", "text": f"Open {path} in your editor"})
+            else:
+                subprocess.Popen([opener, str(path)], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL, start_new_session=True)
+                await self._send(writer, {"t": "toast", "kind": "info", "text": f"Opened {path} — restart NEXUS after editing"})
+        else:
+            await self._send(writer, {"t": "toast", "kind": "error", "text": f"unknown command {cmd[:40]!r}"})
+
+    def _chat_models(self) -> list[str]:
+        """Installed models you can chat with (embedding models are hidden)."""
+        return sorted(m.name for m in self.s.models._installed if "embed" not in m.name.lower())
+
+    def _spawn(self, coro) -> None:
+        task = asyncio.create_task(coro)
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
+
+
+def _version() -> str:
+    from nexus import __version__
+
+    return __version__

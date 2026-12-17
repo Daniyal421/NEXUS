@@ -1,0 +1,125 @@
+//@ pragma UseQApplication
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Quickshell.Wayland
+
+// NEXUS front end for Hyprland + Quickshell, styled to sit next to tide-island.
+//   quickshell -p ~/NEXUS/nexus/ui/shell        (the `nexus` command starts it for you)
+//   quickshell ipc -p ~/NEXUS/nexus/ui/shell call nexus toggle | talk | cancel | peek
+Scope {
+    id: shell
+
+    property bool peek: false          // card pinned open by the user
+    property bool lingering: false     // card stays up for a moment after a reply
+    property bool dismissed: false     // user closed the card for this request
+
+    readonly property bool cardWanted: !sidebar.open && (
+        peek || Backend.approval !== null
+        || (!dismissed && (lingering || Backend.active || (Backend.heard !== "" && Backend.working))))
+
+    Connections {
+        target: Backend
+        function onRequestStarted() { shell.dismissed = false; }
+        function onWakeDetected() { shell.dismissed = false; }
+        function onActiveChanged() {
+            if (!Backend.active && Backend.reply !== "") {
+                shell.lingering = true;
+                lingerTimer.interval = Math.min(22000, 7000 + Backend.reply.length * 45);
+                lingerTimer.restart();
+            }
+        }
+        function onControlCommand(command, page) {
+            if (command === "toggle") sidebar.toggle();
+            else if (command === "show") sidebar.open = true;
+            else if (command === "hide") sidebar.open = false;
+            else if (command === "expand") sidebar.show(page);
+            else if (command === "compact") sidebar.open = false;
+        }
+    }
+
+    Timer {
+        id: lingerTimer
+        onTriggered: {
+            if (card.hovered) {
+                restart();
+                return;
+            }
+            shell.lingering = false;
+        }
+    }
+
+    PanelWindow {
+        id: top
+
+        readonly property bool left: Backend.position === "top-left"
+
+        color: "transparent"
+        anchors { top: true; right: !top.left; left: top.left }
+        implicitWidth: card.width + Theme.edgeMargin * 2
+        implicitHeight: 620
+        exclusionMode: ExclusionMode.Ignore
+        WlrLayershell.namespace: "nexus"
+        WlrLayershell.layer: WlrLayer.Top
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+        // only the capsule and the card take clicks; the rest is see-through
+        mask: Region {
+            Region {
+                x: Math.floor(capsule.x); y: Math.floor(capsule.y)
+                width: Math.ceil(capsule.width); height: Math.ceil(capsule.height)
+            }
+            Region {
+                intersection: Intersection.Combine
+                x: Math.floor(card.x); y: Math.floor(card.y)
+                width: card.visible ? Math.ceil(card.width) : 0
+                height: card.visible ? Math.ceil(card.height) : 0
+            }
+        }
+
+        Capsule {
+            id: capsule
+            y: Theme.capsuleTop
+            x: top.left ? Theme.edgeMargin : top.width - width - Theme.edgeMargin
+            onOpenPanel: sidebar.toggle()
+            onTogglePeek: {
+                shell.peek = !shell.peek;
+                if (!shell.peek) shell.lingering = false;
+            }
+        }
+
+        DropCard {
+            id: card
+            y: capsule.y + capsule.height + 8
+            x: top.left ? Theme.edgeMargin : top.width - width - Theme.edgeMargin
+            shown: shell.cardWanted
+            onDismiss: {
+                shell.peek = false;
+                shell.lingering = false;
+                shell.dismissed = true;
+            }
+            onOpenPanel: {
+                shell.peek = false;
+                shell.lingering = false;
+                sidebar.open = true;
+            }
+        }
+    }
+
+    Sidebar {
+        id: sidebar
+    }
+
+    IpcHandler {
+        target: "nexus"
+
+        function toggle(): void { sidebar.toggle(); }
+        function open(): void { sidebar.open = true; }
+        function close(): void { sidebar.open = false; }
+        function talk(): void { Backend.talk(); }
+        function cancel(): void { Backend.cancel(); }
+        function peek(): void { shell.peek = !shell.peek; }
+        function commands(): void { sidebar.show("commands"); }
+        function page(name: string): void { sidebar.show(name); }
+    }
+}

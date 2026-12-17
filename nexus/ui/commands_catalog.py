@@ -1,0 +1,233 @@
+"""Everything you can say or type to NEXUS, grouped for humans.
+
+Single source for the sidebar's Commands tab (``shell/commands.json``) and
+``docs/COMMANDS.md``. Regenerate both with ``python -m nexus.ui.commands_catalog``.
+``tools`` names the tools a phrase relies on; a test checks they exist.
+These are examples, not a fixed grammar: any wording with the same meaning works,
+and steps can be chained ("…, then …").
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+# (say, what happens, tools used, needs-OK note)
+Item = tuple[str, str, list[str], str]
+
+CATALOG: list[dict] = [
+    {
+        "section": "Talking to NEXUS",
+        "icon": "\uf130",
+        "items": [
+            ("Nexus", "Wakes it up; the capsule says Listening. Then say your request.", [], ""),
+            ("Nexus, what time is it?", "Wake word and request in one breath.", ["get_datetime"], ""),
+            ("stop  /  cancel  /  never mind", "Stops speech and the current request (completed steps are kept).", [], ""),
+            ("yes  /  no", "Answers an “Allow this?” question out loud.", [], ""),
+            ("(just keep talking)", "For a few seconds after a reply it still listens for a follow-up — no wake word needed.", [], ""),
+        ],
+    },
+    {
+        "section": "Browser (your Zen)",
+        "icon": "\uf0ac",
+        "items": [
+            ("open youtube.com", "Opens a site in a new Zen tab.", ["open_url"], ""),
+            ("what tabs do I have open?", "Lists your tabs.", ["browser_list_tabs"], ""),
+            ("switch to the GitHub tab", "Finds a tab by title or site and brings Zen forward.", ["browser_switch_tab"], ""),
+            ("close this tab  /  close the Reddit tab", "Closes a tab (Ctrl+Shift+T brings it back).", ["browser_close_tab"], ""),
+            ("what's on this page?  /  summarise this article", "Reads the current tab.", ["browser_read_page"], "Asks first on banking / login pages"),
+            ("click Sign in  /  click the second result", "Clicks a link or button by its text or number.", ["browser_read_page", "browser_click"], "Asks for buttons like Buy, Send, Delete, Submit"),
+            ("type 'cheap flights to Rome' in the search box and press Enter", "Fills a field on the page.", ["browser_type"], "Asks before submitting forms or chat messages"),
+            ("scroll down  /  go to the top", "Scrolls the page.", ["browser_scroll"], ""),
+            ("go back  /  reload the page", "History navigation.", ["browser_navigate"], ""),
+            ("press Escape  /  press k to pause", "Sends a key to the page.", ["browser_press_key"], ""),
+            ("search for best mechanical keyboards 2026", "Web search in Zen.", ["browser_search"], ""),
+            ("search Wikipedia / GitHub / Reddit / Amazon / Maps for …", "Searches inside a site.", ["browser_search"], ""),
+        ],
+    },
+    {
+        "section": "YouTube & media",
+        "icon": "\uf16a",
+        "items": [
+            ("play lofi hip hop on YouTube", "Finds and plays the first matching video.", ["play_youtube"], ""),
+            ("pause  /  resume  /  next track  /  previous", "Controls any media player (Spotify, YouTube, mpv…).", ["media_control"], ""),
+            ("what's playing?", "Now-playing status.", ["media_control"], ""),
+            ("volume to 40  /  turn it up  /  mute", "System volume.", ["set_volume"], ""),
+        ],
+    },
+    {
+        "section": "Email (Gmail in Zen)",
+        "icon": "\uf0e0",
+        "items": [
+            ("draft an email to sam@example.com saying I'll be late on Friday", "Writes the whole email and opens it as a Gmail draft for you to check.", ["draft_email"], ""),
+            ("write a polite email to my landlord about the broken heater", "Drafts it; tell it the address or fill it in yourself.", ["draft_email"], ""),
+            ("send it", "Sends the open Gmail draft.", ["send_email"], "Always asks, showing the real recipient and subject"),
+            ("draft an email to … then open YouTube", "Multi-step: does each part in order.", ["draft_email", "open_url"], ""),
+        ],
+    },
+    {
+        "section": "Apps, windows & workspaces",
+        "icon": "\uf2d0",
+        "items": [
+            ("open the file manager  /  open a terminal  /  open Zen", "Launches an installed app.", ["open_application"], ""),
+            ("what apps do I have for video editing?", "Searches installed apps.", ["list_applications"], ""),
+            ("what windows are open?  /  what am I focused on?", "Lists windows.", ["list_windows", "get_active_window"], ""),
+            ("focus the terminal", "Brings a window to the front.", ["focus_window"], ""),
+            ("close the Discord window", "Closes a window.", ["close_window"], "Asks first (unsaved work)"),
+            ("make this window float  /  fullscreen  /  pin it", "Window layout.", ["arrange_window"], ""),
+            ("go to workspace 3  /  move Spotify to workspace 5", "Workspaces.", ["switch_workspace", "move_window_to_workspace"], ""),
+            ("list my workspaces", "Workspace overview.", ["list_workspaces"], ""),
+        ],
+    },
+    {
+        "section": "Keyboard & mouse (any app)",
+        "icon": "\uf11c",
+        "items": [
+            ("type 'see you at 6' in the chat window", "Types into the focused window.", ["type_text"], "Asks before pressing Enter"),
+            ("press Ctrl+S  /  press Escape", "Sends a shortcut.", ["send_shortcut"], "Asks for Super-key shortcuts"),
+            ("click the Save button", "Finds the text on screen (OCR) and clicks it.", ["click_on_screen"], "Asks first"),
+            ("where is the Settings button on screen?", "Locates text on screen.", ["find_on_screen"], ""),
+        ],
+    },
+    {
+        "section": "Screen & images",
+        "icon": "\uf108",
+        "items": [
+            ("what's on my screen?  /  explain this error", "Looks at the screen with the vision model.", ["analyse_screen"], ""),
+            ("read the text on my screen", "Fast OCR of the screen or focused window.", ["read_screen_text"], ""),
+            ("take a screenshot", "Saves to ~/Pictures/Screenshots.", ["save_screenshot"], ""),
+            ("describe ~/Pictures/photo.jpg  /  read the text in this image", "Analyses an image file.", ["analyse_image"], ""),
+            ("compare these two screenshots", "Pixel difference between images.", ["compare_images"], ""),
+        ],
+    },
+    {
+        "section": "Files & folders",
+        "icon": "\uf07b",
+        "items": [
+            ("what's in my Downloads?", "Lists a folder, newest first.", ["list_directory"], ""),
+            ("find my CV  /  find all PDFs in Documents", "Finds files by name.", ["search_files"], ""),
+            ("which files mention 'invoice'?", "Searches inside text files.", ["search_text"], ""),
+            ("read ~/notes/todo.md", "Reads a text file.", ["read_file"], ""),
+            ("create notes.txt on the Desktop with …", "Creates a new file.", ["create_file"], ""),
+            ("in todo.md change 'buy milk' to 'buy oat milk'", "Edits a file (backup kept).", ["edit_file"], "Asks first"),
+            ("make a folder called Projects/site", "Creates folders.", ["make_directory"], ""),
+            ("rename a.txt to b.txt  /  move it to Documents", "Moves or renames (never overwrites).", ["move_path"], "Asks first"),
+            ("delete old.log", "Moves it to the trash (recoverable).", ["delete_path"], "Always asks"),
+            ("open the Downloads folder  /  open report.pdf", "Opens with the default app.", ["open_path"], ""),
+        ],
+    },
+    {
+        "section": "System",
+        "icon": "\uf2db",
+        "items": [
+            ("how's my system?  /  what GPU do I have?  /  battery?", "OS, CPU, memory, GPU, battery, uptime.", ["get_system_information"], ""),
+            ("how much disk space do I have left?", "Disk usage per drive or folder.", ["inspect_disk_usage"], ""),
+            ("what's using my CPU / RAM?", "Top processes.", ["inspect_processes"], ""),
+            ("am I connected to Wi-Fi?  /  what's my IP?", "Local network status.", ["inspect_network_status"], ""),
+            ("run git status in ~/NEXUS", "Runs one program (no shell tricks).", ["run_command"], "Asks unless it's read-only"),
+            ("what's the date?", "Date and time.", ["get_datetime"], ""),
+        ],
+    },
+    {
+        "section": "Coding",
+        "icon": "\uf121",
+        "items": [
+            ("find my projects", "Finds git repos and code folders.", ["find_projects"], ""),
+            ("what changed in ~/NEXUS?", "Git branch, changes, recent commits.", ["inspect_git_status"], ""),
+            ("run the tests in ~/NEXUS", "Detects and runs the test suite.", ["run_tests"], "Asks first"),
+            ("are all dependencies installed for this project?", "Checks manifests vs. installed packages.", ["check_project_dependencies"], ""),
+        ],
+    },
+    {
+        "section": "Web research",
+        "icon": "\uf002",
+        "items": [
+            ("look up the latest Hyprland release", "Searches the web (DuckDuckGo) and answers.", ["search_web"], "Asks first (your query goes to the internet)"),
+            ("summarise https://example.com/article", "Downloads and reads a page.", ["retrieve_webpage"], "Asks first (contacts that site)"),
+        ],
+    },
+    {
+        "section": "Reminders & routines",
+        "icon": "\uf017",
+        "items": [
+            ("remind me in 20 minutes to take the pizza out", "Desktop notification later.", ["set_reminder"], ""),
+            ("remind me at 18:30 to call mum", "At a time today/tomorrow.", ["set_reminder"], ""),
+            ("every weekday at 9 open my email and the calendar", "Creates a routine.", ["create_routine"], "Asks first"),
+            ("what routines do I have?  /  run the morning routine", "Lists or runs routines.", ["list_routines", "run_routine"], ""),
+            ("pause the morning routine  /  delete it", "Enable, disable, delete.", ["set_routine_enabled", "delete_routine"], "Delete asks"),
+            ("notify me when … / mute notifications", "Notifications and focus mode.", ["send_notification", "set_notifications_muted"], ""),
+        ],
+    },
+    {
+        "section": "Memory",
+        "icon": "\uf5dc",
+        "items": [
+            ("remember that my sister's name is Aisha", "Saves a fact for future sessions.", ["remember"], ""),
+            ("what do you know about my projects?", "Searches what it remembers.", ["search_memory"], ""),
+            ("forget that", "Deletes a memory.", ["forget_memory"], "Asks first"),
+        ],
+    },
+    {
+        "section": "Audio files",
+        "icon": "\uf1c7",
+        "items": [
+            ("transcribe ~/Music/voice-note.ogg", "Speech to text with whisper.cpp.", ["transcribe_audio"], ""),
+        ],
+    },
+]
+
+SHORTCUTS: list[tuple[str, str]] = [
+    ("Click the capsule", "Open / close the sidebar"),
+    ("Right-click the capsule", "Talk now (no wake word)"),
+    ("Middle-click the capsule", "Show / hide the last reply"),
+    ("■ in the capsule", "Stop what NEXUS is doing"),
+    ("Esc in the sidebar", "Close it"),
+    ("nexus --toggle / --activate / --cancel", "The same from a terminal or keybind"),
+]
+
+
+def as_json() -> list[dict]:
+    return [
+        {"section": g["section"], "icon": g["icon"],
+         "items": [{"say": say, "does": does, "tools": tools, "asks": asks} for say, does, tools, asks in g["items"]]}
+        for g in CATALOG
+    ]
+
+
+def as_markdown() -> str:
+    out = [
+        "# What you can say to NEXUS",
+        "",
+        "Say **“Nexus”**, wait for the capsule to say *Listening*, then talk — or say it in one breath",
+        "(“Nexus, open YouTube”). You can also type any of these in the sidebar.",
+        "These are examples, not fixed phrases: any wording with the same meaning works, and you can",
+        "chain steps (“draft an email to … then open YouTube”).",
+        "",
+        "Anything marked *asks* pops up an **Allow this?** card (and asks out loud); NEXUS never",
+        "does those on its own. See [SECURITY.md](SECURITY.md).",
+        "",
+        "<!-- generated by `python -m nexus.ui.commands_catalog`; edit nexus/ui/commands_catalog.py -->",
+        "",
+    ]
+    for g in CATALOG:
+        out += [f"## {g['section']}", "", "| Say | What happens |", "|---|---|"]
+        for say, does, _tools, asks in g["items"]:
+            note = f" *Asks: {asks}.*" if asks.startswith(("Asks", "Always")) else (f" *{asks}.*" if asks else "")
+            out.append(f"| {say.replace('|', '/')} | {does}{note} |")
+        out.append("")
+    out += ["## Capsule & keyboard", "", "| Do | What happens |", "|---|---|"]
+    out += [f"| {k} | {v} |" for k, v in SHORTCUTS]
+    return "\n".join(out) + "\n"
+
+
+def write(root: Path | None = None) -> None:
+    root = root or Path(__file__).resolve().parents[2]
+    shell = Path(__file__).parent / "shell" / "commands.json"
+    shell.write_text(json.dumps({"groups": as_json(), "shortcuts": [{"key": k, "does": v} for k, v in SHORTCUTS]},
+                                ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    (root / "docs" / "COMMANDS.md").write_text(as_markdown(), encoding="utf-8")
+
+
+if __name__ == "__main__":
+    write()
+    print("wrote nexus/ui/shell/commands.json and docs/COMMANDS.md")

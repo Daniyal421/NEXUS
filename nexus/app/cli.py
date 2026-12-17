@@ -18,8 +18,9 @@ def _parser() -> argparse.ArgumentParser:
     mode.add_argument("--diagnose", action="store_true", help="run dependency health checks and exit")
     mode.add_argument("--status", action="store_true", help="one-line status per component")
     mode.add_argument("--dump-config", action="store_true", help="print the default configuration as TOML")
-    for cmd, desc in [("toggle", "show/hide the running NEXUS window"), ("show", "show the running NEXUS window"),
-                      ("hide", "hide the running NEXUS window"), ("activate", "start listening now (push-to-talk keybind)"),
+    mode.add_argument("--window", action="store_true", help="use the old standalone Qt window instead of the shell")
+    for cmd, desc in [("toggle", "open/close the NEXUS sidebar"), ("show", "open the NEXUS sidebar"),
+                      ("hide", "close the NEXUS sidebar"), ("activate", "start listening now (push-to-talk keybind)"),
                       ("cancel", "stop the current request / speech")]:
         mode.add_argument(f"--{cmd}", action="store_const", const=cmd, dest="control", help=desc)
     mode.add_argument("--benchmark", action="store_true", help="measure model, speech and memory latency on this machine")
@@ -31,6 +32,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--log-level", help="console log level (default: WARNING)")
     p.add_argument("--yes", action="store_true", help="answer yes to setup prompts")
     p.add_argument("--no-voice", action="store_true", help="start without the microphone / wake word")
+    p.add_argument("--no-shell", action="store_true", help="background mode: don't start the Quickshell front end")
     return p
 
 
@@ -85,25 +87,30 @@ def main(argv: list[str] | None = None) -> int:
     from nexus.core.lifecycle import InstanceLockError, SingleInstanceLock
     from nexus.core.paths import runtime_dir
 
-    gui = not args.text
-    if gui and not _gui_possible():
-        print("NEXUS: no graphical session or PySide6 missing; starting text mode.", file=sys.stderr)
-        gui = False
-
     ctx = build_context(console_log_level=args.log_level or "WARNING")
+    window = args.window or (not args.text and ctx.config.ui.frontend == "window")
+    gui = not args.text
+    if window and not _gui_possible():
+        print("NEXUS: no graphical session or PySide6 missing; starting in the background.", file=sys.stderr)
+        window = False
     try:
         with SingleInstanceLock(runtime_dir() / "nexus.lock"):
-            if gui:
+            if window:
                 from nexus.ui.app import run_ui
 
                 return run_ui(ctx, with_voice=not args.no_voice)
+            if gui:
+                from nexus.app.daemon import run_daemon
+
+                return asyncio.run(run_daemon(ctx, with_voice=not args.no_voice, launch_shell=not args.no_shell))
             from nexus.app.text_mode import run_text
 
             return asyncio.run(run_text(ctx))
     except InstanceLockError:
         if gui:
-            # Already running: bring its window forward instead of failing.
+            # Already running: open its sidebar / window instead of failing.
             if _control("show", quiet=True) == 0:
+                print("NEXUS is already running; opened it.", file=sys.stderr)
                 return 0
         print("NEXUS is already running (use `nexus --toggle`, or stop it first).", file=sys.stderr)
         return 2

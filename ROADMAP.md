@@ -97,3 +97,24 @@ Next:
    slow on the GPU too.
 3. Optional: a small browser extension, so Zen needs no remote-control port and
    a crash can't leave the session locked.
+
+## Shell front end (added 2026-12-17)
+
+NEXUS no longer opens an app window. `nexus` runs in the background
+(`nexus/app/daemon.py`) and starts a Quickshell front end (`nexus/ui/shell/`)
+styled to sit next to tide-island: a capsule in the top strip, a drop-down card
+and a right-hand sidebar. They talk over `$XDG_RUNTIME_DIR/nexus/shell.sock`
+(`nexus/ui/shell_server.py`; 0600, same-user, JSON lines). The old Qt window is
+still available as `nexus --window` / `ui.frontend = "window"`.
+
+Verified on this machine (Hyprland 0.56, Quickshell 0.3.2, tide-island 1.0.39):
+- daemon starts, launches the shell, and stops it again on exit
+- idle orb, listening waveform (push-to-talk), Stop returning to the wake-word wait
+- typed request: card shows the request, plain-language steps with ✓, streamed reply
+- approval card (level 2 web search): Deny / Allow; Allow resolved the real request
+- sidebar opens via `nexus --toggle` and Quickshell IPC; Commands tab loads the catalog
+- `tests/unit/test_shell_frontend.py`: protocol, approvals over the socket,
+  labels, catalog accuracy against the tool registry and risk policy
+
+Not verified: multi-monitor setups (the shell uses the first screen), the
+`top-left` position, and how the capsule looks with tide-island auto-hide on.
