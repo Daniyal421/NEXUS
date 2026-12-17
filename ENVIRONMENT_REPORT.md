@@ -93,3 +93,23 @@ Fix: remove the duplicate `onnxruntime` CPU wheel (only if GPU wake word is want
 ## G. First working milestone (end of Phase 2)
 
 `nexus --text` starts in under 2 s and passes health checks. It reports Ollama/whisper/Piper/mic/Hyprland status honestly. It holds a streamed conversation with `qwen3:1.7b` using the NEXUS persona. "Open firefox" and "list my windows" run through validated tool calls. A close-window request triggers an approval prompt enforced by the policy engine, not the model. Every action lands in an audit log under `~/.local/state/nexus/`, conversation history survives a restart, and `pytest` is green.
+
+## H. Measured performance after the build (2026-12-17, `nexus --benchmark`)
+
+| Measurement | Result |
+|---|---|
+| Backend startup (no voice) | 2.0 s |
+| LLM `qwen3:1.7b` first token (short prompt, warm) | 33 ms |
+| Full turn with one tool call (about 30 tool schemas in the prompt) | 10.7 s, mostly prompt processing on the **CPU** |
+| Where models run | **CPU**: the Arch `ollama` package has no CUDA. `ollama-cuda` would use the RTX 3050 |
+| Memory search (FTS5 + embeddings) | 13 ms median |
+| whisper.cpp `base.en`, 11 s clip (warm server) | 0.79 s |
+| Piper voice load / first sentence | 0.98 s / 78 ms for 2.8 s of audio |
+| VAD per 80 ms frame (cost while idle and listening) | 0.32 ms (0.4 % of one core) |
+| Screen capture / OCR (69 lines) / gemma3:4b description | 0.2 s / 2.4 s / 16 s |
+| Qt Quick renderer | OpenGL on Wayland (Vulkan also verified to work) |
+| UI process RSS | about 470 MB (Qt + ONNX runtimes + whisper client) |
+
+Environment discovered during the build: Hyprland 0.56 replaced text dispatchers
+with a Lua API (`hl.dsp.*`) and replies "ok" even for unknown windows. NEXUS
+detects the dialect and verifies results.

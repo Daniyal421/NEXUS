@@ -63,7 +63,12 @@ def resolve_paths() -> NexusPaths:
 
 
 def runtime_dir() -> Path:
+    """Private per-user runtime directory: $XDG_RUNTIME_DIR/nexus (mode 0700)."""
     value = os.environ.get("XDG_RUNTIME_DIR")
-    if value and Path(value).is_dir():
-        return Path(value)
-    return Path("/tmp")
+    base = Path(value) if value and Path(value).is_dir() else Path(f"/tmp/nexus-{os.getuid()}")
+    path = base / "nexus" if base.name != f"nexus-{os.getuid()}" else base
+    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if path.stat().st_uid != os.getuid():
+        raise PermissionError(f"{path} is owned by another user")
+    path.chmod(0o700)
+    return path
