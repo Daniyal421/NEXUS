@@ -1,0 +1,372 @@
+"""Voice engine: wake word → listen → orchestrator → streamed speech.
+
+Modes
+  sleep     waiting for "NEXUS" (only VAD runs continuously)
+  listen    wake word heard; capturing the request
+  followup  after a reply; requests accepted without the wake word for a few seconds
+The microphone loop never blocks on recognition or inference, so the user can
+interrupt ("NEXUS, stop" / "stop" / "cancel") while NEXUS is speaking or working.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import difflib
+import logging
+import random
+import re
+import time
+from typing import TYPE_CHECKING, Any
+
+import numpy as np
+
+from nexus.core.events import Event, EventType
+from nexus.core.state import AssistantState, ComponentHealth, HealthStatus
+from nexus.voice.audio_io import FRAME, SAMPLE_RATE, AudioCapture, AudioPlayer
+from nexus.voice.tts import PiperTTS, SentenceBuffer
+from nexus.voice.vad import Segmenter, make_vad
+from nexus.voice.wake_word import KeywordMatcher, OpenWakeWordDetector
+
+if TYPE_CHECKING:
+    from nexus.app.services import Services
+    from nexus.core.orchestrator import Orchestrator
+
+log = logging.getLogger("nexus.voice")
+
+ACKS = ["Yeah?", "Listening.", "Go on.", "Mm-hm?"]
+STOP_WORDS = re.compile(r"^\W*(stop|cancel|shut up|be quiet|quiet|never ?mind|enough|abort)\b", re.I)
+YES = re.compile(r"\b(yes|yeah|yep|sure|ok|okay|do it|go ahead|approve|confirm|affirmative|please do)\b", re.I)
+NO = re.compile(r"\b(no|nope|don't|do not|cancel|stop|deny|negative|never ?mind)\b", re.I)
+
+
+def _similar(a: str, b: str) -> float:
+    return difflib.SequenceMatcher(None, a.casefold(), b.casefold()).ratio()
+
+
+class VoiceEngine:
+    def __init__(self, services: "Services", orchestrator: "Orchestrator") -> None:
+        self.s = services
+        self.orch = orchestrator
+        cfg = services.config.voice
+        self.cfg = cfg
+        self.capture = AudioCapture(cfg.audio.input_device)
+        self.player = AudioPlayer(cfg.audio.output_device, on_level=self._on_tts_level)
+        self.player.volume = cfg.tts.volume
+        self.tts = PiperTTS(cfg.tts)
+        self.segmenter = Segmenter(make_vad(), cfg.audio.vad_sensitivity, cfg.audio.end_silence_seconds, cfg.audio.max_utterance_seconds)
+        self.matcher = KeywordMatcher(cfg.wakeword.keyword, cfg.wakeword.aliases)
+        self.oww: OpenWakeWordDetector | None = None
+        self.mode = "sleep"
+        self._mode_since = time.monotonic()
+        self._loop_task: asyncio.Task[None] | None = None
+        self._jobs: set[asyncio.Task[Any]] = set()
+        self._turn_task: asyncio.Task[Any] | None = None
+        self._spoken_recently: list[tuple[float, str]] = []
+        self._own_turn = False
+        self._sentences = SentenceBuffer()
+        self._speech_queue: asyncio.Queue[str | None] = asyncio.Queue()
+        self._speaker_task: asyncio.Task[None] | None = None
+        self._last_level_pub = 0.0
+        self._pending_approval: dict[str, Any] | None = None
+        self._unsubs: list[Any] = []
+        self.tts_ok = False
+        self._streamed_any = False
+
+    # ── lifecycle ────────────────────────────────────────────────────────
+    async def start(self) -> None:
+        s = self.s
+        if not s.stt or not s.stt.available:
+            raise RuntimeError("whisper.cpp is not available; voice input disabled")
+        if self.cfg.wakeword.engine == "openwakeword":
+            self.oww = await asyncio.to_thread(OpenWakeWordDetector, self.cfg.wakeword.model_path, self.cfg.wakeword.threshold)
+
+        ok, why = self.tts.available
+        if ok:
+            try:
+                await self.tts.load()
+                self.tts_ok = True
+            except Exception as exc:
+                why = str(exc)
+                log.exception("Piper failed to load")
+        await s.state.set_health(ComponentHealth("tts", HealthStatus.OK if self.tts_ok else HealthStatus.UNAVAILABLE, "Piper " + (why if self.tts_ok else f"unavailable: {why}")))
+
+        self.player.start()
+        await self.capture.start()
+        self._speaker_task = asyncio.create_task(self._speaker(), name="voice-speaker")
+        self._loop_task = asyncio.create_task(self._mic_loop(), name="voice-mic")
+        self._unsubs = [
+            s.bus.subscribe(EventType.RESPONSE_CHUNK, self._on_chunk),
+            s.bus.subscribe(EventType.APPROVAL_REQUIRED, self._on_approval),
+            s.bus.subscribe("tool.approval_resolved", self._on_approval_resolved),
+            s.bus.subscribe("voice.say", self._on_say),
+        ]
+        wake = "openWakeWord " + (self.oww.key if self.oww else "") if self.oww else f"keyword '{self.cfg.wakeword.keyword}'"
+        await s.state.set_health(ComponentHealth("voice", HealthStatus.OK, f"listening for {wake}"))
+        await self._set_mode("sleep")
+
+    async def stop(self) -> None:
+        for u in self._unsubs:
+            u()
+        for task in [self._loop_task, self._speaker_task, *self._jobs]:
+            if task:
+                task.cancel()
+        for task in [self._loop_task, self._speaker_task, *self._jobs]:
+            if task:
+                try:
+                    await task
+                except (asyncio.CancelledError, Exception):
+                    pass
+        await self.capture.stop()
+        self.player.close()
+        await self.s.state.set_health(ComponentHealth("voice", HealthStatus.DISABLED, "stopped"))
+
+    # ── helpers ──────────────────────────────────────────────────────────
+    def _spawn(self, coro) -> asyncio.Task[Any]:
+        task = asyncio.create_task(coro)
+        self._jobs.add(task)
+        task.add_done_callback(self._jobs.discard)
+        return task
+
+    async def _set_mode(self, mode: str) -> None:
+        self.mode = mode
+        self._mode_since = time.monotonic()
+        await self.s.bus.publish(Event("voice.mode", {"mode": mode}, source="voice"))
+        if mode in ("listen", "followup"):
+            await self.s.state.set_state(AssistantState.LISTENING, "follow-up" if mode == "followup" else "")
+        elif mode == "sleep" and not self.orch.busy and not self.player.playing:
+            await self.s.state.set_state(AssistantState.IDLE)
+
+    def _on_tts_level(self, level: float) -> None:  # playback thread
+        self.s.bus.publish_threadsafe(Event("voice.level", {"source": "tts", "level": round(level, 3)}, source="voice"))
+
+    @property
+    def busy(self) -> bool:
+        return self.orch.busy or self.player.playing
+
+    def _is_echo(self, transcript: str) -> bool:
+        now = time.monotonic()
+        self._spoken_recently = [(t, x) for t, x in self._spoken_recently if now - t < 20]
+        return any(_similar(transcript, said) > 0.6 or transcript.casefold() in said.casefold() for _, said in self._spoken_recently)
+
+    # ── microphone loop ──────────────────────────────────────────────────
+    async def _mic_loop(self) -> None:
+        while True:
+            frame = await self.capture.read()
+            now = time.monotonic()
+            if now - self._last_level_pub > 0.05:
+                self._last_level_pub = now
+                await self.s.bus.publish(Event("voice.level", {"source": "mic", "level": round(self.capture.level, 3), "speech": self.segmenter.active}, source="voice"))
+
+            if self.oww and self.mode == "sleep" and not self.busy:
+                detected, score = await asyncio.to_thread(self.oww.detect, frame)
+                if detected:
+                    self.oww.reset()
+                    await self._woken("")
+                    continue
+
+            was_active = self.segmenter.active
+            utterance = self.segmenter.feed(frame)
+            if self.segmenter.active and not was_active:
+                await self.s.bus.publish(Event(EventType.SPEECH_STARTED, {"mode": self.mode}, source="voice"))
+            if utterance is not None:
+                self._spawn(self._on_utterance(utterance, self.mode))
+                continue
+
+            idle = now - self._mode_since
+            if not self.segmenter.active and not self.busy:
+                if self.mode == "followup" and idle > self.cfg.followup_seconds:
+                    await self._set_mode("sleep")
+                elif self.mode == "listen" and idle > 8:
+                    await self._set_mode("sleep")
+
+    async def _transcribe(self, audio: np.ndarray, prompt: str = "") -> str:
+        try:
+            return await self.s.stt.transcribe(audio, SAMPLE_RATE, prompt=prompt)  # type: ignore[union-attr]
+        except Exception as exc:
+            log.warning("Transcription failed: %s", exc)
+            await self.s.state.set_health(ComponentHealth("whisper", HealthStatus.DEGRADED, str(exc)))
+            return ""
+
+    async def _on_utterance(self, audio: np.ndarray, mode: str) -> None:
+        seconds = len(audio) / SAMPLE_RATE
+        # A bare upper-case "NEXUS" prompt makes whisper skip the word as already
+        # said; a capitalised sentence ("Nexus.") biases spelling without that.
+        keyword = self.cfg.wakeword.keyword.capitalize() + "."
+
+        # While NEXUS speaks or works: only "NEXUS …" or a stop word interrupts.
+        if self.busy and mode != "listen":
+            text = await self._transcribe(audio[: int(SAMPLE_RATE * 4)] if seconds > 5 else audio, prompt=keyword)
+            if not text or self._is_echo(text):
+                return
+            wake = self.matcher.match(text)
+            if STOP_WORDS.match(text) or (wake.detected and STOP_WORDS.match(wake.remainder or "")):
+                await self.interrupt("user said stop")
+                await self._set_mode("followup")
+                return
+            if wake.detected and self.cfg.barge_in:
+                await self.interrupt("barge-in")
+                full = await self._transcribe(audio, prompt=keyword) if seconds > 5 else text
+                remainder = self.matcher.match(full).remainder
+                await self._woken(remainder)
+            return
+
+        if mode == "sleep" and not self.oww:
+            # Cheap check first: transcribe at most the first 3 s.
+            head = audio[: int(SAMPLE_RATE * 3)]
+            text = await self._transcribe(head, prompt=keyword)
+            wake = self.matcher.match(text)
+            if not wake.detected:
+                log.debug("Ignored speech (no wake word): %r", text[:60])
+                return
+            remainder = wake.remainder
+            if seconds > 3:
+                remainder = self.matcher.match(await self._transcribe(audio, prompt=keyword)).remainder
+            await self._woken(remainder)
+            return
+
+        if mode == "sleep" and self.oww:
+            return  # openWakeWord handles waking frame by frame
+
+        text = await self._transcribe(audio)
+        if not text or self._is_echo(text):
+            return
+        wake = self.matcher.match(text)
+        if wake.detected:
+            text = wake.remainder
+            if not text:
+                await self._woken("")
+                return
+        await self._handle_request(text)
+
+    async def _woken(self, remainder: str) -> None:
+        await self.s.bus.publish(Event(EventType.WAKE_WORD_DETECTED, {"inline_command": bool(remainder)}, source="voice"))
+        if remainder:
+            await self._handle_request(remainder)
+            return
+        await self._set_mode("listen")
+        await self.say(random.choice(ACKS), wait=True)
+        self.capture.drain()  # don't treat our own "Yeah?" as the request
+        await self._set_mode("listen")
+
+    # ── requests ─────────────────────────────────────────────────────────
+    async def _handle_request(self, text: str) -> None:
+        await self.s.bus.publish(Event(EventType.SPEECH_RECOGNIZED, {"text": text}, source="voice"))
+
+        if self._pending_approval is not None:
+            if YES.search(text) and not NO.search(text):
+                self.s.approvals.resolve(self._pending_approval["id"], True)
+                return
+            if NO.search(text):
+                self.s.approvals.resolve(self._pending_approval["id"], False)
+                return
+            await self.say("Yes or no?")
+            return
+
+        if STOP_WORDS.match(text):
+            await self.interrupt("user said stop")
+            await self._set_mode("sleep")
+            return
+
+        if self._turn_task and not self._turn_task.done():
+            await self.interrupt("new request")
+        self._turn_task = asyncio.create_task(self._run_turn(text))
+
+    async def _run_turn(self, text: str) -> None:
+        self._own_turn = True
+        self._sentences = SentenceBuffer()
+        try:
+            result = await self.orch.submit(text, modality="voice")
+            if self.player.playing or not self._speech_queue.empty():
+                await self.s.state.set_state(AssistantState.SPEAKING)
+            rest = self._sentences.flush()
+            if rest:
+                await self._speech_queue.put(rest)
+            elif not result.cancelled and not self._streamed_any and result.text:
+                await self._speech_queue.put(result.text)
+        finally:
+            self._own_turn = False
+            self._streamed_any = False
+        await self._speech_queue.put(None)  # end-of-turn marker
+        await self.player.wait_idle(60)
+        await self._set_mode("followup")
+
+    async def _on_chunk(self, e: Event) -> None:
+        if not self._own_turn:
+            return
+        if e.payload.get("retract"):
+            self.player.interrupt()
+            self._sentences = SentenceBuffer()
+            self._drain_speech_queue()
+            self._streamed_any = False
+            return
+        for sentence in self._sentences.push(e.payload.get("text", "")):
+            self._streamed_any = True
+            await self._speech_queue.put(sentence)
+
+    def _drain_speech_queue(self) -> None:
+        while not self._speech_queue.empty():
+            self._speech_queue.get_nowait()
+
+    async def _speaker(self) -> None:
+        """Synthesises queued sentences in order while earlier ones play."""
+        while True:
+            sentence = await self._speech_queue.get()
+            if sentence is None:
+                self.player.end_of_utterance()
+                continue
+            if not self.tts_ok:
+                continue
+            try:
+                audio = await self.tts.synthesize(sentence)
+            except Exception:
+                log.exception("TTS failed")
+                continue
+            if audio.size:
+                self._spoken_recently.append((time.monotonic(), sentence))
+                if not self.player.playing:
+                    await self.s.bus.publish(Event(EventType.TTS_STARTED, {"text": sentence}, source="voice"))
+                    await self.s.state.set_state(AssistantState.SPEAKING)
+                self.player.enqueue(audio, self.tts.sample_rate)
+
+    async def say(self, text: str, *, wait: bool = False) -> None:
+        if not self.tts_ok or not text.strip():
+            return
+        await self._speech_queue.put(text)
+        await self._speech_queue.put(None)
+        if wait:
+            await asyncio.sleep(0.05)
+            await self.player.wait_idle(15)
+            await self.s.bus.publish(Event(EventType.TTS_FINISHED, {}, source="voice"))
+
+    async def _on_say(self, e: Event) -> None:
+        if not self.orch.busy:
+            await self.say(str(e.payload.get("text", ""))[:500])
+
+    async def _on_approval(self, e: Event) -> None:
+        self._pending_approval = e.payload
+        if self._own_turn:
+            what = e.payload.get("summary", "that")
+            short = what if len(what) < 90 else e.payload.get("tool", "that").replace("_", " ")
+            await self.say(f"I need your OK for this: {short}. Yes or no?", wait=True)
+            self.capture.drain()
+            await self._set_mode("listen")
+
+    async def _on_approval_resolved(self, e: Event) -> None:
+        if self._pending_approval and self._pending_approval.get("id") == e.payload.get("id"):
+            self._pending_approval = None
+
+    # ── control ──────────────────────────────────────────────────────────
+    async def interrupt(self, reason: str = "interrupted") -> None:
+        """Stop speech immediately and cancel the running request (completed steps are kept)."""
+        self.player.interrupt()
+        self._drain_speech_queue()
+        self._sentences = SentenceBuffer()
+        if self.orch.busy:
+            await self.orch.cancel(reason)
+        await self.s.bus.publish(Event("voice.interrupted", {"reason": reason}, source="voice"))
+
+    async def activate(self) -> None:
+        """Push-to-talk / click: behave as if the wake word was heard."""
+        if self.busy:
+            await self.interrupt("activated")
+        await self._woken("")

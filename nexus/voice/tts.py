@@ -1,96 +1,100 @@
+"""Piper text-to-speech with sentence streaming."""
 
+from __future__ import annotations
+
+import asyncio
 import logging
-import tempfile
-import wave
+import re
 from pathlib import Path
 
 import numpy as np
-import sounddevice as sd
 
-from nexus.voice.chatterbox import ChatterboxEngine
-
+from nexus.core.config import TTSConfig
 
 log = logging.getLogger("nexus.voice.tts")
 
+_SENTENCE_END = re.compile(r"(?<=[.!?…])\s+|\n{2,}")
 
-class NexusTTS:
-    """Local speech synthesis and playback for NEXUS."""
 
-    def __init__(self):
-        self.engine = ChatterboxEngine()
+def speakable(text: str) -> str:
+    """Strip markdown/code/URLs so the voice doesn't read syntax aloud."""
+    text = re.sub(r"```.*?```", " (code omitted) ", text, flags=re.S)
+    text = re.sub(r"`([^`]*)`", r"\1", text)
+    text = re.sub(r"https?://\S+", "a link", text)
+    text = re.sub(r"[*_#>|]+", "", text)
+    text = re.sub(r"^\s*[-•]\s+", "", text, flags=re.M)
+    text = re.sub(r"^\s*\d+\.\s+", "", text, flags=re.M)
+    text = text.replace("~/", "home slash ")
+    return " ".join(text.split())
 
-    def speak(self, text, ui=None):
-        text = str(text or "").strip()
 
-        if not text:
-            return False
+class SentenceBuffer:
+    """Accumulates streamed text and releases complete sentences."""
 
-        path = None
+    def __init__(self, min_chars: int = 12) -> None:
+        self.buf = ""
+        self.min_chars = min_chars
 
+    def push(self, text: str) -> list[str]:
+        self.buf += text
+        parts = _SENTENCE_END.split(self.buf)
+        if len(parts) <= 1:
+            return []
+        ready, self.buf = parts[:-1], parts[-1]
+        out, carry = [], ""
+        for p in ready:
+            carry = f"{carry} {p}".strip()
+            if len(carry) >= self.min_chars:
+                out.append(carry)
+                carry = ""
+        if carry:
+            self.buf = f"{carry} {self.buf}".strip()
+        return out
+
+    def flush(self) -> str:
+        text, self.buf = self.buf.strip(), ""
+        return text
+
+
+class PiperTTS:
+    def __init__(self, config: TTSConfig) -> None:
+        self.config = config
+        self._voice = None
+        self.sample_rate = 22050
+
+    @property
+    def available(self) -> tuple[bool, str]:
+        if not self.config.enabled:
+            return False, "speech output disabled"
+        path = Path(self.config.voice_path).expanduser()
+        if not path.is_file():
+            return False, f"voice not found: {path}"
         try:
-            with tempfile.NamedTemporaryFile(
-                suffix=".wav",
-                prefix="nexus-",
-                delete=False,
-            ) as temporary:
-                path = Path(temporary.name)
+            import piper  # noqa: F401
+        except ImportError:
+            return False, "piper-tts not installed"
+        return True, path.name
 
-            # Generate speech using the local Chatterbox engine.
-            self.engine.generate(text, path)
+    async def load(self) -> None:
+        if self._voice is not None:
+            return
+        from piper import PiperVoice
 
-            # Read the generated WAV file.
-            with wave.open(str(path), "rb") as wav:
-                channels = wav.getnchannels()
-                sample_rate = wav.getframerate()
-                sample_width = wav.getsampwidth()
-                frames = wav.readframes(wav.getnframes())
+        path = Path(self.config.voice_path).expanduser()
+        self._voice = await asyncio.to_thread(PiperVoice.load, str(path))
+        self.sample_rate = self._voice.config.sample_rate
+        log.info("Piper voice %s loaded (%d Hz)", path.name, self.sample_rate)
 
-            if sample_width != 2:
-                raise RuntimeError(
-                    f"Expected 16-bit PCM audio, got {sample_width * 8}-bit"
-                )
+    def _synth(self, text: str) -> np.ndarray:
+        from piper import SynthesisConfig
 
-            audio = np.frombuffer(frames, dtype=np.int16)
+        cfg = SynthesisConfig(length_scale=1.0 / max(0.5, min(2.0, self.config.speed)), volume=1.0)
+        chunks = [c.audio_int16_array for c in self._voice.synthesize(text, syn_config=cfg)]  # type: ignore[union-attr]
+        return np.concatenate(chunks) if chunks else np.zeros(0, dtype=np.int16)
 
-            if channels > 1:
-                audio = audio.reshape(-1, channels)
-
-            if audio.size == 0:
-                raise RuntimeError("The generated audio is empty")
-
-            # Update the orb before playback.
-            if ui is not None:
-                ui.set_state("speaking")
-
-            # Convert to float audio and boost volume by 2x.
-            # Clipping prevents samples from exceeding the valid audio range.
-            audio = audio.astype(np.float32) / 32768.0
-            audio = np.clip(audio * 2.0, -1.0, 1.0)
-
-            sd.play(audio, samplerate=sample_rate, blocking=True)
-            return True
-
-        except Exception:
-            log.exception("NEXUS speech failed")
-            try:
-                sd.stop()
-            except Exception:
-                pass
-            return False
-
-        finally:
-            if ui is not None:
-                try:
-                    ui.set_level(0.0)
-                    ui.set_state("thinking")
-                except Exception:
-                    log.exception("Failed to reset the NEXUS UI state.")
-
-            if path is not None:
-                try:
-                    path.unlink(missing_ok=True)
-                except OSError:
-                    log.exception("Failed to remove temporary audio file.")
-
-    def close(self):
-        self.engine.close()
+    async def synthesize(self, text: str) -> np.ndarray:
+        await self.load()
+        text = speakable(text)
+        if not text:
+            return np.zeros(0, dtype=np.int16)
+        return await asyncio.to_thread(self._synth, text)

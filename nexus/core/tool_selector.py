@@ -22,7 +22,7 @@ CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
     "filesystem": ("file", "folder", "directory", "dir ", "path", "create", "write", "edit", "rename", "move", "delete",
                    "remove", "trash", "search", "find", "grep", "contain", "~/", "/home", ".py", ".txt", ".md"),
     "system": ("system", "cpu", "memory usage", "ram", "disk", "storage", "space", "process", "network", "wifi", "internet",
-               "ip ", "battery", "volume", "sound", "mute", "music", "song", "pause", "play", "skip", "next track", "time", "date",
+               "ip ", "battery", "volume", "sound", "mute", "music", "song", "pause", "play", "skip", "next track",
                "uptime", "gpu", "vram", "temperature", "wait"),
     "terminal": ("run", "command", "terminal", "execute", "shell", "install", "package", "log", "journal", "systemctl", "service"),
     "development": ("project", "repo", "git", "commit", "branch", "test", "dependenc", "build", "code", "python", "node", "rust", "bug", "error", "fix"),
