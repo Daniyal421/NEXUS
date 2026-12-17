@@ -25,8 +25,11 @@ def _parser() -> argparse.ArgumentParser:
     mode.add_argument("--benchmark", action="store_true", help="measure model, speech and memory latency on this machine")
     mode.add_argument("--install-service", action="store_true", help="install the systemd *user* service (asks first)")
     mode.add_argument("--uninstall-service", action="store_true", help="remove the systemd user service")
+    mode.add_argument("--setup-browser", action="store_true", help="let NEXUS control Zen (user-level files; asks first)")
+    mode.add_argument("--undo-browser-setup", action="store_true", help="remove what --setup-browser added")
     mode.add_argument("--version", action="version", version=f"NEXUS {__version__}")
     p.add_argument("--log-level", help="console log level (default: WARNING)")
+    p.add_argument("--yes", action="store_true", help="answer yes to setup prompts")
     p.add_argument("--no-voice", action="store_true", help="start without the microphone / wake word")
     return p
 
@@ -66,6 +69,13 @@ def main(argv: list[str] | None = None) -> int:
         return bench()
     if args.control:
         return _control(args.control)
+    if args.setup_browser or args.undo_browser_setup:
+        from nexus.app import browser_setup
+        from nexus.core.config import load_config
+
+        if args.undo_browser_setup:
+            return browser_setup.undo()
+        return browser_setup.setup(load_config().browser.debugging_port, assume_yes=args.yes)
     if args.install_service or args.uninstall_service:
         from nexus.app.service import install, uninstall
 

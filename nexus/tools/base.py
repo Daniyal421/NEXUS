@@ -80,6 +80,15 @@ class Tool(ABC):
         """Risk for this particular call. May raise the class level, never lower it."""
         return Assessment(self.risk, self.risk.label)
 
+    async def refine(self, args: BaseModel, services: "Services", assessment: Assessment) -> Assessment:
+        """Re-assess using live state (focused window, the element a click would hit).
+
+        Runs after ``assess`` and before the policy decision. It may raise the
+        level, never lower it (the executor enforces this), and may raise
+        PermissionDenied to refuse outright.
+        """
+        return assessment
+
     def describe(self, args: BaseModel) -> str:
         """One human-readable line for approval prompts and the task log."""
         fields = args.model_dump(exclude_none=True)

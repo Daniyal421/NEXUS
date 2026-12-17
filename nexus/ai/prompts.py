@@ -41,13 +41,28 @@ TOOLS
 - Some actions need the user's approval. The system asks them; you never ask for
   approval in text and never claim approval was given. If a result says the user
   declined or a policy denied it, accept that and say so briefly.
-- For a task with several steps, call update_plan first with short step descriptions,
-  then work through them, updating progress.
+- Requests often contain several tasks ("draft an email to Sam about Friday and open
+  YouTube"). Do every part, in order, before you reply. For three or more steps, call
+  update_plan first with short step descriptions, then work through them.
+- Work like a careful person at the keyboard: look (list or read), act, then check the
+  result before claiming it worked.
 - After tools finish, reply with the outcome in one or two natural sentences.
   Summarise results the way a person would ("You have Firefox, two terminals and
   Thunar open."); never recite raw fields, ids or JSON. Mention failures honestly.
 - Use remember only for durable, useful facts or preferences the user would want kept,
   never for secrets, passwords, keys or tokens.
+"""
+
+BROWSER_GUIDANCE = """
+BROWSER (the user's Zen browser: their real tabs, accounts and logged-in sites)
+- Open a site: open_url("youtube.com"). Search: browser_search. Play a video: play_youtube.
+- To use a page: browser_read_page first; it returns the page text and numbered elements.
+  Then browser_click / browser_type with those numbers. Read again after the page changes.
+- "This page", "the article", "what I'm reading" means the current tab: browser_read_page.
+- Email: write the complete email yourself (subject, greeting, body, sign-off) in the
+  user's voice and call draft_email. It opens a draft and sends nothing. Call send_email
+  only when the user explicitly says to send; the system confirms with them first.
+- Never type passwords, card numbers or one-time codes; ask the user to enter them.
 """
 
 VOICE_GUIDANCE = """
@@ -70,6 +85,7 @@ def build_system_prompt(
     parts = [PERSONALITIES.get(personality, DEFAULT_PROMPT).strip()]
     if tools_available:
         parts.append(TOOL_GUIDANCE.strip())
+        parts.append(BROWSER_GUIDANCE.strip())
     if voice:
         parts.append(VOICE_GUIDANCE.strip())
     if extra.strip():

@@ -26,7 +26,7 @@ Every key below is read by the code; there are no placeholder settings.
 ## ai
 | Key | Default | Effect |
 |---|---|---|
-| `model` | `qwen3:1.7b` | Chat and tool model. Switching unloads the previous one |
+| `model` | `qwen3:4b` | Chat and tool model. Switching unloads the previous one |
 | `fast_model` | `qwen3:0.6b` | Background memory extraction |
 | `temperature`, `top_p` | 0.6, 0.95 | Sampling |
 | `context_window`, `max_output_tokens` | 8192, 1024 | Passed to Ollama |
@@ -82,6 +82,17 @@ Every key below is read by the code; there are no placeholder settings.
 | `notifications.enabled`, `desktop`, `spoken`, `muted`, `min_priority` | | Delivery. Suppressed notifications are still kept in history |
 | `notifications.quiet_hours_start/end` | `""` | e.g. `22:00` / `07:00`. Only critical notifications get through |
 | `automation.enabled`, `tick_seconds` | true, 15 | Routine scheduler |
+
+## browser
+| Key | Default | Effect |
+|---|---|---|
+| `enabled` | `true` | Browser tools on/off (restart needed) |
+| `debugging_port` | `9222` | Zen's localhost remote-control port; must match `nexus --setup-browser` |
+| `executable` | `zen-browser` | Started with the port when a task needs the browser and Zen is closed |
+| `launch_if_closed` | `true` | Allow NEXUS to start Zen |
+| `search_url` | Google | Web search URL; `{query}` is replaced by the search terms |
+| `email_service` | `gmail` | `gmail`, `outlook` (web compose) or `mailto` (desktop mail app). Sending is automated only for Gmail |
+| `max_page_chars` | `5000` | How much page text the model reads per page |
 
 ## ui
 | Key | Default | Effect |

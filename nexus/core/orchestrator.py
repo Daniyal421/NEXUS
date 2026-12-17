@@ -43,7 +43,7 @@ _NEEDS_TOOL = (
     "SYSTEM CHECK: this request needs real information from or an action on the computer, "
     "and you answered without using a tool. Call the appropriate tool now. Do not answer from memory or guess."
 )
-LIVE_DATA_CATEGORIES = {"system", "desktop", "filesystem", "vision", "development", "automation", "terminal"}
+LIVE_DATA_CATEGORIES = {"system", "desktop", "filesystem", "vision", "development", "automation", "terminal", "browser"}
 
 _CORRECTION = (
     "SYSTEM CHECK: your last reply describes an action as done, but no tool was executed "
@@ -173,6 +173,16 @@ class Orchestrator:
                 win = await asyncio.wait_for(h.active_window(), 1.0)
                 if win:
                     env["Focused window"] = f"{win.title} ({win.app_class})"
+            except Exception:
+                pass
+        b = self.s.browser
+        if b is not None and b.connected:  # never launches the browser just for context
+            try:
+                from nexus.desktop.browser import short_url
+
+                tabs = await asyncio.wait_for(b.tabs(), 2.0)
+                active = next((t for t in tabs if t.active), None)
+                env["Browser"] = f"Zen, {len(tabs)} tabs" + (f"; current tab: {active.title} ({short_url(active.url)})" if active else "")
             except Exception:
                 pass
         return env

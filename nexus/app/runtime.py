@@ -66,6 +66,10 @@ class NexusRuntime:
         s.automation = AutomationEngine(s)
         s.perception = Perception(s)
         s.stt = WhisperSTT(s.config.voice.stt)
+        if s.config.browser.enabled:
+            from nexus.desktop.browser import Browser
+
+            s.browser = Browser(s.config.browser, s.hyprland)
 
     async def start(self, *, with_voice: bool = False) -> None:
         s = self.services
@@ -147,6 +151,8 @@ class NexusRuntime:
         if s.automation:
             await s.automation.stop()
         await s.hyprland.stop()
+        if s.browser:
+            await s.browser.close()
         if s.stt:
             await s.stt.stop()
         await self.orchestrator.drain()

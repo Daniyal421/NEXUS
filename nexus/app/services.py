@@ -18,6 +18,7 @@ if TYPE_CHECKING:
     from nexus.core.state import StateManager
     from nexus.core.tasks import TaskManager
     from nexus.desktop.applications import ApplicationIndex
+    from nexus.desktop.browser import Browser
     from nexus.desktop.hyprland import Hyprland
     from nexus.memory.manager import MemoryManager
     from nexus.memory.store import Store
@@ -48,4 +49,5 @@ class Services:
     automation: "AutomationEngine | None" = None
     perception: "Perception | None" = None
     stt: "WhisperSTT | None" = None
+    browser: "Browser | None" = None
     extras: dict[str, Any] = field(default_factory=dict)

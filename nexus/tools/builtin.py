@@ -8,6 +8,7 @@ from nexus.tools.registry import ToolRegistry
 
 MODULES = [
     "nexus.tools.desktop",
+    "nexus.tools.browser",
     "nexus.tools.filesystem",
     "nexus.tools.system",
     "nexus.tools.terminal",

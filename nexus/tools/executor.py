@@ -66,6 +66,16 @@ class ToolExecutor:
         # A tool may raise its class risk for a specific call, never lower it.
         if assessment.level < tool.risk:
             assessment = Assessment(tool.risk, assessment.reason)
+        try:
+            refined = await asyncio.wait_for(tool.refine(args, s, assessment), 10)
+        except PermissionDenied as exc:
+            s.audit.record(event="denied", tool=call.name, args=arguments, reason=str(exc))
+            return ToolResult.failure(f"Denied: {exc}")
+        except Exception as exc:  # live state unavailable: keep the static assessment
+            log.debug("refine() failed for %s: %s", call.name, exc)
+            refined = assessment
+        if refined.level >= assessment.level:
+            assessment = refined
 
         decision = s.policy.decide(call.name, assessment)
         summary = tool.describe(args)

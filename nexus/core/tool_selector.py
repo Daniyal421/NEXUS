@@ -18,7 +18,7 @@ CORE = {
 
 CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
     "desktop": ("window", "workspace", "focus", "move", "fullscreen", "float", "tile", "minimi", "pin", "shortcut",
-                "type ", "press", "cursor", "mouse", "app", "application", "launch", "open", "close"),
+                "type ", "press", "cursor", "mouse", "click", "app", "application", "launch", "open", "close", "button", "menu"),
     "filesystem": ("file", "folder", "directory", "dir ", "path", "create", "write", "edit", "rename", "move", "delete",
                    "remove", "trash", "search", "find", "grep", "contain", "~/", "/home", ".py", ".txt", ".md"),
     "system": ("system", "cpu", "memory usage", "ram", "disk", "storage", "space", "process", "network", "wifi", "internet",
@@ -32,6 +32,11 @@ CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
     "media": ("screenshot", "audio", "transcribe", "recording", "mp3", "wav"),
     "automation": ("routine", "automat", "every ", "schedule", "remind", "reminder", "when i ", "whenever", "each morning", "every morning", "daily", "timer", "in an hour", "minutes", "later", "focus mode"),
     "notifications": ("notif", "notify", "alert", "mute", "do not disturb", "quiet", "focus mode"),
+    "browser": ("tab", "tabs", "browser", "zen", "website", "site", "web page", "webpage", "page", "youtube", "video",
+                "watch", "gmail", "email", "e-mail", "mail", "inbox", "draft", "compose", "click", "link", "button",
+                "scroll", "go back", "reload", "refresh", "sign in", "log in", "form", "fill", "search for", "google",
+                ".com", ".org", ".net", ".io", ".co", "http", "reddit", "github", "wikipedia", "amazon", "netflix", "spotify",
+                "play ", "song", "music", "article", "read this", "this page", "summarise", "summarize"),
     "planning": ("and then", "then ", "after that", "step", "plan", "check", "fix", "all my", "every"),
 }
 
@@ -44,7 +49,7 @@ _PATTERNS = {
 
 
 class ToolSelector:
-    def __init__(self, max_tools: int = 30) -> None:
+    def __init__(self, max_tools: int = 34) -> None:
         self.max_tools = max_tools
         self._recent: deque[set[str]] = deque(maxlen=2)
 
@@ -62,8 +67,11 @@ class ToolSelector:
         cats = self.categories_for(text)
         chosen = [t for t in tools if t.name in CORE or t.category in cats]
         if len(chosen) > self.max_tools:
+            # Keep the categories the request matches most strongly.
+            t_low = f" {text.casefold()} "
+            strength = {c: len(_PATTERNS[c].findall(t_low)) if c in _PATTERNS else 0 for c in cats}
             core = [t for t in chosen if t.name in CORE]
-            rest = [t for t in chosen if t.name not in CORE]
+            rest = sorted((t for t in chosen if t.name not in CORE), key=lambda t: -strength.get(t.category, 0))
             chosen = core + rest[: self.max_tools - len(core)]
         return chosen
 

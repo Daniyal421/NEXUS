@@ -36,6 +36,12 @@ sudo systemctl restart ollama
 | Blank or black window | Try `ui.graphics_api = "opengl"` or `"software"`. Diagnostics shows the renderer in use |
 | `NEXUS is already running` | `nexus --toggle` shows it. Otherwise `pgrep -af nexus` |
 | `type_text` unavailable | `sudo pacman -S wtype` |
+| "Zen is open but wasn't started with remote control" | Zen was started before `nexus --setup-browser`, or by something that bypasses `~/.local/bin/zen-browser`. Close Zen completely (all windows) and reopen it |
+| "remote control is still held by an earlier NEXUS run" | NEXUS crashed while connected. Zen keeps the session until it restarts, so restart Zen |
+| `click_on_screen` / `mouse_click` unavailable | `yay -S wlrctl` |
+| `click_on_screen` can't find the text | OCR only sees text, not icons. The error lists the visible text. Use a keyboard shortcut or `browser_click` for web pages |
+| Draft email says "sign in first" | Log in to Gmail in Zen once |
+| YouTube video opens but doesn't play | An ad or Zen's autoplay setting is in the way. Say "press k" or click play |
 | `ConfigError: …` | Fix the named key in `~/.config/nexus/config.toml` |
 | Approval card never appears in text mode | Text mode asks in the terminal: `Allow? [y/N]` |
 

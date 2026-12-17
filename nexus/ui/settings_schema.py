@@ -20,6 +20,7 @@ PAGES: list[tuple[str, str, list[str]]] = [
     ("memory", "Memory", ["memory"]),
     ("vision", "Vision", ["vision"]),
     ("desktop", "Desktop automation", ["tools"]),
+    ("browser", "Browser", ["browser"]),
     ("permissions", "Permissions", ["security"]),
     ("notifications", "Notifications", ["notifications", "automation"]),
     ("appearance", "Appearance", ["ui"]),
@@ -35,6 +36,7 @@ CHOICES: dict[str, list[str]] = {
     "notifications.min_priority": ["low", "normal", "high", "critical"],
     "voice.wakeword.engine": ["keyword", "openwakeword"],
     "security.auto_approve_level": ["0", "1", "2"],
+    "browser.email_service": ["gmail", "outlook", "mailto"],
 }
 
 RANGES: dict[str, tuple[float, float, float]] = {
@@ -52,7 +54,7 @@ RANGES: dict[str, tuple[float, float, float]] = {
 RESTART: set[str] = {
     "ai.base_url", "ai.timeout_seconds", "voice.stt.executable", "voice.stt.model_path", "voice.stt.threads",
     "voice.audio.input_device", "voice.audio.output_device", "voice.wakeword.engine", "voice.wakeword.model_path",
-    "ui.graphics_api", "tools.plugin_paths", "security.allowed_roots", "general.log_level",
+    "ui.graphics_api", "tools.plugin_paths", "browser.enabled", "browser.debugging_port", "security.allowed_roots", "general.log_level",
 }
 
 HIDDEN = {"version"}
@@ -70,6 +72,13 @@ LABELS = {
     "voice.followup_seconds": "Follow-up window (seconds, no wake word needed)",
     "voice.barge_in": "Interrupt by saying the wake word",
     "security.allowed_roots": "Folders tools may access",
+    "browser.enabled": "Browser control (Zen)",
+    "browser.debugging_port": "Remote-control port (localhost)",
+    "browser.executable": "Browser command",
+    "browser.launch_if_closed": "Start Zen when a task needs it",
+    "browser.search_url": "Search URL ({query} = terms)",
+    "browser.email_service": "Email service for drafts",
+    "browser.max_page_chars": "Max page text read per page",
 }
 
 

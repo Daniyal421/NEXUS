@@ -46,7 +46,7 @@ class GeneralConfig:
 class AIConfig:
     provider: str = "ollama"
     base_url: str = "http://127.0.0.1:11434"
-    model: str = "qwen3:1.7b"
+    model: str = "qwen3:4b"
     fast_model: str = "qwen3:0.6b"
     temperature: float = 0.6
     top_p: float = 0.95
@@ -134,7 +134,7 @@ class SecurityConfig:
 @dataclass(slots=True)
 class ToolsConfig:
     disabled: list[str] = field(default_factory=list)
-    max_steps: int = 8
+    max_steps: int = 12
     web_access: bool = True
     # Extra plugin directories (*.py defining Tool subclasses). Only trusted code.
     plugin_paths: list[str] = field(default_factory=list)
@@ -148,6 +148,19 @@ class VisionConfig:
     model: str = ""
     ocr: bool = True
     unload_chat_model: bool = True
+
+
+@dataclass(slots=True)
+class BrowserConfig:
+    enabled: bool = True
+    # Zen must listen on this localhost port (set up by `nexus --setup-browser`).
+    debugging_port: int = 9222
+    executable: str = "zen-browser"
+    launch_if_closed: bool = True
+    # {query} is replaced by the URL-encoded search terms.
+    search_url: str = "https://www.google.com/search?q={query}"
+    email_service: str = "gmail"
+    max_page_chars: int = 5000
 
 
 @dataclass(slots=True)
@@ -191,6 +204,7 @@ class NexusConfig:
     security: SecurityConfig = field(default_factory=SecurityConfig)
     tools: ToolsConfig = field(default_factory=ToolsConfig)
     vision: VisionConfig = field(default_factory=VisionConfig)
+    browser: BrowserConfig = field(default_factory=BrowserConfig)
     notifications: NotificationsConfig = field(default_factory=NotificationsConfig)
     automation: AutomationConfig = field(default_factory=AutomationConfig)
     ui: UIConfig = field(default_factory=UIConfig)
@@ -350,6 +364,15 @@ def _validate(config: NexusConfig) -> None:
         value = getattr(config.notifications, key)
         if value and not __import__("re").fullmatch(r"([01]\d|2[0-3]):[0-5]\d", value):
             raise ConfigError(f"notifications.{key} must be HH:MM")
+    b = config.browser
+    if not 1024 <= b.debugging_port <= 65535:
+        raise ConfigError("browser.debugging_port must be between 1024 and 65535")
+    if "{query}" not in b.search_url or not b.search_url.startswith(("https://", "http://")):
+        raise ConfigError("browser.search_url must be an http(s) URL containing {query}")
+    if b.email_service not in {"gmail", "outlook", "mailto"}:
+        raise ConfigError("browser.email_service must be gmail, outlook or mailto")
+    if not 500 <= b.max_page_chars <= 50000:
+        raise ConfigError("browser.max_page_chars must be between 500 and 50000")
     if config.tools.max_steps < 1:
         raise ConfigError("tools.max_steps must be at least 1")
     if config.voice.wakeword.engine not in {"keyword", "openwakeword"}:

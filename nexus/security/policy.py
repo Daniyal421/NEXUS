@@ -59,7 +59,7 @@ class PermissionDenied(PermissionError):
 # writing is always denied.
 SENSITIVE_PATTERNS = (
     "*/.ssh/*", "*/.gnupg/*", "*/.password-store/*", "*/.local/share/keyrings/*",
-    "*/.mozilla/*", "*/.zen/*", "*/.config/chromium/*", "*/.config/google-chrome/*",
+    "*/.mozilla/*", "*/.zen/*", "*/.config/zen/*", "*/.config/chromium/*", "*/.config/google-chrome/*",
     "*.pem", "*.key", "*.keys", "*.p12", "*.pfx", "*id_rsa*", "*id_ed25519*",
     "*/.env", "*/.env.*", "*credentials*", "*secret*", "*/token.txt", "*/.netrc",
     "*/.git-credentials", "*/.docker/config.json", "*/.kube/config",

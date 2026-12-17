@@ -16,11 +16,17 @@ used or required.
   sentence. Say "stop" or "NEXUS" while it is talking to interrupt. For a few
   seconds after a reply you can carry on without the wake word.
 - **Type to it.** Use the floating widget or `nexus --text` in a terminal.
-- **Use the computer.** 58 tools: open apps, focus/close/arrange windows,
-  switch workspaces, search, read and edit files, run safe commands, check
+- **Use the computer.** 73 tools: open apps, focus/close/arrange windows,
+  switch workspaces, type into any app, press shortcuts, click on-screen text in
+  any app (OCR + `wlrctl`), search, read and edit files, run safe commands, check
   disk, processes and network, control volume and media, inspect git projects,
-  run tests, search the web and read pages, take and read screenshots (OCR and
-  a vision model), set reminders and routines, send notifications.
+  run tests, take and read screenshots, set reminders and routines.
+- **Use your browser.** NEXUS drives your real Zen browser with your tabs and
+  logged-in sites: list, switch, open and close tabs; read a page; click links
+  and buttons; fill in fields; scroll; go back. It can search the web or
+  YouTube, play a video, and write an email into a Gmail draft for you to check.
+  Sending it, buying, posting or deleting always asks you first. See
+  [Browser control](#browser-control).
 - **Stay safe.** Every tool has a risk level (0 read-only … 3 destructive).
   The policy engine enforces permissions independently of the language model.
   Level 3 actions (delete, privileged, external send) are always confirmed.
@@ -57,6 +63,29 @@ Other commands: `--show`, `--hide`, `--activate` (listen now), `--cancel`,
 `--status`, `--benchmark`, `--dump-config`, `--no-voice`, `--install-service`
 (asks before changing anything), `--version`.
 
+## Browser control
+
+One-time setup (already done on this machine):
+
+```fish
+nexus --setup-browser     # shows the 3 user-level files it writes, then asks
+# close Zen completely and open it again once
+```
+
+Zen then starts with remote control on `127.0.0.1:9222` (a robot icon in the
+address bar shows this). The setup also sets `remote.prefs.recommended = false`
+in your Zen profile. Without it, Zen would switch off the pop-up blocker,
+Safe Browsing and password saving while remote control is on.
+`nexus --undo-browser-setup` removes all three files.
+
+Things to say:
+- "open youtube.com", "what tabs do I have open?", "go to my GitHub tab"
+- "search wikipedia for Ada Lovelace and tell me when she was born"
+- "summarise this page", "click Sign in", "scroll down", "go back"
+- "play lofi hip hop on YouTube", or "pause it" (media keys)
+- "draft an email to sam@example.com saying I'll be late Friday", then "send it"
+- "draft an email to Sam about Friday and then open YouTube" (several steps)
+
 ## Known limitations
 
 - **Ollama runs on the CPU here.** The installed `ollama` package has no CUDA
@@ -64,19 +93,22 @@ Other commands: `--show`, `--hide`, `--activate` (listen now), `--cancel`,
   `ollama-cuda` (needs sudo: `sudo pacman -S ollama-cuda`, then restart
   `ollama`) should make it several times faster. NEXUS warns about this in
   Diagnostics.
-- **The default model is small** (`qwen3:1.7b`, chosen to fit 4 GB VRAM next to
-  speech models). It sometimes answers without using a tool. NEXUS detects
-  claimed-but-not-performed actions and unverified system answers, and makes
-  the model retry. In a benchmark it picked the right tool in 6 of 8 cases.
-  `llama3.2:3b` scored better but is about 2× slower.
+- **The default model is small** (`qwen3:4b`, chosen to fit 4 GB VRAM). It
+  sometimes answers without using a tool, or loses track of long multi-step
+  requests. NEXUS detects claimed-but-not-performed actions and unverified
+  system answers, and makes the model retry. `qwen3:1.7b` is faster but weaker.
 - **The wake word** works by transcribing short speech segments with whisper.
   There is no trained "nexus" model. Training one with openWakeWord is
   supported (`voice.wakeword.engine = "openwakeword"`).
 - **Vision descriptions** from `gemma3:4b` on the CPU take about 15 s and can
   misidentify things. OCR text is passed in alongside the image to ground the
   answers.
-- **Typing text into other apps** needs `wtype` (not installed). Everything else
-  in desktop control uses Hyprland IPC directly.
+- **Clicking outside the browser** needs `wlrctl` (`yay -S wlrctl`). It finds
+  text by OCR, so icon-only buttons can't be clicked by name. Use keyboard
+  shortcuts for those.
+- **Browser control stays locked after a crash.** Zen allows one control
+  session and doesn't release it when the connection drops. NEXUS ends it on
+  every normal exit. After a crash or `kill -9`, restart Zen once.
 
 ## Documentation
 

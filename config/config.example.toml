@@ -8,7 +8,7 @@ personality = "default"
 [ai]
 provider = "ollama"
 base_url = "http://127.0.0.1:11434"
-model = "qwen3:1.7b"
+model = "qwen3:4b"
 fast_model = "qwen3:0.6b"
 temperature = 0.6
 top_p = 0.95
@@ -81,7 +81,7 @@ approval_timeout_seconds = 120.0
 
 [tools]
 disabled = []
-max_steps = 8
+max_steps = 12
 web_access = true
 plugin_paths = []
 
@@ -91,6 +91,15 @@ capture_permission = "ask"
 model = ""
 ocr = true
 unload_chat_model = true
+
+[browser]
+enabled = true
+debugging_port = 9222
+executable = "zen-browser"
+launch_if_closed = true
+search_url = "https://www.google.com/search?q={query}"
+email_service = "gmail"
+max_page_chars = 5000
 
 [notifications]
 enabled = true

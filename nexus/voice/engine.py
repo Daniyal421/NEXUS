@@ -348,8 +348,16 @@ class VoiceEngine:
     async def _on_approval(self, e: Event) -> None:
         self._pending_approval = e.payload
         if self._own_turn:
-            what = e.payload.get("summary", "that")
-            short = what if len(what) < 90 else e.payload.get("tool", "that").replace("_", " ")
+            from nexus.security.policy import RiskLevel
+
+            reason = str(e.payload.get("reason") or "")
+            generic = {lvl.label for lvl in RiskLevel}
+            if reason and reason not in generic and "(" not in reason[:3]:
+                # Specific, human wording from the live check, e.g. "clicks “Send” on mail.google.com".
+                what = reason.split(" — ")[0]
+            else:
+                what = e.payload.get("summary", "that")
+            short = what if len(what) < 120 else e.payload.get("tool", "that").replace("_", " ")
             await self.say(f"I need your OK for this: {short}. Yes or no?", wait=True)
             self.capture.drain()
             await self._set_mode("listen")

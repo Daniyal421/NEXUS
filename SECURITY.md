@@ -43,6 +43,28 @@ How a call is decided:
 - **Web:** only http/https. Requests to private, loopback and link-local
   addresses are refused, including after redirects. Can be turned off
   (`tools.web_access = false`).
+- **Browser:** NEXUS controls Zen through WebDriver BiDi on 127.0.0.1 only.
+  Zen rejects connections from web pages (it checks the Origin header) and
+  allows a single session, which NEXUS holds. Other programs running as you
+  could connect while NEXUS isn't, just as they could read your profile.
+  NEXUS's page scripts run in an isolated sandbox that pages cannot see. Risk
+  is judged on the live page, not on what the model says:
+  - Before a click, the target element is resolved and its label checked.
+    "Send", "Buy", "Pay", "Post", "Delete", "Subscribe" and similar are level 3.
+    "Download", "Save", "Sign out", "Like" and similar are level 2.
+  - The click happens only if the element is still the one that was assessed.
+  - Password fields are never typed into.
+  - Enter on mail and chat sites is level 3.
+  - Reading or clicking on banking, payment or password-manager pages needs approval.
+  - `draft_email` only opens a draft. `send_email` is level 3, and its approval
+    shows the real recipients and subject read from the draft.
+  - The Zen profile directory is treated as sensitive (cookies, logins).
+- **Keyboard and mouse:** typing text that contains Enter, or pressing Enter,
+  in a terminal counts as running a command (level 3). Elsewhere it is level 2.
+  SUPER shortcuts are level 2. `click_on_screen` takes a screenshot under the
+  normal capture rules, and labels like "Send" or "Delete" make it level 3.
+  When the focused window can't be checked, these keep their cautious static
+  level. Tools that need the live check refuse to act without it.
 - **Screen:** captures happen only on request (`vision.capture_permission =
   ask` by default). Screenshots are temporary files, deleted after analysis;
   saving one needs `save_screenshot`. If the focused window looks like a
