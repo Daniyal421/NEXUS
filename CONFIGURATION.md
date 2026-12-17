@@ -121,7 +121,9 @@ quiet hours and "be quiet for an hour", but never through mute.
 | `morning_briefing` | `true` | The first time you're around each morning |
 | `break_after_minutes` | 150 | One nudge per stretch without a 5-minute break |
 | `late_night_after` | `01:30` | One "it's late" per night, until 05:00 |
-| `small_talk_per_day` | 2 | The odd unprompted remark about what you're doing |
+| `small_talk_per_day` | 2 | The odd unprompted remark: about what you're doing, the music playing, the weather (if `location` is set) or the time of day |
+| `small_talk_gap_minutes` | 45 | Small talk waits at least this long after NEXUS last spoke up on its own |
+| `small_talk_hours` | `10:00-23:00` | When small talk is allowed; may wrap midnight, e.g. `09:00-02:00` |
 | `announce_messages`, `announce_message_text` | `true`, `false` | Say who messaged you in a chat app (not while you're looking at that app). The text itself only if you turn it on |
 | `message_apps` | Discord, Vesktop, Telegram, WhatsApp, Signal, Slack, Element, Thunderbird, KDE Connect, Teams | Which notifications count as messages |
 

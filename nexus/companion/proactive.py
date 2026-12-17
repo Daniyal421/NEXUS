@@ -72,8 +72,42 @@ PURPOSE = {
     "late": "Gently point out how late it is and suggest wrapping up for the night, without nagging.",
     "briefing": "Give a quick briefing for the start of their day. Skip empty or 'not set up' sections, except: if weather isn't set up, ask which city they're in.",
     "welcome": "They just came back to the computer. Welcome them back; mention what they missed only if there is something.",
-    "small_talk": "Make one casual, genuinely useful or friendly remark or offer about what they're doing. If nothing good, output SKIP.",
+    "small_talk": "Make one casual, friendly remark or offer about the given angle (what they're doing, the music, the weather or the time of day), using only the facts given. Trust part_of_day for how early or late it is. Don't assume food, drinks, feelings or how long they've worked. If nothing good, output SKIP.",
 }
+
+
+async def now_playing() -> str:
+    """"Artist - Title" of whatever is playing (MPRIS via playerctl), or ""."""
+    try:
+        proc = await asyncio.create_subprocess_exec(
+            "playerctl", "metadata", "--format", "{{status}}|{{artist}}|{{title}}",
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        out, _ = await asyncio.wait_for(proc.communicate(), 3)
+    except (OSError, TimeoutError):
+        return ""
+    status, _, rest = out.decode(errors="replace").strip().partition("|")
+    artist, _, title = rest.partition("|")
+    if status != "Playing" or not title:
+        return ""
+    return f"{artist} - {title}" if artist else title
+
+
+def too_similar(text: str, recent: list[str], threshold: float = 0.6) -> bool:
+    """True if `text` mostly repeats one of `recent` (word-level), so small talk doesn't loop."""
+    from difflib import SequenceMatcher
+
+    words = re.findall(r"\w+", text.casefold())
+    return any(SequenceMatcher(None, words, re.findall(r"\w+", r.casefold())).ratio() >= threshold for r in recent)
+
+
+def in_hours(now: datetime, window: str) -> bool:
+    """`window` like "10:00-23:00" or "09:00-02:00" (wraps midnight). Malformed → always allowed."""
+    try:
+        a, b = (datetime.strptime(x.strip(), "%H:%M").time() for x in window.split("-", 1))
+    except ValueError:
+        return True
+    t = now.time()
+    return a <= t < b if a <= b else (t >= a or t < b)
 
 
 def is_late(now: datetime, after: str) -> bool:
@@ -256,7 +290,8 @@ class Proactive:
         try:
             out = await asyncio.wait_for(collect(models.provider.stream_chat(
                 models.active, [ChatMessage("system", system), ChatMessage("user", user)],
-                options=models.options(max_output_tokens=140 if long else 60, temperature=0.6),
+                options=models.options(max_output_tokens=140 if long else 60,
+                                       temperature=0.9 if kind == "small_talk" else 0.6),
             )), timeout=12)
             text = re.sub(r"\s+", " ", out.text).strip().strip('"')
         except Exception as exc:
@@ -266,7 +301,11 @@ class Proactive:
             return fallback
         from nexus.core.orchestrator import _clean
 
-        return _clean(text)[:600]
+        text = _clean(text)[:600]
+        if kind == "small_talk" and too_similar(text, getattr(self, "_recent_small_talk", [])):
+            log.info("Proactive small talk dropped: too close to something said recently")
+            return ""
+        return text
 
     # ── event-driven sources ─────────────────────────────────────────────
     async def _on_notification_shown(self, e: Event) -> None:
@@ -420,15 +459,50 @@ class Proactive:
         a = self.activity
         if not per_day or not a or a.idle or not a.app or self._count_today("small_talk") >= per_day:
             return
-        if not 10 <= datetime.now().hour < 23 or time.time() - self._last_any < 45 * 60:
+        gap = max(5, self.cfg.small_talk_gap_minutes)
+        if not in_hours(datetime.now(), self.cfg.small_talk_hours) or time.time() - self._last_any < gap * 60:
             return
-        if random.random() > 1 / 40:  # roughly once in 40 idle-ish minutes when eligible
+        if random.random() > 1 / max(4, gap / 2):  # once eligible, usually within about half the gap
             return
+        facts = await self._small_talk_facts(a)
+        if not facts:
+            return
+        said = await self.say("small_talk", facts)
+        if said is not None:
+            self._bump_today("small_talk")
+            self._recent_small_talk = ([said] + self._recent_small_talk)[:4]
+
+    async def _small_talk_facts(self, a) -> dict[str, Any] | None:
+        """Pick one thing to talk about, so the remarks don't all sound the same."""
         from nexus.companion.activity import clean_title
 
+        now = datetime.now()
+        h = now.hour
+        part = ("past midnight" if h < 5 else "early morning" if h < 9 else "morning" if h < 12
+                else "afternoon" if h < 17 else "evening" if h < 21 else "late evening")
+        base: dict[str, Any] = {"time": now.strftime("%H:%M"), "part_of_day": part}
         title = clean_title(a.app, a.title)
-        if not title:
-            return
-        facts = {"current_app": a.app, "window": title, "minutes_without_break": round(a.stretch_minutes())}
-        if await self.say("small_talk", facts) is not None:
-            self._bump_today("small_talk")
+        angles: dict[str, dict[str, Any]] = {"the time of day": {"current_app": a.app}}
+        if title:
+            angles["what they're doing"] = {"current_app": a.app, "window": title}
+        song = await now_playing()
+        if song:
+            angles["the music"] = {"now_playing": song}
+        place = self.s.config.companion.location
+        if place:
+            try:
+                from nexus.companion import weather
+
+                w = await weather.forecast(place, self.s.config.companion.temperature_unit)
+                angles["the weather"] = {
+                    "weather_now": w["now"]["summary"], "temperature": w["now"]["temperature"],
+                    "feels_like": w["now"]["feels_like"], "rain_chance_today": w["today"]["rain_chance"],
+                    "tomorrow": f"{w['tomorrow']['summary']}, {w['tomorrow']['low']} to {w['tomorrow']['high']}"}
+            except Exception:
+                pass
+        angle = random.choice(list(angles))
+        recent = getattr(self, "_recent_small_talk", None)
+        if recent is None:
+            recent = self._recent_small_talk = []
+        extra = {"already_said_recently (say something different, new opening)": recent} if recent else {}
+        return {**base, "angle": angle, **angles[angle], **extra}

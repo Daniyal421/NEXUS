@@ -378,3 +378,23 @@ def test_stop_listening_phrases_close_the_mic_but_media_requests_do_not():
     # "mute" alone means the sound; "go to sleep" could mean suspend the PC
     for said in ["mute", "mute the volume", "stop listening to music", "go to sleep", "turn off the lights"]:
         assert not MUTE_WORDS.match(said), said
+
+
+def test_small_talk_hours_window_wraps_midnight():
+    from datetime import datetime
+
+    from nexus.companion.proactive import in_hours
+
+    at = lambda hm: datetime.strptime(f"2026-12-18 {hm}", "%Y-%m-%d %H:%M")  # noqa: E731
+    assert in_hours(at("12:00"), "10:00-23:00") and not in_hours(at("23:30"), "10:00-23:00")
+    assert in_hours(at("01:00"), "09:00-02:00") and in_hours(at("22:00"), "09:00-02:00")
+    assert not in_hours(at("03:00"), "09:00-02:00")
+    assert in_hours(at("03:00"), "nonsense")
+
+
+def test_small_talk_repeats_are_detected():
+    from nexus.companion.proactive import too_similar
+
+    said = ["Still up, huh? Kitty's got your terminal open, probably finishing that chat."]
+    assert too_similar("Still up, huh? Kitty’s got your terminal open — probably finishing that chat!", said)
+    assert not too_similar("Overcast tomorrow, 17 to 26 degrees, so no rain to worry about.", said)

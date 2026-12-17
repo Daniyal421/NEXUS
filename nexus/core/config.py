@@ -210,6 +210,8 @@ class ProactiveConfig:
     break_after_minutes: int = 150  # nudge after this long at the screen without a break (0 = off)
     late_night_after: str = "01:30"  # one "it's late" nudge per night ("" = off)
     small_talk_per_day: int = 2  # occasional unprompted remark about what you're doing (0 = off)
+    small_talk_gap_minutes: int = 45  # at least this long after NEXUS last said anything on its own
+    small_talk_hours: str = "10:00-23:00"  # when small talk is allowed; may wrap midnight ("09:00-02:00")
     announce_messages: bool = True  # say who messaged you (chat apps' notifications)
     announce_message_text: bool = False  # also read the message itself out loud
     message_apps: list[str] = field(default_factory=lambda: [
