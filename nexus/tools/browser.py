@@ -396,16 +396,22 @@ class BrowserSearch(BrowserTool):
         new_tab: bool = True
 
     async def run(self, args, ctx):
+        from nexus.companion import resolve
+
         b = ctx.services.browser
+        res = await resolve.understand(ctx.services, args.query, site="youtube" if args.site == "youtube" else "web")
+        query = res.query
         if args.site == "web":
-            url = ctx.services.config.browser.search_url.replace("{query}", quote_plus(args.query))
+            url = ctx.services.config.browser.search_url.replace("{query}", quote_plus(query))
         else:
-            url = SITE_SEARCH[args.site].replace("{q}", quote_plus(args.query) if args.site != "maps" else quote(args.query))
+            url = SITE_SEARCH[args.site].replace("{q}", quote_plus(query) if args.site != "maps" else quote(query))
         try:
             tab = await b.open(url, new_tab=args.new_tab)
         except BrowserError as exc:
             return _fail(exc)
-        return ToolResult.success(f"Searched {args.site} for {args.query!r}; results are open in tab {tab.number}. Use browser_read_page to see them.")
+        site = "Google" if args.site == "web" and "google." in url else args.site.capitalize()
+        return ToolResult.success(f"Searched {site} for {query!r}{res.note()}; results are open in tab {tab.number}. "
+                                  "Use browser_read_page to see them.")
 
 
 _FIRST_VIDEO_JS = r"""
@@ -429,55 +435,148 @@ _PLAYER_JS = r"""
 """
 
 
+_PLAY_BUTTON_JS = r"""
+() => { const vis = e => e && e.getBoundingClientRect().width > 2;
+  const b = [...document.querySelectorAll('.ytp-large-play-button, .ytp-play-button, #movie_player')].find(vis);
+  if (b) b.scrollIntoView({block: 'center'}); return b || null; }
+"""
+
+_LOOP_JS = r"""
+(on) => { const v = document.querySelector('video'); if (!v) return false; v.loop = !!on; return v.loop; }
+"""
+
+
+async def _click(b, tab, node) -> None:
+    """A real click (not a script) counts as a user gesture, so autoplay is allowed."""
+    await b.command("input.performActions", {"context": tab.context, "actions": [{"type": "pointer", "id": "nexus-mouse", "parameters": {"pointerType": "mouse"}, "actions": [
+        {"type": "pointerMove", "x": 0, "y": 0, "origin": {"type": "element", "element": {"sharedId": node["sharedId"]}}},
+        {"type": "pointerDown", "button": 0}, {"type": "pointerUp", "button": 0}]}]})
+    await b.command("input.releaseActions", {"context": tab.context})
+
+
+async def _youtube_tab(b, url: str):
+    """Reuse the current YouTube tab if that's what's in front, else open a new one."""
+    await b.ensure()
+    current = await b.find_tab(None)
+    if "youtube.com" in _host(current.url):
+        await b.navigate(current.context, url)
+        await b.activate(current)
+        return current
+    return await b.open(url)
+
+
+async def _wait_playing(b, tab, seconds: float) -> dict[str, Any]:
+    state: dict[str, Any] = {}
+    for _ in range(int(seconds / 0.5)):
+        await asyncio.sleep(0.5)
+        state = await b.call(tab.context, _PLAYER_JS) or {}
+        if state.get("playing"):
+            break
+    return state
+
+
+async def watch(b, url: str, *, loop: bool = False) -> tuple[bool, dict[str, Any], str]:
+    """Open a YouTube video and make sure it plays (and loops if asked).
+    Returns (ok, player state, error)."""
+    tab = await _youtube_tab(b, url)
+    if "consent." in _host((await b.refresh(tab)).url):
+        return False, {}, "YouTube is showing a cookie-consent page; accept or reject it in Zen first."
+    state = await _wait_playing(b, tab, 2.5)
+    if not state.get("playing") and state.get("hasVideo"):
+        node = await b.call(tab.context, _PLAY_BUTTON_JS, raw=True)  # autoplay was blocked: press play like a person
+        if isinstance(node, dict) and "sharedId" in node:
+            await _click(b, tab, node)
+            state = await _wait_playing(b, tab, 5)
+    if loop:
+        state["looping"] = bool(await b.call(tab.context, _LOOP_JS.replace("(on)", "(on = true)")))
+    return True, state, ""
+
+
+async def _click_first_result(b, query: str) -> dict[str, Any] | ToolResult:
+    """Fallback when YouTube's results page couldn't be read directly: click the first video."""
+    tab = await _youtube_tab(b, SITE_SEARCH["youtube"].replace("{q}", quote_plus(query)))
+    if "consent." in _host((await b.refresh(tab)).url):
+        return ToolResult.failure("YouTube is showing a cookie-consent page; accept or reject it in Zen first.")
+    node = None
+    for _ in range(40):  # results render asynchronously
+        node = await b.call(tab.context, _FIRST_VIDEO_JS, raw=True)
+        if isinstance(node, dict) and node.get("type") == "node":
+            break
+        await asyncio.sleep(0.25)
+    if not isinstance(node, dict) or "sharedId" not in node:
+        return ToolResult.failure(f"Opened YouTube results for {query!r}, but couldn't find a video to play.")
+    await asyncio.sleep(0.2)
+    await _click(b, tab, node)
+    return await _wait_playing(b, tab, 12)
+
+
+def _played(state: dict[str, Any], what: str, note: str = "") -> ToolResult:
+    if "/watch" not in state.get("url", ""):
+        return ToolResult.failure("YouTube didn't open the video.")
+    title = state.get("title") or what
+    loop = " on loop" if state.get("looping") else ""
+    if state.get("playing"):
+        return ToolResult.success(f"Playing “{title}” on YouTube{loop}{note}")
+    return ToolResult.success(f"Opened “{title}”{loop}, but it isn't playing yet (an ad or autoplay block may be in the way){note}")
+
+
 class PlayYouTube(BrowserTool):
     name = "play_youtube"
-    description = "Find a video on YouTube and play it, e.g. 'lofi hip hop' or 'how to cook rice'."
+    description = ("Find a video on YouTube and play it, e.g. 'how to cook rice' or 'Linus Torvalds interview'. "
+                   "For songs and music use play_song instead.")
     timeout = 60.0
 
     class Args(ToolArgs):
         query: str = Field(min_length=1, max_length=200)
 
     async def run(self, args, ctx):
+        from nexus.companion import resolve
+
         b = ctx.services.browser
-        url = SITE_SEARCH["youtube"].replace("{q}", quote_plus(args.query))
+        res, video = await resolve.find_video(ctx.services, args.query)
         try:
-            await b.ensure()
-            current = await b.find_tab(None)
-            if "youtube.com" in _host(current.url):
-                await b.navigate(current.context, url)
-                tab = current
-                await b.activate(tab)
-            else:
-                tab = await b.open(url)
-            if "consent." in _host((await b.refresh(tab)).url):
-                return ToolResult.failure("YouTube is showing a cookie-consent page; accept or reject it in Zen first.")
-            node = None
-            for _ in range(40):  # results render asynchronously
-                node = await b.call(tab.context, _FIRST_VIDEO_JS, raw=True)
-                if isinstance(node, dict) and node.get("type") == "node":
-                    break
-                await asyncio.sleep(0.25)
-            if not isinstance(node, dict) or "sharedId" not in node:
-                return ToolResult.failure(f"Opened YouTube results for {args.query!r}, but couldn't find a video to play.")
-            await asyncio.sleep(0.2)
-            # A real click (not a navigation) counts as a user gesture, so autoplay is allowed.
-            await b.command("input.performActions", {"context": tab.context, "actions": [{"type": "pointer", "id": "nexus-mouse", "parameters": {"pointerType": "mouse"}, "actions": [
-                {"type": "pointerMove", "x": 0, "y": 0, "origin": {"type": "element", "element": {"sharedId": node["sharedId"]}}},
-                {"type": "pointerDown", "button": 0}, {"type": "pointerUp", "button": 0}]}]})
-            await b.command("input.releaseActions", {"context": tab.context})
-            state: dict[str, Any] = {}
-            for _ in range(24):
-                await asyncio.sleep(0.5)
-                state = await b.call(tab.context, _PLAYER_JS) or {}
-                if state.get("playing"):
-                    break
+            if video is None:
+                state = await _click_first_result(b, res.query)
+                if isinstance(state, ToolResult):
+                    return state
+                return _played(state, res.query, res.note())
+            ok, state, err = await watch(b, video.url)
         except BrowserError as exc:
             return _fail(exc)
-        if "/watch" not in state.get("url", ""):
-            return ToolResult.failure("Clicked the first result, but YouTube didn't open the video.")
-        if state.get("playing"):
-            return ToolResult.success(f"Playing “{state.get('title')}” on YouTube")
-        return ToolResult.success(f"Opened “{state.get('title')}”, but it isn't playing yet (an ad or autoplay block may be in the way)")
+        return _played(state, video.title, res.note()) if ok else ToolResult.failure(err)
+
+
+class PlaySong(BrowserTool):
+    name = "play_song"
+    description = ("Play a song or a game/film soundtrack on YouTube, by default a long looped version "
+                   "(e.g. 'Megalovania', 'Blinding Lights by The Weeknd'). Fixes misheard names.")
+    timeout = 75.0
+
+    class Args(ToolArgs):
+        song: str = Field(min_length=1, max_length=200)
+        loop: bool = Field(True, description="prefer a looped/extended version and repeat it")
+
+    def describe(self, args):
+        return f"play {args.song!r} on YouTube" + (" (looped)" if args.loop else "")
+
+    async def run(self, args, ctx):
+        from nexus.companion import resolve
+
+        b = ctx.services.browser
+        res, video = await resolve.find_song(ctx.services, args.song, loop=args.loop)
+        try:
+            if video is None:
+                state = await _click_first_result(b, res.query + (" loop" if args.loop else ""))
+                if isinstance(state, ToolResult):
+                    return state
+                return _played(state, res.query, res.note())
+            # a 1-hour loop video already loops; a normal song gets repeated in the player
+            ok, state, err = await watch(b, video.url, loop=args.loop and not resolve.is_loop_video(video))
+            if ok and args.loop and resolve.is_loop_video(video):
+                state["looping"] = True
+        except BrowserError as exc:
+            return _fail(exc)
+        return _played(state, video.title, res.note()) if ok else ToolResult.failure(err)
 
 
 # ── email ────────────────────────────────────────────────────────────────

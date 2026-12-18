@@ -136,6 +136,9 @@ class VoiceConfig:
     enabled: bool = True
     followup_seconds: float = 12.0  # keep talking without the wake word for this long after a reply
     max_spoken_sentences: int = 3  # spoken replies stop after this many (0 = no cap); "explain…" lifts it
+    # Before answering a spoken request, the local model fixes misheard names ("under tail" →
+    # Undertale). Runs on this machine, about 0.4 s; nothing is sent anywhere.
+    fix_mishearings: bool = True
     ack: str = "chime"  # after a bare "Nexus": chime (instant) | voice (a short spoken "Yeah?") | none
     barge_in: bool = True
     # While it's talking, any clear sentence of yours (3+ words, not its own echo)

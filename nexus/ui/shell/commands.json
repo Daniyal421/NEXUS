@@ -283,10 +283,34 @@
    "icon": "",
    "items": [
     {
-     "say": "play lofi hip hop on YouTube",
-     "does": "Finds and plays the first matching video.",
+     "say": "play megalovania  /  play blinding lights by the weeknd",
+     "does": "Finds a looped or 1-hour version on YouTube and plays it on repeat. Misheard names are fixed (“under tail” → Undertale).",
+     "tools": [
+      "play_song"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "play sweden just once",
+     "does": "The normal version, no loop.",
+     "tools": [
+      "play_song"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "play how to cook rice",
+     "does": "Picks the best matching video (no Shorts, no live streams) and plays it.",
      "tools": [
       "play_youtube"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "google how to cook rice  /  search YouTube for undertale lore",
+     "does": "Opens the search results in Zen. Also Reddit, Wikipedia, GitHub, Amazon, Maps and Images.",
+     "tools": [
+      "browser_search"
      ],
      "asks": ""
     },

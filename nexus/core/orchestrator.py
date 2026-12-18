@@ -241,6 +241,12 @@ class Orchestrator:
         if intent and intent.tool in {t.name for t in self.registry.available(s, set(s.config.tools.disabled))}:
             return await self._fast_turn(text, intent, modality, task_id)
 
+        # Spoken requests: fix misheard names first ("who made under tail" → Undertale), locally.
+        if voice and s.config.voice.fix_mishearings:
+            from nexus.companion.resolve import tidy
+
+            text = await tidy(s, text)
+
         memories: list[str] = []
         if s.memory:
             try:

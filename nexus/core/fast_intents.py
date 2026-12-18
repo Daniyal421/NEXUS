@@ -165,7 +165,77 @@ def _credits(t: str) -> Intent | None:
     return None
 
 
-PARSERS = (_timer, _focus, _todo, _convert, _maths, _mic, _credits)
+_POLITE = r"^(?:(?:hey |ok |okay )?nexus[, ]+)?(?:(?:can|could|would) you |will you |please |pls |go |just |now )*"
+_PLAY = re.compile(_POLITE + r"(?:play|put on|blast|queue up|throw on)\s+(?:me\s+)?(.+?)[.!?]*$", re.I)
+_NOT_A_TITLE = re.compile(
+    r"^(?:it|that|this|them|again|music|some music|something(?: .*)?|anything|a song|some songs?|songs?|the music|my music|"
+    r"my playlist|(?:the )?(?:next|previous|last)(?: .*)?|back|on|pause|resume|along|around|a game|games?)$", re.I)
+_VIDEO_WORDS = re.compile(r"\b(video|videos|how to|tutorial|trailer|episode|ep\.?|podcast|interview|review|documentary|"
+                          r"vlog|walkthrough|gameplay|lets play|let's play|stream|news|explained|highlights)\b", re.I)
+_ELSEWHERE = re.compile(r"\bon (spotify|vlc|mpv|my phone|the tv|soundcloud|apple music)\b|\bfrom my (files|folder|music)\b", re.I)
+
+
+def _play(t: str) -> Intent | None:
+    m = _PLAY.match(t)
+    if not m:
+        return None
+    what = m.group(1).strip()
+    if _ELSEWHERE.search(what):
+        return None
+    yt = re.search(r"\s+(?:on|from) youtube$", what, re.I)
+    what = re.sub(r"\s+(?:on|from) youtube$", "", what, flags=re.I).strip()
+    once = re.search(r"\b(?:just )?once\b|\bno loop\b|\bwithout (?:a )?loop(?:ing)?\b|\bnot looped\b", what, re.I)
+    looped = re.search(r"\b(?:on (?:a )?loop|looped|on repeat|(?:an? )?(?:extended|1 hour|one hour) (?:version|loop))\b", what, re.I)
+    what = re.sub(r"\b(?:just once|once|no loop|without (?:a )?loop(?:ing)?|not looped|on (?:a )?loop|looped|on repeat|"
+                  r"(?:an? )?(?:extended|1 hour|one hour) (?:version|loop))\b", "", what, flags=re.I)
+    what = re.sub(r"^(?:the song|the track|song|track|the soundtrack)\s+", "", what.strip(" ,"), flags=re.I).strip(" ,")
+    what = re.sub(r"\s+(?:song|track)$", "", what, flags=re.I).strip()
+    if len(what) < 2 or _NOT_A_TITLE.match(what) or re.match(r"(?:it|that|this|them)\b", what, re.I) \
+            or re.search(r"\b(?:with me|games?|a round|catch|dead)\b", what, re.I) \
+            or re.match(r"(?:some|any|a little|a bit of|nice|good|my|random|more)?\s*(?:music|songs?|tunes|beats|playlist)\b", what, re.I) \
+            or _durations(what):
+        return None
+    if _VIDEO_WORDS.search(what):
+        return Intent("play_youtube", {"query": what})
+    if yt and not looped and re.search(r"\b(video|clip)\b", what, re.I):
+        return Intent("play_youtube", {"query": what})
+    return Intent("play_song", {"song": what, "loop": not once})
+
+
+_SITES = {"google": "web", "the web": "web", "the internet": "web", "online": "web", "youtube": "youtube", "yt": "youtube",
+          "wikipedia": "wikipedia", "wiki": "wikipedia", "reddit": "reddit", "github": "github", "amazon": "amazon",
+          "maps": "maps", "google maps": "maps", "images": "images", "google images": "images"}
+_SITE_RX = "|".join(sorted(map(re.escape, _SITES), key=len, reverse=True))
+_SEARCH = (
+    # "google undertale", "youtube megalovania", "search youtube for X", "search for X on reddit", "look up X on youtube"
+    re.compile(_POLITE + rf"(?:search|look up|look for|find)\s+(?:on\s+)?({_SITE_RX})\s+(?:for\s+)?(.+?)[.!?]*$", re.I),
+    re.compile(_POLITE + rf"(?:search(?: for)?|look up|look for|find)\s+(.+?)\s+(?:on|in|using)\s+({_SITE_RX})[.!?]*$", re.I),
+    re.compile(_POLITE + r"(google|youtube)\s+(?!is\b|was\b|has\b|says?\b)(.+?)[.!?]*$", re.I),
+    re.compile(_POLITE + r"(?:search (?:the web |online |the internet )?for|do a (?:google |web )?search (?:for|on))\s+(.+?)[.!?]*$", re.I),
+)
+_NOT_WEB = re.compile(r"\b(files?|folders?|director(?:y|ies)|my notes|memor(?:y|ies)|emails?|inbox|messages?|"
+                      r"downloads|documents|desktop|in ~|on my (?:computer|pc|laptop|disk|drive)|tabs?|windows?|apps?)\b", re.I)
+
+
+def _search(t: str) -> Intent | None:
+    for i, rx in enumerate(_SEARCH):
+        m = rx.match(t)
+        if not m:
+            continue
+        if i == 0 or i == 2:
+            site, query = m.group(1), m.group(2)
+        elif i == 1:
+            query, site = m.group(1), m.group(2)
+        else:
+            site, query = "google", m.group(1)
+        query = query.strip(" ,\"'“”")
+        if len(query) < 2 or _NOT_WEB.search(query):
+            return None
+        return Intent("browser_search", {"query": query, "site": _SITES[site.lower()]})
+    return None
+
+
+PARSERS = (_timer, _focus, _todo, _convert, _maths, _mic, _credits, _play, _search)
 
 
 def parse(text: str) -> Intent | None:

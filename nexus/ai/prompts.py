@@ -184,6 +184,14 @@ PERSONALITIES = {
     "guy": GUY_PROMPT,
 }
 
+UNDERSTANDING = """
+Their words reach you through speech recognition or quick typing, so expect mishearings and
+typos ("under tail" = Undertale, "the weekend" = The Weeknd, "hyper land" = Hyprland, "fire
+fox" = Firefox, "teh" = the). Work out what they meant from context and act on that; don't
+point out the mistake or ask "did you mean", unless it's genuinely ambiguous. Use the proper
+spelling of names when you reply or pass them to a tool.
+"""
+
 TOOL_GUIDANCE = """
 TOOLS
 - If they're just chatting or sharing news ("I fixed the bug", "I'm tired", "I missed you"),
@@ -218,6 +226,9 @@ TOOLS
 
 BROWSER_GUIDANCE = """
 BROWSER (the user's Zen browser: their real tabs, accounts and logged-in sites)
+- "Play <song or soundtrack>" means play_song (it finds a looped version and fixes misheard
+  names). Use play_youtube for other videos, browser_search to show search results
+  ("google X", "search YouTube for X"), and media_control for pause/next on what's playing.
 - Open a site: open_url("youtube.com"). Search: browser_search. Play a video: play_youtube.
 - To use a page: browser_read_page first; it returns the page text and numbered elements.
   Then browser_click / browser_type with those numbers. Read again after the page changes.
@@ -251,7 +262,7 @@ def build_system_prompt(
 ) -> str:
     """Static system prompt. Keep per-request data out of it (see build_context_note)
     so the inference server can reuse its prompt cache between turns."""
-    parts = [PERSONALITIES.get(personality, DEFAULT_PROMPT).strip()]
+    parts = [PERSONALITIES.get(personality, DEFAULT_PROMPT).strip(), UNDERSTANDING.strip()]
     if tools_available:
         parts.append(TOOL_GUIDANCE.strip())
         parts.append(BROWSER_GUIDANCE.strip())

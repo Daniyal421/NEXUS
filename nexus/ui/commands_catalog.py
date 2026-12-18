@@ -78,7 +78,10 @@ CATALOG: list[dict] = [
         "section": "YouTube & media",
         "icon": "\uf16a",
         "items": [
-            ("play lofi hip hop on YouTube", "Finds and plays the first matching video.", ["play_youtube"], ""),
+            ("play megalovania  /  play blinding lights by the weeknd", "Finds a looped or 1-hour version on YouTube and plays it on repeat. Misheard names are fixed (\u201cunder tail\u201d \u2192 Undertale).", ["play_song"], ""),
+            ("play sweden just once", "The normal version, no loop.", ["play_song"], ""),
+            ("play how to cook rice", "Picks the best matching video (no Shorts, no live streams) and plays it.", ["play_youtube"], ""),
+            ("google how to cook rice  /  search YouTube for undertale lore", "Opens the search results in Zen. Also Reddit, Wikipedia, GitHub, Amazon, Maps and Images.", ["browser_search"], ""),
             ("pause  /  resume  /  next track  /  previous", "Controls any media player (Spotify, YouTube, mpv…).", ["media_control"], ""),
             ("what's playing?", "Now-playing status.", ["media_control"], ""),
             ("volume to 40  /  turn it up  /  mute", "System volume.", ["set_volume"], ""),

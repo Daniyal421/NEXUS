@@ -44,6 +44,7 @@ Every key below is read by the code; there are no placeholder settings.
 | `followup_seconds` | 12 | After a reply, just keep talking: no wake word needed for this long |
 | `ack` | `chime` | What you hear after a bare "Nexus": `chime` (instant, you can talk over it), `voice` (a spoken "Yeah?"; slower) or `none` |
 | `max_spoken_sentences` | 3 | Spoken replies stop after this many sentences (0 = no cap). Asking it to explain, list or tell you more lifts the cap |
+| `fix_mishearings` | true | Before answering a spoken request, the local model fixes misheard names ("under tail" → Undertale) in about 0.4 s. Nothing is sent anywhere. Corrected names are remembered and given to the speech recogniser |
 | `barge_in` | `true` | Talking over NEXUS can interrupt it (you must be clearly louder than its own voice at the mic). `false`: the mic is muted while it speaks; use ■ or SUPER+Space |
 | `barge_in_any_speech` | `true` | While it speaks, any real sentence of yours (3+ words, not “mm”/“okay”, not its own echo) cuts it off and becomes the next request. `false`: only “Nexus …” or “stop” interrupts |
 | `wakeword.enabled` | `true` | `false` makes it push-to-talk only (orb, Ctrl+Space, `nexus --activate`) |

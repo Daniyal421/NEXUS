@@ -261,6 +261,16 @@ class VoiceEngine:
                 elif self.mode == "listen" and idle > 8:
                     await self._set_mode("sleep")
 
+    def _vocab_prompt(self) -> str:
+        """Names NEXUS has learned (e.g. "Undertale" after correcting "under tail"), so
+        whisper spells them right in the first place."""
+        from nexus.companion.resolve import stt_prompt
+
+        try:
+            return stt_prompt(self.s)
+        except Exception:
+            return ""
+
     async def _transcribe(self, audio: np.ndarray, prompt: str = "") -> str:
         try:
             return await self.s.stt.transcribe(audio, SAMPLE_RATE, prompt=prompt)  # type: ignore[union-attr]
@@ -294,7 +304,7 @@ class VoiceEngine:
             if self.cfg.barge_in and self.cfg.barge_in_any_speech and self.player.playing and is_barge_in(text):
                 # talking over it: stop and treat what you said as the next request
                 await self.interrupt("barge-in (speech)")
-                full = await self._transcribe(audio) if seconds > 5 else text
+                full = await self._transcribe(audio, prompt=self._vocab_prompt()) if seconds > 5 else text
                 if full and not self._is_echo(full, overlapped=overlapped):
                     log.info("Barge-in: %r", full[:80])
                     await self._handle_request(full)
@@ -325,7 +335,7 @@ class VoiceEngine:
         if mode == "sleep" and self.oww:
             return  # openWakeWord handles waking frame by frame
 
-        text = await self._transcribe(audio)
+        text = await self._transcribe(audio, prompt=self._vocab_prompt())
         if not text or self._is_echo(text, overlapped=overlapped):
             return
         wake = self.matcher.match(text)

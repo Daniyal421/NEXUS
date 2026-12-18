@@ -68,7 +68,10 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 
 | Say | What happens |
 |---|---|
-| play lofi hip hop on YouTube | Finds and plays the first matching video. |
+| play megalovania  /  play blinding lights by the weeknd | Finds a looped or 1-hour version on YouTube and plays it on repeat. Misheard names are fixed (“under tail” → Undertale). |
+| play sweden just once | The normal version, no loop. |
+| play how to cook rice | Picks the best matching video (no Shorts, no live streams) and plays it. |
+| google how to cook rice  /  search YouTube for undertale lore | Opens the search results in Zen. Also Reddit, Wikipedia, GitHub, Amazon, Maps and Images. |
 | pause  /  resume  /  next track  /  previous | Controls any media player (Spotify, YouTube, mpv…). |
 | what's playing? | Now-playing status. |
 | volume to 40  /  turn it up  /  mute | System volume. |

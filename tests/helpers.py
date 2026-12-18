@@ -77,6 +77,8 @@ class FakeProvider:
 
 def make_services(provider: FakeProvider | None = None, **config_overrides: Any) -> Services:
     config = load_config()
+    # scripted fake models would have their replies eaten by the mishearing pass
+    config_overrides = {"voice__fix_mishearings": False, **config_overrides}
     for dotted, value in config_overrides.items():
         obj = config
         parts = dotted.split("__")
