@@ -28,19 +28,25 @@ def kind_of(text: str) -> str:
     return "text"
 
 
+ASKS = {
+    "error": "Explain this error in plain words: what went wrong and how to fix it. Be concrete.",
+    "code": "Explain briefly what this code does, and point out any bug or problem you see.",
+    "word": "Explain or define this, briefly.",
+    "text": "Explain this in plain words and summarise the key point.",
+}
+
+
+def is_selection_request(text: str) -> bool:
+    """Everything needed is in the text itself: answer directly, no tools."""
+    return any(text.startswith(a) for a in ASKS.values())
+
+
 def build_request(text: str) -> str:
     text = text.strip()
     if len(text) > MAX_CHARS:
         text = text[:MAX_CHARS] + "\n…(cut off)"
     kind = kind_of(text)
-    if kind == "error":
-        ask = "Explain this error in plain words: what went wrong and how to fix it. Be concrete."
-    elif kind == "code":
-        ask = "Explain briefly what this code does, and point out any bug or problem you see."
-    elif len(text.split()) <= 4:
-        ask = "Explain or define this, briefly."
-    else:
-        ask = "Explain this in plain words and summarise the key point."
+    ask = ASKS["word" if kind == "text" and len(text.split()) <= 4 else kind]
     fence = "```" if kind != "text" else '"""'
     return f"{ask}\n\n{fence}\n{text}\n{fence}"
 

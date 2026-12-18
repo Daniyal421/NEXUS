@@ -268,7 +268,11 @@ class Orchestrator:
         corrected = False
         nudged = False
         failure_checked = False
+        from nexus.ui.selection import is_selection_request
+
         needs_live_data = bool(self.selector.categories_for(text, include_recent=False) & LIVE_DATA_CATEGORIES) and not text.rstrip().endswith("?!")
+        if is_selection_request(text):  # SUPER+X: the highlighted text is the whole input
+            needs_live_data, tools = False, []
         reply = ""
 
         sentence_limit = s.config.voice.max_spoken_sentences if voice and not _WANTS_DETAIL.search(text) else 0

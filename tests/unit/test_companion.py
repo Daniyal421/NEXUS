@@ -443,6 +443,8 @@ def test_explain_selection_picks_the_right_request():
     req = build_request("x" * 7000)
     assert "cut off" in req and len(req) < 6300
     assert build_request("entropy").startswith("Explain or define")
+    from nexus.ui.selection import is_selection_request
+    assert is_selection_request(req) and not is_selection_request("explain how my disk is doing")
 
 
 def test_routine_summaries_work_for_every_trigger_type():
