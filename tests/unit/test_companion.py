@@ -750,3 +750,45 @@ def test_nya_is_not_said_twice_in_a_row():
     plain = [ChatMessage("user", "hi"), ChatMessage("assistant", "O-oh, hi!")]
     assert "nya" in _habit_note("femboy", said)
     assert _habit_note("femboy", plain) == "" and _habit_note("guy", said) == ""
+
+
+@pytest.mark.parametrize("raw,clean", [
+    ("Alright, pookie bear. I’ll just go quiet.", "Alright. I’ll just go quiet."),
+    ("Hey pookie bear! What's up?", "Hey! What's up?"),
+    ("Sure thing, babe.", "Sure thing."),
+    ("Yep, connected, nya~ Hehe.", "Yep, connected."),
+    ("*blushes* S-stop, it's done.", "Stop, it's done."),
+    ("Done~ Anything else?", "Done. Anything else?"),
+    ("Anytime, man. Got your back.", "Anytime, man. Got your back."),
+    ("I love Linux, and I love Hyprland.", "I love Linux, and I love Hyprland."),
+    ("Your photos are in ~/Pictures.", "Your photos are in ~/Pictures."),
+    ("Use **bold** and a*b*c, buy a T-shirt.", "Use **bold** and a*b*c, buy a T-shirt."),
+])
+def test_normal_mode_never_says_pet_names_or_cute_tics(raw, clean):
+    from nexus.core.orchestrator import scrub_cute
+
+    assert scrub_cute(raw, start=True) == clean
+
+
+def test_scrub_applies_to_streamed_replies_outside_cute_mode():
+    from nexus.core.events import EventType
+
+    async def go(personality):
+        s = make_services(FakeProvider(["Alright, pookie bear. I’ll just go quiet~ Hehe."]), general__personality=personality)
+        from nexus.core.orchestrator import Orchestrator
+
+        from nexus.tools.builtin import build_registry
+
+        o = Orchestrator(s, build_registry())
+        chunks = []
+        s.bus.subscribe(EventType.RESPONSE_CHUNK, lambda e: chunks.append(e.payload.get("text", "")))
+        from nexus.ai.provider import ChatMessage
+
+        reply, _ = await o._generate("m", [ChatMessage("user", "shut up")], None)
+        await asyncio.sleep(0.05)
+        return reply, "".join(chunks)
+
+    reply, shown = asyncio.run(go("guy"))
+    assert "pookie" not in (reply + shown).lower() and "hehe" not in (reply + shown).lower()
+    reply, _ = asyncio.run(go("femboy"))
+    assert "pookie" in reply  # cute mode is left alone

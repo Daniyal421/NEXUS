@@ -420,13 +420,27 @@ class Orchestrator:
         assert s.models
         reply = ""
         calls: list[ToolCall] = []
+        # Outside cute mode, pet names and cute tics are removed before anyone sees or hears
+        # them (text is held back to the next punctuation so words aren't split).
+        scrub = s.config.general.personality != "femboy"
+        held = ""
+        capped = False
         stream = s.models.provider.stream_chat(model, messages, tools=tools, options=s.models.options())
         try:
             async for chunk in stream:
                 if self._cancel.is_set():
                     raise asyncio.CancelledError
-                if chunk.text:
-                    piece = chunk.text
+                piece = chunk.text
+                if piece and scrub and not (reply + held + piece).lstrip().startswith(("{", "[", "<", "`")):
+                    held += piece
+                    m = None
+                    for m in _BREAK.finditer(held):
+                        pass
+                    if m is None:
+                        piece = ""
+                    else:
+                        piece, held = scrub_cute(held[:m.end()], start=not reply), held[m.end():]
+                if piece:
                     cut = _sentence_cut(reply + piece, sentence_limit) if sentence_limit and not reply.lstrip().startswith(("{", "[", "<")) else None
                     if cut is not None:
                         piece = (reply + piece)[:cut][len(reply):]
@@ -435,6 +449,7 @@ class Orchestrator:
                         await s.bus.publish(Event(EventType.RESPONSE_CHUNK, {"text": piece}))
                     if cut is not None:
                         log.debug("Spoken reply capped at %d sentences", sentence_limit)
+                        capped = True
                         break
                 calls.extend(chunk.tool_calls)
                 if chunk.done and chunk.stats:
@@ -443,6 +458,11 @@ class Orchestrator:
             closer = getattr(stream, "aclose", None)
             if closer:
                 await closer()
+        if held and not capped:
+            tail = scrub_cute(held, start=not reply)
+            if tail:
+                reply += tail
+                await s.bus.publish(Event(EventType.RESPONSE_CHUNK, {"text": tail}))
         if not calls and tools:
             recovered = recover_tool_calls(reply, {t["function"]["name"] for t in tools})
             if recovered:
@@ -648,6 +668,46 @@ def _is_context_overflow(exc: Exception) -> bool:
 
 
 _NYA = re.compile(r"\bnya+\b", re.I)
+_BREAK = re.compile(r"[.!?\u2026]+[)\]\"'\u201d\u2019]*\s+|\n")  # whole sentences
+
+_PETS = (r"pookie(?:[\s-]*bears?)?|cutie(?:[\s-]*pie)?|sweetie(?:[\s-]*pie)?|sweetheart|babe|baby\s*girl|baby|bae|bestie|"
+         r"hun|hon|honey(?:[\s-]*bunny)?|darling|dearie|dear|love|princess|pumpkin|sugar|kitten|cupcake|buttercup|"
+         r"snookums|boo|angel|cutiepie|lovebug|sunshine")
+_ALWAYS_PET = re.compile(r",?\s*\b(?:my\s+)?(?:pookie(?:[\s-]*bears?)?|cutie(?:[\s-]*pie)?|sweetie(?:[\s-]*pie)?|bestie|bae|"
+                         r"snookums|lovebug|cupcake|honey[\s-]*bunny|sweetheart|darling|dearie)\b", re.I)
+_ADDRESS = re.compile(rf"(,\s*|^\s*|(?<=[.!?])\s+|\b(?:hey|hi|hello|alright|okay|ok|sure|yes|yeah|yep|night|morning|thanks|aww)\s+)"
+                      rf"(?:my\s+)?(?:{_PETS})(?=\s*(?:[,.!?;:\u2014\u2026~]|$))", re.I)
+_TICS = re.compile(r"\b(?:nya+|mew+|(?:e?he){2,}h?|tee+[\s-]?hee+|uwu|owo|kya+|ufufu+|fufu+)\b(?:~+|[.!,](?!\S))?\s*|~+(?![/\w])|(?<![\w*])\*[a-z][a-z ]{1,38}\*(?![\w*])\s*", re.I)
+_STAMMER = re.compile(r"\b([A-Za-z])-(?=\1)", re.I)
+
+
+def scrub_cute(text: str, *, start: bool = False) -> str:
+    """Remove pet names ("pookie bear", "babe"…) and cute-mode tics ("nya", "hehe", "~",
+    "*blushes*", "s-stop") from a reply in a non-cute personality."""
+    if not (_ALWAYS_PET.search(text) or _ADDRESS.search(text) or _TICS.search(text) or _STAMMER.search(text)):
+        return text
+    lead = text[: len(text) - len(text.lstrip())]
+    out = re.sub(r"~+(?=\s+[A-Z])", ".", text)
+    out = _ALWAYS_PET.sub("", out)
+    out = _ADDRESS.sub(lambda m: m.group(1) if m.group(1).strip(" ,") else ("" if "," in m.group(1) else m.group(1)), out)
+    out = _TICS.sub("", out)
+    out = _STAMMER.sub("", out)
+    out = re.sub(r"\s+([,.!?;:])", r"\1", out)
+    out = re.sub(r"([,;:])(?=\s*[.!?])", "", out)
+    out = re.sub(r"^\s*[,.;:\u2026]+\s*", "", out)
+    out = re.sub(r"([.!?]\s+)[,.;:\u2026]+\s*", r"\1", out)
+    out = re.sub(r"[ \t]{2,}", " ", out)
+    if start:
+        out = out.lstrip()
+        out = out[:1].upper() + out[1:]
+    out = re.sub(r"([.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), out)
+    if text and not text[-1].isspace():  # the end of the reply: don't leave "connected,"
+        out = re.sub(r"[\s,;:]+$", ".", out) if re.search(r"[,;:]\s*$", out) else out.rstrip()
+    if not re.search(r"\w", out):
+        return ""
+    if not start:
+        out = out[:1].upper() + out[1:]
+    return (lead if not start else "") + out if out.strip() else ("" if start else (" " if text.endswith(" ") else ""))
 
 
 def _habit_note(personality: str, history: list[ChatMessage]) -> str:

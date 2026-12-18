@@ -50,7 +50,9 @@ EXTRACTION_PROMPT = """You decide what is worth remembering long-term about the 
 Remember only durable, reusable information: stated preferences, habits, tools/apps they use,
 their projects and decisions, frequently used folders, facts about their setup.
 Never remember: secrets, passwords, keys, tokens, one-off requests, small talk, things the assistant said,
-or anything already obvious from the request itself.
+or anything already obvious from the request itself. Also never remember: nicknames, pet names or
+terms of endearment, flirting or joking, how the user talks or the tone they use, moods or feelings
+of the moment, or status that changes (network, IP addresses, credits, battery, what's open or playing).
 Reply with JSON only: {"memories": [{"content": "<third-person fact, e.g. 'User prefers Zen Browser'>",
 "kind": "fact|preference|project", "project": "<project name or empty>", "importance": 0.0-1.0}]}
 Return {"memories": []} when nothing qualifies (the usual case)."""
