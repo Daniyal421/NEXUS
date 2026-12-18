@@ -255,6 +255,113 @@ class KokoroTTS:
         return await asyncio.to_thread(self._synth, text)
 
 
+class KittenTTS:
+    """Kitten TTS 2 Mini (KittenML, Apache-2.0, 82M params, int8 ONNX on the CPU, 24 kHz).
+    English voices eleanor, martha, serena, iris, grace, edith, diana, otis, vincent, max, danny,
+    blendable like Kokoro ("danny*0.5+serena*0.5"). The model files (~90 MB) are fetched from
+    Hugging Face on first use; words go through its CMU/misaki dictionary, espeak for the rest."""
+
+    REPO = "KittenML/kitten-tts-2-mini"
+    FILES = ("config.json", "vocab.json", "voices_en.npz", "kitten_tts_2_mini.onnx", "g2p/cmu_misaki_us.json")
+
+    def __init__(self, config: TTSConfig) -> None:
+        self.config = config
+        self._sess = None
+        self._voices: dict[str, Any] = {}
+        self.sample_rate = 24000
+
+    @property
+    def dir(self) -> Path:
+        return Path(self.config.kitten_dir).expanduser()
+
+    @property
+    def available(self) -> tuple[bool, str]:
+        if not self.config.enabled:
+            return False, "speech output disabled"
+        try:
+            import kokoro_onnx.tokenizer  # noqa: F401  (espeak phonemizer for unknown words)
+            import onnxruntime  # noqa: F401
+        except ImportError:
+            return False, "onnxruntime / kokoro-onnx not installed"
+        return True, f"kitten {self.config.kitten_voice}"
+
+    def _fetch(self) -> None:
+        missing = [f for f in self.FILES if not (self.dir / f).is_file()]
+        if missing:
+            from huggingface_hub import hf_hub_download
+
+            for f in missing:
+                log.info("Downloading Kitten TTS file %s", f)
+                hf_hub_download(self.REPO, f, local_dir=str(self.dir))
+
+    def _load(self):
+        import json
+
+        import onnxruntime as ort
+        from kokoro_onnx.tokenizer import Tokenizer
+
+        self._fetch()
+        self._vocab = json.loads((self.dir / "vocab.json").read_text())
+        self._dict = json.loads((self.dir / "g2p/cmu_misaki_us.json").read_text())
+        self._espeak = Tokenizer()
+        self._packs = np.load(self.dir / "voices_en.npz")
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = max(1, self.config.kokoro_threads)
+        return ort.InferenceSession(str(self.dir / "kitten_tts_2_mini.onnx"), opts, providers=["CPUExecutionProvider"])
+
+    async def load(self) -> None:
+        if self._sess is None:
+            self._sess = await asyncio.to_thread(self._load)
+            log.info("Kitten TTS voice %s loaded", self.config.kitten_voice)
+
+    def phonemes(self, text: str) -> str:
+        out: list[str] = []
+        for tok in re.findall(r"[A-Za-z']+|[0-9]+|[^\sA-Za-z0-9']", text):
+            w = tok.lower().strip("'")
+            if w in self._dict:
+                out.append(self._dict[w])
+            elif re.match(r"[A-Za-z0-9]", tok):
+                out.append(self._espeak.phonemize(tok, "en-us"))
+            elif out:
+                out[-1] += tok  # punctuation sticks to the word before it
+        return " ".join(out)
+
+    def _voice(self) -> np.ndarray:
+        spec = self.config.kitten_voice
+        if spec not in self._voices:
+            total = None
+            for name, w in parse_voice(spec):
+                pack = self._packs[name.lower()] * w
+                total = pack if total is None else total + pack
+            self._voices[spec] = total
+        return self._voices[spec]
+
+    def _synth_chunk(self, text: str, speed: float) -> np.ndarray:
+        ids = [self._vocab[c] for c in self.phonemes(text) if c in self._vocab][:500]
+        if not ids:
+            return np.zeros(0, np.float32)
+        style = self._voice()[min(len(ids), 509)][None].astype(np.float32)
+        out = self._sess.run(None, {"input_ids": np.array([[0, *ids, 0]], np.int64), "style": style,  # type: ignore[union-attr]
+                                    "speed": np.array([speed], np.float32)})[0]
+        return np.asarray(out, np.float32).reshape(-1)
+
+    def _synth(self, text: str) -> np.ndarray:
+        k = 2 ** (max(-6.0, min(6.0, self.config.pitch)) / 12)
+        speed = max(0.5, min(2.0, self.config.speed / k))
+        parts = re.split(r"(?<=[.!?…])\s+", text) if len(text) > 300 else [text]
+        audio = np.concatenate([self._synth_chunk(p, speed) for p in parts if p.strip()] or [np.zeros(0, np.float32)])
+        if abs(k - 1) > 1e-3 and len(audio) > 1:
+            audio = shift_pitch(audio, k)
+        return (np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)
+
+    async def synthesize(self, text: str) -> np.ndarray:
+        await self.load()
+        text = speakable(text)
+        if not text.strip():
+            return np.zeros(0, dtype=np.int16)
+        return await asyncio.to_thread(self._synth, text)
+
+
 class SupertonicTTS:
     """Supertonic 3 (Supertone, ~99M params, ONNX on the CPU): expressive, 44.1 kHz, and it
     renders <laugh>, <sigh> and <breath> as real sounds. Voices F1–F5, M1–M5."""
@@ -311,14 +418,20 @@ class SupertonicTTS:
 
 
 def make_tts(config: TTSConfig):
-    """The configured engine; Supertonic → Kokoro → Piper when one isn't set up."""
+    """The configured engine; Kitten/Supertonic → Kokoro → Piper when one isn't set up."""
+    if config.engine == "kitten":
+        kt = KittenTTS(config)
+        ok, why = kt.available
+        if ok:
+            return kt
+        log.warning("Kitten TTS unavailable (%s); using Kokoro", why)
     if config.engine == "supertonic":
         st = SupertonicTTS(config)
         ok, why = st.available
         if ok:
             return st
         log.warning("Supertonic unavailable (%s); using Kokoro", why)
-    if config.engine in ("kokoro", "supertonic"):
+    if config.engine in ("kokoro", "supertonic", "kitten"):
         k = KokoroTTS(config)
         ok, why = k.available
         if ok:

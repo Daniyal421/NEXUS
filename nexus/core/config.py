@@ -100,6 +100,9 @@ class TTSConfig:
     kokoro_threads: int = 6  # CPU threads for Kokoro and Supertonic
     # supertonic: Supertonic 3, expressive (real <laugh>/<sigh>), 44.1 kHz. Voices F1–F5, M1–M5.
     supertonic_voice: str = "F2"
+    # kitten: Kitten TTS 2 Mini (Apache-2.0, CPU, 24 kHz), voices blendable like Kokoro
+    kitten_voice: str = "danny*0.5+serena*0.5"
+    kitten_dir: str = "~/.local/share/nexus/voices/kitten-tts-2-mini"
     voice_path: str = "~/.local/share/nexus/voices/en_GB-alan-medium.onnx"
     speed: float = 1.0
     # Kokoro only: shift pitch (and the voice's resonance with it) in semitones, keeping the
@@ -285,8 +288,9 @@ class UIConfig:
 class ModeConfig:
     """A personality + voice preset you can switch to ("switch to normal mode")."""
     personality: str = "default"
-    engine: str = "supertonic"
+    engine: str = "kitten"
     supertonic_voice: str = "F1"
+    kitten_voice: str = "grace"
     kokoro_voice: str = "af_heart"  # used when engine = "kokoro"
     pitch: float = 0.0
     speed: float = 1.0
@@ -296,7 +300,7 @@ class ModeConfig:
 class ModesConfig:
     current: str = ""  # cute | normal ("" = neither preset applied yet)
     cute: ModeConfig = field(default_factory=lambda: ModeConfig(
-        "femboy", "supertonic", "F2", "af_heart*0.6+af_bella*0.3+am_puck*0.1", 1.0, 1.05))
+        "femboy", "kitten", "F2", "danny*0.5+serena*0.5", "af_heart*0.6+af_bella*0.3+am_puck*0.1", 0.0, 1.05))
     normal: ModeConfig = field(default_factory=ModeConfig)
 
 
@@ -464,8 +468,8 @@ def _validate(config: NexusConfig) -> None:
         raise ConfigError("vision.capture_permission must be ask, allow or deny")
     if config.ui.mode not in {"compact", "expanded", "floating"}:
         raise ConfigError("ui.mode must be compact, expanded or floating")
-    if config.voice.tts.engine not in {"supertonic", "kokoro", "piper"}:
-        raise ConfigError("voice.tts.engine must be supertonic, kokoro or piper")
+    if config.voice.tts.engine not in {"kitten", "supertonic", "kokoro", "piper"}:
+        raise ConfigError("voice.tts.engine must be kitten, supertonic, kokoro or piper")
     if config.voice.ack not in {"chime", "voice", "none"}:
         raise ConfigError("voice.ack must be chime, voice or none")
     if config.ui.frontend not in {"shell", "window"}:

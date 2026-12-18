@@ -50,13 +50,13 @@ async def switch(s: "Services", name: str) -> str:
     s.config.general.personality = preset.personality
     tts = s.config.voice.tts
     engine_changed = tts.engine != preset.engine
-    tts.engine, tts.supertonic_voice = preset.engine, preset.supertonic_voice
+    tts.engine, tts.supertonic_voice, tts.kitten_voice = preset.engine, preset.supertonic_voice, preset.kitten_voice
     tts.kokoro_voice, tts.pitch, tts.speed = preset.kokoro_voice, preset.pitch, preset.speed
     s.config.modes.current = name
     try:
         await asyncio.to_thread(save_user_settings, {
             "general": {"personality": preset.personality},
-            "voice": {"tts": {"engine": preset.engine, "supertonic_voice": preset.supertonic_voice,
+            "voice": {"tts": {"engine": preset.engine, "supertonic_voice": preset.supertonic_voice, "kitten_voice": preset.kitten_voice,
                               "kokoro_voice": preset.kokoro_voice, "pitch": preset.pitch, "speed": preset.speed}},
             "modes": {"current": name},
         }, s.config.paths.config_file)

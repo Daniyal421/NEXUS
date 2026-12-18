@@ -546,8 +546,8 @@ def test_switching_mode_changes_personality_and_voice_together(tmp_path):
 
     first = asyncio.run(go())
     assert first == ("default", "af_heart", 0.0) and s.config.voice.tts.supertonic_voice == "F2"
-    assert s.config.general.personality == "femboy" and s.config.voice.tts.pitch == 1.0
-    assert s.config.voice.tts.engine == "supertonic"
+    assert s.config.general.personality == "femboy" and s.config.voice.tts.pitch == 0.0
+    assert s.config.voice.tts.engine == "kitten" and s.config.voice.tts.kitten_voice == "danny*0.5+serena*0.5"
     assert modes.current(s) == "cute" and seen == ["normal", "cute"]
     assert 'current = "cute"' in s.config.paths.config_file.read_text()
 
@@ -619,3 +619,29 @@ def test_slow_welcome_back_is_not_cut_off_by_the_event_bus():
         return spoken
 
     assert asyncio.run(go()) == ["welcome"]
+
+
+def test_kitten_phonemes_and_blends(tmp_path):
+    """Kitten TTS: dictionary words, espeak for unknown ones, punctuation kept, voice blends."""
+    import json
+
+    import numpy as np
+    import pytest
+
+    pytest.importorskip("kokoro_onnx")
+    from nexus.core.config import TTSConfig
+    from nexus.voice.tts import KittenTTS
+
+    (tmp_path / "g2p").mkdir()
+    (tmp_path / "g2p/cmu_misaki_us.json").write_text(json.dumps({"okay": "ˌOkˈA", "open": "ˈOpən"}))
+    k = KittenTTS(TTSConfig(engine="kitten", kitten_voice="danny*1+serena*3", kitten_dir=str(tmp_path)))
+    k._dict = json.loads((tmp_path / "g2p/cmu_misaki_us.json").read_text())
+
+    class Esp:
+        def phonemize(self, word, lang):
+            return f"<{word}>"
+
+    k._espeak = Esp()
+    assert k.phonemes("Okay! It's open.") == "ˌOkˈA! <It's> ˈOpən."
+    k._packs = {"danny": np.ones((510, 256)), "serena": np.zeros((510, 256))}
+    assert np.allclose(k._voice(), 0.25)
