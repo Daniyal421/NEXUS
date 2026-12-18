@@ -504,3 +504,17 @@ def test_voice_blends_and_emoticons():
     assert parse_voice("bm_george") == [("bm_george", 1.0)]
     assert speakable("Yay, downloads is open :3 >w< ehe~") == "Yay, downloads is open ehe"
     assert "A feel for the tone" in PERSONALITIES["femboy"]  # proactive phrasing splits on this
+
+
+def test_pitch_shift_keeps_length_proportional():
+    import numpy as np
+
+    from nexus.voice.tts import shift_pitch
+
+    sr = 24000
+    tone = np.sin(2 * np.pi * 200 * np.arange(sr) / sr).astype(np.float32)
+    up = shift_pitch(tone, 2 ** (2.5 / 12))
+    assert abs(len(up) - sr / 2 ** (2.5 / 12)) < 2
+    # the tone now sits ~2.5 semitones higher
+    freq = np.argmax(np.abs(np.fft.rfft(up))) * sr / len(up)
+    assert 220 < freq < 240

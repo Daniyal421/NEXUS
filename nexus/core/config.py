@@ -100,6 +100,9 @@ class TTSConfig:
     kokoro_threads: int = 6
     voice_path: str = "~/.local/share/nexus/voices/en_GB-alan-medium.onnx"
     speed: float = 1.0
+    # Kokoro only: shift pitch (and the voice's resonance with it) in semitones, keeping the
+    # pace. Positive values sound lighter/smaller, e.g. 2.5; negative sounds bigger.
+    pitch: float = 0.0
     volume: float = 1.0
 
 

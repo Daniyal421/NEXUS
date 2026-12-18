@@ -38,6 +38,16 @@ def parse_voice(spec: str) -> list[tuple[str, float]]:
     return [(n, w / total) for n, w in parts]
 
 
+def shift_pitch(audio: np.ndarray, k: float) -> np.ndarray:
+    """Resample by 1/k (plays k× faster/higher). Low-passes first when raising pitch so the
+    top of the spectrum doesn't fold back as hiss."""
+    if k > 1:
+        n = max(3, int(round(k * 2)) | 1)
+        audio = np.convolve(audio, np.hanning(n + 2)[1:-1] / np.hanning(n + 2)[1:-1].sum(), "same")
+    out_len = max(1, int(len(audio) / k))
+    return np.interp(np.linspace(0, len(audio) - 1, out_len), np.arange(len(audio)), audio).astype(np.float32)
+
+
 def speakable(text: str) -> str:
     """Strip markdown/code/URLs so the voice doesn't read syntax aloud."""
     text = re.sub(r"```.*?```", " (code omitted) ", text, flags=re.S)
@@ -187,7 +197,13 @@ class KokoroTTS:
         return self._blend
 
     def _synth(self, text: str) -> np.ndarray:
-        audio, sr = self._k.create(text, voice=self._voice(), speed=max(0.5, min(2.0, self.config.speed)), lang=self.lang)  # type: ignore[union-attr]
+        # Pitch: synthesise slower by k, then play back k× faster → same pace, pitch and
+        # formants up by k (a smaller-sounding voice). Plain resampling, no extra deps.
+        k = 2 ** (max(-6.0, min(6.0, getattr(self.config, "pitch", 0.0))) / 12)
+        speed = max(0.5, min(2.0, self.config.speed / k))
+        audio, sr = self._k.create(text, voice=self._voice(), speed=speed, lang=self.lang)  # type: ignore[union-attr]
+        if abs(k - 1) > 1e-3 and len(audio) > 1:
+            audio = shift_pitch(np.asarray(audio, dtype=np.float32), k)
         self.sample_rate = sr
         return (np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)
 
