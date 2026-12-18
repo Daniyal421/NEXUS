@@ -445,8 +445,12 @@ def cloud_speakable(text: str) -> str:
     return " ".join(text.replace(TAG, "").split())
 
 
+KEY_FILE = Path("~/.config/nexus/secrets/elevenlabs.key")  # private (0600), outside the code and git
+
+
 def elevenlabs_key() -> str:
-    """The API key from the desktop keyring, else $ELEVENLABS_API_KEY. Never from config or logs."""
+    """The API key from the desktop keyring, else the private key file, else $ELEVENLABS_API_KEY.
+    Never from config.toml, and never logged."""
     import os
     import subprocess
 
@@ -456,6 +460,16 @@ def elevenlabs_key() -> str:
         if r.returncode == 0 and r.stdout.strip():
             return r.stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
+        pass
+    f = KEY_FILE.expanduser()
+    try:
+        if f.is_file():
+            if f.stat().st_mode & 0o077:
+                f.chmod(0o600)  # only you may read it
+            key = f.read_text().strip()
+            if key and not key.startswith("#"):
+                return key.splitlines()[0].strip()
+    except OSError:
         pass
     return os.environ.get("ELEVENLABS_API_KEY", "").strip()
 
