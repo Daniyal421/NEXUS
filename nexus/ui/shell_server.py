@@ -297,6 +297,8 @@ class ShellServer:
             "voiceRunning": rt.voice is not None,
             "island": bool(self._islands),
             "mode": modes.current(s),
+            "timers": self._timer_items(),
+            "micMuted": bool(getattr(s.extras.get("mic"), "muted", False)),
             "islandEnabled": ui.island,
             "voice": rt.voice.mode if rt.voice else "off",
             "voiceEnabled": voice_cfg.enabled,
@@ -314,6 +316,13 @@ class ShellServer:
             "version": _version(),
             "configFile": str(s.config.paths.config_file),
         })
+
+    def _timer_items(self) -> list[dict[str, Any]]:
+        timers = self.rt.services.extras.get("timers")
+        if timers is None:
+            return []
+        return [{"id": t.id, "label": t.label or ("Focus" if t.kind == "focus" else "Timer"), "kind": t.kind,
+                 "ends_at": round(t.ends_at * 1000), "seconds": t.seconds} for t in timers.list()]
 
     # ── bus → shell ──────────────────────────────────────────────────────
     def _on_event(self, e: Event) -> None:
@@ -339,6 +348,10 @@ class ShellServer:
             return {"t": "state", "state": p.get("state", "idle"), "detail": str(p.get("detail", ""))[:200]}
         if t == "assistant.mode":
             return {"t": "mode", "mode": p.get("mode", "")}
+        if t == "timers.changed":
+            return {"t": "timers", "items": p.get("items", [])}
+        if t == "mic.muted":
+            return {"t": "mic", "muted": bool(p.get("muted")), "volume": p.get("volume", 0)}
         if t == "voice.mode":
             return {"t": "voice", "mode": p.get("mode", "off"), "running": self.rt.voice is not None}
         if t == EventType.USER_REQUEST:

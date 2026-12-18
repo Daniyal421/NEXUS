@@ -20,6 +20,7 @@ MODULES = [
     "nexus.tools.memory_tools",
     "nexus.tools.vision_tools",
     "nexus.tools.automation_tools",
+    "nexus.tools.productivity",
 ]
 
 

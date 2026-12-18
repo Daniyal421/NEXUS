@@ -195,6 +195,21 @@ CATALOG: list[dict] = [
         ],
     },
     {
+        "section": "Timers, focus, to-dos & maths",
+        "icon": "\uf2f2",
+        "items": [
+            ("set a tea timer for 3 minutes  /  90 second timer", "Rings to the second: says it and notifies. The last minute counts down on the island.", ["set_timer"], ""),
+            ("how long is left on my timer?  /  cancel the pasta timer", "Lists or stops timers.", ["list_timers", "cancel_timer"], ""),
+            ("focus mode for 45 minutes  /  stop focus mode", "Silences small talk, NEXUS notifications and Do Not Disturb, then tells you when it's over.", ["focus_mode"], ""),
+            ("add buy milk and email Sam to my to-do list", "A simple to-do list; open items come up in the morning briefing.", ["add_todo"], ""),
+            ("what's on my to-do list?  /  tick off buy milk", "Read, tick off or remove to-dos.", ["list_todos", "complete_todo"], ""),
+            ("what's 17.5% of 2340?  /  sqrt(2) times 40", "Exact maths, never guessed.", ["calculate"], ""),
+            ("convert 5 miles to km  /  72 fahrenheit in celsius", "Length, weight, volume, temperature, data sizes, speed, time, area, energy.", ["convert_units"], ""),
+            ("is my mic muted?  /  unmute my microphone  /  set the mic to 60%", "The system microphone; NEXUS also warns you when it gets muted.", ["microphone"], ""),
+            ("how many voice credits do I have left?", "ElevenLabs characters left this month; it switches to the local voice before they run out.", ["voice_credits"], ""),
+        ],
+    },
+    {
         "section": "Reminders & routines",
         "icon": "\uf017",
         "items": [

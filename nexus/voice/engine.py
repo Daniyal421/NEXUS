@@ -226,7 +226,9 @@ class VoiceEngine:
         while True:
             frame = await self.capture.read()
             now = time.monotonic()
-            if now - self._last_level_pub > 0.05:
+            # The UI only shows the mic level while capturing a request; streaming room noise
+            # the rest of the time kept both shells redrawing ~20×/s for nothing.
+            if self.mode != "sleep" and now - self._last_level_pub > 0.05:
                 self._last_level_pub = now
                 await self.s.bus.publish(Event("voice.level", {"source": "mic", "level": round(self.capture.level, 3), "speech": self.segmenter.active}, source="voice"))
 

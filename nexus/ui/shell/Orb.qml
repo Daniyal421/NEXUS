@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 
 // NEXUS's presence dot. Breathes while waiting for the wake word, swells with
 // your voice while listening, orbits while thinking, greys out when offline.
@@ -14,12 +15,19 @@ Item {
     readonly property bool thinking: Backend.working && !Backend.listening && !Backend.speaking
     readonly property real level: Backend.listening ? Backend.micLevel : (Backend.speaking ? Backend.ttsLevel : 0)
 
+    // false while its window is hidden: a running animation anywhere makes every shown
+    // NEXUS window redraw at the monitor's refresh rate
+    property bool live: QsWindow.window ? QsWindow.window.visible : false
     property real breath: 0
-    SequentialAnimation on breath {
-        running: !orb.offline && !orb.voiceOff && !Backend.working && !Backend.listening && Theme.motion > 0.5
+    // Only while it can be seen: a running animation keeps the window redrawing at the
+    // monitor's refresh rate. A standalone animation (not "SequentialAnimation on breath":
+    // that form kept ticking after `running` turned false, ~6% CPU with nothing on screen).
+    SequentialAnimation {
+        running: orb.live && orb.visible && !orb.offline && !orb.voiceOff && !Backend.working && !Backend.listening && Theme.motion > 0.5
         loops: Animation.Infinite
-        NumberAnimation { from: 0; to: 1; duration: 1800; easing.type: Easing.InOutSine }
-        NumberAnimation { from: 1; to: 0; duration: 1800; easing.type: Easing.InOutSine }
+        onRunningChanged: if (!running) orb.breath = 0
+        NumberAnimation { target: orb; property: "breath"; from: 0; to: 1; duration: 1800; easing.type: Easing.InOutSine }
+        NumberAnimation { target: orb; property: "breath"; from: 1; to: 0; duration: 1800; easing.type: Easing.InOutSine }
     }
 
     // soft halo
@@ -68,7 +76,7 @@ Item {
             ctx.stroke();
         }
         RotationAnimation on rotation {
-            running: arc.visible
+            running: arc.visible && orb.live
             from: 0; to: 360
             duration: 900
             loops: Animation.Infinite

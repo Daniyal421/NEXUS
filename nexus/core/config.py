@@ -109,6 +109,8 @@ class TTSConfig:
     elevenlabs_voice_id: str = ""
     elevenlabs_model: str = "eleven_v3"  # v3 acts out [shy], [giggles], [sighs]…
     local_fallback: str = "kitten"
+    elevenlabs_monthly_chars: int = 10000  # your plan's characters/month (used when the key can't read usage)
+    elevenlabs_reserve_chars: int = 300  # switch to the local voice when fewer than this are left
     voice_path: str = "~/.local/share/nexus/voices/en_GB-alan-medium.onnx"
     speed: float = 1.0
     # Kokoro only: shift pitch (and the voice's resonance with it) in semitones, keeping the
@@ -221,6 +223,8 @@ class ProactiveConfig:
     phrase_with_model: bool = True  # say it in its own words (falls back to a template)
     battery_warn_percent: list[int] = field(default_factory=lambda: [20, 10, 5])
     disk_warn_percent: int = 92
+    hot_cpu_celsius: int = 92  # warn when the CPU stays at least this hot for ~4 min
+    memory_warn_percent: int = 94  # warn when this much RAM is in use
     reminders: bool = True  # speak reminders, not just a desktop notification
     welcome_back_minutes: int = 20  # away this long → "welcome back" + what you missed (0 = off)
     morning_briefing: bool = True  # first time you're around each morning

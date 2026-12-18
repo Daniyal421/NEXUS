@@ -20,6 +20,8 @@ Singleton {
     property string wakeWord: "nexus"
     property bool wakeEnabled: true
     property string model: ""
+    property var timers: []                // running timers/focus, soonest first
+    property bool micMuted: false          // the system microphone is muted
     property var models: []
     property string accent: ""
     property bool adaptiveColors: true
@@ -151,6 +153,8 @@ Singleton {
             adaptiveColors = m.adaptiveColors !== false;
             islandPresent = !!m.island;
             mode = m.mode || "";
+            timers = m.timers || [];
+            micMuted = m.micMuted === true;
             reduceMotion = !!m.reduceMotion;
             position = m.position || "top-right";
             version = m.version || "";
@@ -284,6 +288,13 @@ Singleton {
             break;
         case "mode":
             mode = m.mode || "";
+            break;
+        case "timers":
+            timers = m.items || [];
+            break;
+        case "mic":
+            micMuted = m.muted === true;
+            if (micMuted) showToast("Your microphone is muted, so I can't hear you");
             break;
         }
     }

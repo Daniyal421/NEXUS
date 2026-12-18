@@ -174,6 +174,20 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 | look up the latest Hyprland release | Searches the web (DuckDuckGo) and answers. *Asks: Asks first (your query goes to the internet).* |
 | summarise https://example.com/article | Downloads and reads a page. *Asks: Asks first (contacts that site).* |
 
+## Timers, focus, to-dos & maths
+
+| Say | What happens |
+|---|---|
+| set a tea timer for 3 minutes  /  90 second timer | Rings to the second: says it and notifies. The last minute counts down on the island. |
+| how long is left on my timer?  /  cancel the pasta timer | Lists or stops timers. |
+| focus mode for 45 minutes  /  stop focus mode | Silences small talk, NEXUS notifications and Do Not Disturb, then tells you when it's over. |
+| add buy milk and email Sam to my to-do list | A simple to-do list; open items come up in the morning briefing. |
+| what's on my to-do list?  /  tick off buy milk | Read, tick off or remove to-dos. |
+| what's 17.5% of 2340?  /  sqrt(2) times 40 | Exact maths, never guessed. |
+| convert 5 miles to km  /  72 fahrenheit in celsius | Length, weight, volume, temperature, data sizes, speed, time, area, energy. |
+| is my mic muted?  /  unmute my microphone  /  set the mic to 60% | The system microphone; NEXUS also warns you when it gets muted. |
+| how many voice credits do I have left? | ElevenLabs characters left this month; it switches to the local voice before they run out. |
+
 ## Reminders & routines
 
 | Say | What happens |

@@ -304,6 +304,7 @@ class KittenTTS:
         self._vocab = json.loads((self.dir / "vocab.json").read_text())
         self._dict = json.loads((self.dir / "g2p/cmu_misaki_us.json").read_text())
         self._espeak = Tokenizer()
+        logging.getLogger("phonemizer").setLevel(logging.ERROR)  # "words count mismatch" noise
         self._packs = np.load(self.dir / "voices_en.npz")
         opts = ort.SessionOptions()
         opts.intra_op_num_threads = max(1, self.config.kokoro_threads)
@@ -490,6 +491,9 @@ class ElevenLabsTTS:
         self._key = ""
         self._client = None
         self._paused_until = 0.0
+        self._credits: dict | None = None
+        self._credits_at = 0.0
+        self._warned_low = False
         self.local = make_tts(dataclasses.replace(config, engine=config.local_fallback or "kitten"))
 
     @property
@@ -507,9 +511,82 @@ class ElevenLabsTTS:
 
         if self._client is None:
             self._key = await asyncio.to_thread(elevenlabs_key)
-            self._client = httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=4.0))
+            # short keep-alive: a pooled connection that went stale between replies used to hang a request
+            self._client = httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=4.0),
+                                             limits=httpx.Limits(keepalive_expiry=15.0))
             log.info("ElevenLabs cloud voice enabled (fallback: %s)", type(self.local).__name__)
         await self.local.load()
+
+    # ── credits ──────────────────────────────────────────────────────────
+    @property
+    def _usage_path(self) -> Path:
+        import os
+
+        base = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+        return base / "nexus" / "elevenlabs_usage.json"
+
+    def _local_usage(self) -> dict:
+        import json
+        from datetime import date
+
+        month = date.today().strftime("%Y-%m")
+        try:
+            data = json.loads(self._usage_path.read_text())
+        except (OSError, ValueError):
+            data = {}
+        return data if data.get("month") == month else {"month": month, "chars": 0}
+
+    def _count(self, n: int, absolute: bool = False) -> None:
+        import json
+
+        data = self._local_usage()
+        data["chars"] = n if absolute else int(data.get("chars", 0)) + n
+        try:
+            self._usage_path.parent.mkdir(parents=True, exist_ok=True)
+            self._usage_path.write_text(json.dumps(data))
+        except OSError:
+            pass
+        if self._credits and not absolute:
+            self._credits["used"] += n
+
+    async def credits(self, refresh: bool = False) -> dict:
+        """{'used', 'limit', 'left', 'resets' (epoch or None), 'source': 'elevenlabs'|'estimate'}."""
+        import time
+
+        await self.load()
+        if self._credits and not refresh and time.monotonic() - self._credits_at < 900:
+            c = dict(self._credits)
+        else:
+            c = None
+            for _attempt in range(2):  # a stale pooled connection fails fast; the retry opens a fresh one
+                try:
+                    r = await self._client.get("https://api.elevenlabs.io/v1/user/subscription",  # type: ignore[union-attr]
+                                               headers={"xi-api-key": self._key}, timeout=5.0)
+                except Exception:
+                    continue
+                if r.status_code == 200:
+                    d = r.json()
+                    c = {"used": int(d.get("character_count", 0)), "limit": int(d.get("character_limit", 0)),
+                         "resets": d.get("next_character_count_reset_unix"), "source": "elevenlabs"}
+                    self._count(c["used"], absolute=True)  # keep the offline estimate honest
+                break
+            if c is None:  # key without the user_read permission, or offline: count locally
+                c = {"used": int(self._local_usage().get("chars", 0)), "limit": self.config.elevenlabs_monthly_chars,
+                     "resets": None, "source": "estimate"}
+            self._credits, self._credits_at = dict(c), time.monotonic()
+        c["left"] = max(0, c["limit"] - c["used"])
+        return c
+
+    async def _low_on_credits(self, need: int) -> bool:
+        try:
+            c = await self.credits()
+        except Exception:
+            return False
+        low = c["left"] < need + self.config.elevenlabs_reserve_chars
+        if low and not self._warned_low:
+            self._warned_low = True
+            log.warning("ElevenLabs credits nearly used up (%d left); speaking with the local voice", c["left"])
+        return low
 
     async def _local(self, text: str) -> np.ndarray:
         audio = await self.local.synthesize(text)
@@ -528,7 +605,7 @@ class ElevenLabsTTS:
         spoken = cloud_speakable(text)
         if not re.sub(r"\[\w+\]", "", spoken).strip():
             return np.zeros(0, dtype=np.int16)
-        if time.monotonic() < self._paused_until or contains_secret(text):
+        if time.monotonic() < self._paused_until or contains_secret(text) or await self._low_on_credits(len(spoken)):
             return await self._local(text)
         try:
             r = await self._client.post(  # type: ignore[union-attr]
@@ -545,6 +622,7 @@ class ElevenLabsTTS:
                         r.status_code, r.text[:120].replace(self._key, "***") if self._key else r.text[:120], wait // 60)
             self._paused_until = time.monotonic() + wait
             return await self._local(text)
+        self._count(len(spoken))
         audio = np.frombuffer(r.content[: len(r.content) // 2 * 2], dtype="<i2").astype(np.int16)
         vol = max(0.0, min(2.0, self.config.volume))
         return audio if abs(vol - 1) < 1e-3 else np.clip(audio * vol, -32768, 32767).astype(np.int16)

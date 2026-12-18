@@ -74,7 +74,7 @@ Rectangle {
             font.weight: Font.DemiBold
 
             SequentialAnimation on opacity {
-                running: Backend.working && !Backend.approval && Theme.motion > 0.5
+                running: labelText.visible && Backend.working && !Backend.approval && Theme.motion > 0.5
                 loops: Animation.Infinite
                 NumberAnimation { to: 0.55; duration: 700; easing.type: Easing.InOutSine }
                 NumberAnimation { to: 1; duration: 700; easing.type: Easing.InOutSine }

@@ -689,6 +689,8 @@ def test_elevenlabs_sends_tags_and_falls_back_locally(monkeypatch):
     sent = []
 
     def ok(request):
+        if request.method == "GET":
+            return httpx.Response(401)
         sent.append((request.url.path, request.headers["xi-api-key"], json.loads(request.content)))
         return httpx.Response(200, content=np.arange(4, dtype="<i2").tobytes())
 
@@ -703,7 +705,7 @@ def test_elevenlabs_sends_tags_and_falls_back_locally(monkeypatch):
     assert len(sent) == 1 and len(local) == 1
 
     # out of credits → local voice, and the cloud is left alone for a while
-    el2, local2 = _eleven(monkeypatch, lambda r: httpx.Response(402, text="quota exceeded"))
+    el2, local2 = _eleven(monkeypatch, lambda r: httpx.Response(401 if r.method == "GET" else 402, text="quota exceeded"))
     asyncio.run(el2.synthesize("One."))
     asyncio.run(el2.synthesize("Two."))
     assert local2 == ["One.", "Two."] and el2._paused_until > 0

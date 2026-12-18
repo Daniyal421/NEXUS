@@ -146,6 +146,18 @@ class NexusRuntime:
             s.extras["proactive"] = proactive
         except Exception:
             log.exception("Companion features failed to start")
+        try:
+            from nexus.companion.timers import Timers
+            from nexus.voice.mic_watch import MicWatcher
+
+            timers = Timers(s)
+            await timers.start()
+            s.extras["timers"] = timers
+            mic = MicWatcher(s)
+            await mic.start()
+            s.extras["mic"] = mic
+        except Exception:
+            log.exception("Timers / microphone watcher failed to start")
 
     async def start_voice(self) -> bool:
         from nexus.voice.engine import VoiceEngine
@@ -209,7 +221,7 @@ class NexusRuntime:
         await s.bus.publish(Event(EventType.APP_STOPPING))
         await self.orchestrator.cancel("shutting down")
         await self.stop_voice()
-        for key in ("proactive", "listener", "activity"):
+        for key in ("proactive", "listener", "activity", "timers", "mic"):
             part = s.extras.pop(key, None)
             if part is not None:
                 try:

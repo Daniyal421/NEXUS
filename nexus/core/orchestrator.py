@@ -46,7 +46,8 @@ _NEEDS_TOOL = (
     "SYSTEM CHECK: this request needs real information from or an action on the computer, "
     "and you answered without using a tool. Call the appropriate tool now. Do not answer from memory or guess."
 )
-LIVE_DATA_CATEGORIES = {"system", "desktop", "filesystem", "vision", "development", "automation", "terminal", "browser"}
+LIVE_DATA_CATEGORIES = {"system", "desktop", "filesystem", "vision", "development", "automation", "terminal", "browser",
+                        "productivity"}
 
 _ACKNOWLEDGES_FAILURE = re.compile(
     r"\b(not|n't|couldn't|could not|failed|fail|unable|error|didn't|wasn't|isn't|but|however|sign in|log in|"
@@ -233,6 +234,13 @@ class Orchestrator:
                 await s.store.call(self.conversation.record_turn, text, reply, [])
                 return TurnResult(reply, task_id, ok=ok, tools=[{"tool": "routine", "ok": ok, "summary": summary[:200]}])
 
+        # Obvious single-step requests (timers, to-dos, maths, units, mic, credits) skip tool choosing.
+        from nexus.core import fast_intents as _fast
+
+        intent = _fast.parse(text) if modality != "automation" else None
+        if intent and intent.tool in {t.name for t in self.registry.available(s, set(s.config.tools.disabled))}:
+            return await self._fast_turn(text, intent, modality, task_id)
+
         memories: list[str] = []
         if s.memory:
             try:
@@ -363,6 +371,38 @@ class Orchestrator:
 
         ok = not executed or any(e["ok"] for e in executed)
         return TurnResult(reply, task_id, ok=ok, tools=executed)
+
+    async def _fast_turn(self, text: str, intent, modality: str, task_id: str | None) -> TurnResult:
+        from nexus.core import fast_intents as _fast
+
+        s = self.s
+        voice = modality == "voice"
+        if task_id and s.tasks:
+            await s.tasks.set_state(task_id, TaskState.RUNNING)
+        await s.state.set_state(AssistantState.EXECUTING)
+        ctx = ToolContext(services=s, cancel=self._cancel, trace_id=current_trace.get() or "", task_id=task_id)
+        res = await self.executor.execute(ToolCall(intent.tool, intent.args), ctx)
+        log.info("Fast path: %s %s -> %s", intent.tool, intent.args, "ok" if res.ok else "failed")
+        result = res.summary if res.ok else f"FAILED: {res.error or res.summary}"
+        reply = ""
+        if s.models is not None:
+            try:
+                await s.state.set_state(AssistantState.THINKING)
+                system = build_system_prompt(personality=s.config.general.personality, extra=s.config.ai.system_prompt_extra,
+                                             tools_available=False, voice=voice)
+                msgs = [ChatMessage("system", system), ChatMessage("user", text),
+                        ChatMessage("system", _fast.PHRASE.format(result=result[:1500]))]
+                limit = s.config.voice.max_spoken_sentences if voice else 0
+                reply, _ = await self._generate(s.models.active, msgs, None, limit)
+                reply = _clean(reply)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                log.warning("Couldn't phrase the fast-path result: %s", exc)
+        if not reply.strip():
+            reply = res.summary if res.ok else f"That didn't work: {res.error or res.summary}"
+        await s.store.call(self.conversation.record_turn, text, reply, [])
+        return TurnResult(reply, task_id, ok=res.ok, tools=[{"tool": intent.tool, "ok": res.ok, "summary": res.summary}])
 
     async def _generate(self, model: str, messages: list[ChatMessage], tools: list[dict] | None,
                         sentence_limit: int = 0) -> tuple[str, list[ToolCall]]:
@@ -601,5 +641,5 @@ def _is_context_overflow(exc: Exception) -> bool:
 
 def _clean(text: str) -> str:
     text = re.sub(r"<think>.*?</think>", "", text, flags=re.S)
-    text = re.sub("[\U0001F300-\U0001FAFF\u2600-\u27BF]\uFE0F?", "", text)  # the persona has no emoji
+    text = re.sub("[\U0001F1E6-\U0001F1FF\U0001F300-\U0001FAFF\u2600-\u27BF]\uFE0F?", "", text)  # the persona has no emoji (flags too)
     return re.sub(r"[ \t]+([.,!?])", r"\1", text).strip()

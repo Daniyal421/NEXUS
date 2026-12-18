@@ -89,10 +89,12 @@ class NotificationListener:
                 self._proc = await asyncio.create_subprocess_exec(
                     "busctl", "--user", "monitor", "--json=short", "--match", MATCH,
                     stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+                    limit=32 * 1024 * 1024,  # notifications with images (album art) are huge single lines
                 )
                 assert self._proc.stdout
                 log.info("Listening for desktop notifications")
                 async for raw in self._proc.stdout:
+                    backoff = 2.0
                     seen = parse(raw.decode("utf-8", "replace"))
                     if seen is None or seen.app.casefold() in ("nexus", "nexus test"):
                         continue
@@ -105,6 +107,8 @@ class NotificationListener:
                 raise
             except Exception as exc:
                 log.warning("Notification listener stopped: %s", exc)
+                if self._proc and self._proc.returncode is None:
+                    self._proc.kill()
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 60)
 

@@ -51,6 +51,8 @@ Every key below is read by the code; there are no placeholder settings.
 | `wakeword.keyword`, `aliases` | `nexus` + common mishearings | Words that wake NEXUS |
 | `stt.executable`, `model_path`, `language`, `threads` | whisper.cpp `base.en` | A `whisper-server` is started next to `whisper-cli` on a random localhost port. The CLI is the fallback |
 | `tts.engine` | `kokoro` | `kokoro`: natural neural voice (Kokoro-82M, about 0.4 s for a short sentence on the CPU). `piper`: robotic but instant. Kokoro falls back to Piper when its files are missing |
+| `tts.elevenlabs_monthly_chars` | 10000 | Your plan's characters per month; used for the estimate when the key can't read usage |
+| `tts.elevenlabs_reserve_chars` | 300 | Switch to the local voice when fewer characters than this are left |
 | `tts.kokoro_voice` | `bm_george` | British: `bm_george` `bm_lewis` `bm_daniel` `bm_fable` `bf_emma` `bf_isabella` `bf_alice` `bf_lily`; American: `am_michael` `am_adam` `am_puck` `af_heart` `af_bella` … Blend voices with weights: `af_heart*0.7+am_puck*0.3` (a light, androgynous voice) |
 | `tts.engine` | `kokoro` | `elevenlabs` (OPTIONAL cloud voice: spoken replies are sent to ElevenLabs; set `tts.elevenlabs_voice_id`, put the key in `~/.config/nexus/secrets/elevenlabs.key` (only you can read it) or the keyring (`secret-tool store --label="NEXUS ElevenLabs" service nexus account elevenlabs`); never sends text that looks like a secret; falls back to `tts.local_fallback` offline or out of credits), `kitten` (Kitten TTS 2 Mini, Apache-2.0, ~90 MB fetched on first use; `tts.kitten_voice` takes eleanor, martha, serena, iris, grace, edith, diana, otis, vincent, max, danny or a blend like `danny*0.5+serena*0.5`), `supertonic` (Supertonic 3: expressive, real laughs and sighs for “hehe” and “*sigh*”, voices `F1`–`F5`, `M1`–`M5` via `tts.supertonic_voice`; ~390 MB download on first use), `kokoro` or `piper`. Falls back to Kokoro, then Piper |
 | `tts.pitch` | 0 | Kokoro only: shift the voice up or down in semitones at the same pace; higher sounds lighter and smaller (e.g. `2.5`) |
@@ -119,6 +121,8 @@ quiet hours and "be quiet for an hour", but never through mute.
 | `phrase_with_model` | `true` | Say it in its own words (≈1 s). Reminders, calendar, jobs and messages are always exact |
 | `battery_warn_percent` | `[20, 10, 5]` | Once per level while discharging; reset when you plug in |
 | `disk_warn_percent` | 92 | Once a day |
+| `hot_cpu_celsius` | 92 | Warns (at most every 2 h) when the CPU stays this hot for ~4 min |
+| `memory_warn_percent` | 94 | Warns (at most every 2 h) when this much RAM is in use, naming the biggest app |
 | `reminders` | `true` | Speak reminders (not just a desktop notification) |
 | `welcome_back_minutes` | 20 | Away this long → welcome back and what you missed (needs the Quickshell front end: it reports idle via ext-idle-notify, which ignores time spent watching a video) |
 | `morning_briefing` | `true` | The first time you're around each morning |

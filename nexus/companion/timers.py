@@ -1,0 +1,264 @@
+"""Timers (to the second), focus sessions and a small to-do list.
+
+Timers survive a restart (saved to the data dir); one that ran out while NEXUS was
+off rings as soon as it's back if it's less than 10 minutes late. When a timer
+rings NEXUS shows a notification and says it. Focus sessions are timers that also
+silence NEXUS's own small talk, its notifications and swaync's (Do Not Disturb),
+and undo all of that when they end.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import shutil
+import time
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import TYPE_CHECKING, Any
+
+from nexus.core.events import Event
+
+if TYPE_CHECKING:
+    from nexus.app.services import Services
+
+log = logging.getLogger("nexus.timers")
+
+
+def fmt_duration(seconds: float) -> str:
+    """125 → '2 min 5 s', 3600 → '1 h', 45 → '45 s'."""
+    s = max(0, int(round(seconds)))
+    h, rem = divmod(s, 3600)
+    m, sec = divmod(rem, 60)
+    parts = [f"{h} h"] * bool(h) + [f"{m} min"] * bool(m) + [f"{sec} s"] * bool(sec and h == 0)
+    return " ".join(parts) or "0 s"
+
+
+@dataclass
+class Timer:
+    id: int
+    label: str
+    ends_at: float  # epoch seconds
+    seconds: float
+    kind: str = "timer"  # timer | focus
+
+    @property
+    def remaining(self) -> float:
+        return max(0.0, self.ends_at - time.time())
+
+    def describe(self) -> str:
+        what = "focus session" if self.kind == "focus" else (f"{self.label} timer" if self.label else "timer")
+        return f"#{self.id} {what}: {fmt_duration(self.remaining)} left"
+
+
+@dataclass
+class Todo:
+    id: int
+    text: str
+    done: bool = False
+    created: float = field(default_factory=time.time)
+    done_at: float | None = None
+
+
+class Timers:
+    def __init__(self, services: "Services") -> None:
+        self.s = services
+        self.items: dict[int, Timer] = {}
+        self._tasks: dict[int, asyncio.Task] = {}
+        self._next = 1
+        self.path = Path(services.config.paths.data_dir) / "timers.json"
+        self.focus_saved: dict[str, Any] | None = None
+
+    # ── lifecycle ────────────────────────────────────────────────────────
+    async def start(self) -> None:
+        try:
+            data = json.loads(self.path.read_text())
+        except (OSError, ValueError):
+            data = {}
+        self.focus_saved = data.get("focus_saved")
+        for raw in data.get("timers", []):
+            try:
+                t = Timer(**raw)
+            except TypeError:
+                continue
+            if t.ends_at < time.time() - 600:
+                if t.kind == "focus":
+                    await self._end_focus()
+                continue  # too stale to ring
+            self.items[t.id] = t
+            self._next = max(self._next, t.id + 1)
+            self._schedule(t)
+        await self._changed(save=False)
+
+    async def stop(self) -> None:
+        for task in self._tasks.values():
+            task.cancel()
+        self._tasks.clear()
+
+    # ── timers ───────────────────────────────────────────────────────────
+    async def add(self, seconds: float, label: str = "", kind: str = "timer") -> Timer:
+        t = Timer(self._next, label.strip()[:60], time.time() + seconds, seconds, kind)
+        self._next += 1
+        self.items[t.id] = t
+        self._schedule(t)
+        await self._changed()
+        return t
+
+    def find(self, which: str | int | None) -> list[Timer]:
+        if which in (None, "", "all"):
+            return list(self.items.values())
+        if isinstance(which, int) or str(which).lstrip("#").isdigit():
+            t = self.items.get(int(str(which).lstrip("#")))
+            return [t] if t else []
+        q = str(which).casefold()
+        return [t for t in self.items.values() if q in t.label.casefold() or (q.startswith("focus") and t.kind == "focus")]
+
+    async def cancel(self, which: str | int | None) -> list[Timer]:
+        gone = self.find(which)
+        for t in gone:
+            self.items.pop(t.id, None)
+            task = self._tasks.pop(t.id, None)
+            if task:
+                task.cancel()
+            if t.kind == "focus":
+                await self._end_focus()
+        if gone:
+            await self._changed()
+        return gone
+
+    def list(self) -> list[Timer]:
+        return sorted(self.items.values(), key=lambda t: t.ends_at)
+
+    def _schedule(self, t: Timer) -> None:
+        async def wait() -> None:
+            try:
+                await asyncio.sleep(t.remaining)
+                await self._ring(t)
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("Timer %s failed to ring", t.id)
+
+        self._tasks[t.id] = asyncio.create_task(wait())
+
+    async def _ring(self, t: Timer) -> None:
+        self.items.pop(t.id, None)
+        self._tasks.pop(t.id, None)
+        if t.kind == "focus":
+            await self._end_focus()
+            title, text = "Focus session done", f"Focus session's over, {fmt_duration(t.seconds)} done. Nice work! Take a little break."
+        else:
+            name = f"{t.label} timer" if t.label else "timer"
+            title, text = f"⏱ {name.capitalize()} done", f"Ding! Your {name} is done."
+        log.info("Timer #%s rang (%s)", t.id, t.label or t.kind)
+        await self._changed()
+        if self.s.notifications is not None:
+            await self.s.notifications.notify(title, f"{fmt_duration(t.seconds)} {t.label}".strip(),
+                                              priority="critical", source="timer", speak=False)
+        await self.s.bus.publish(Event("voice.say", {"text": text}, source="timers"))
+        await self.s.bus.publish(Event("timer.rang", {"id": t.id, "label": t.label, "kind": t.kind}, source="timers"))
+
+    async def _changed(self, save: bool = True) -> None:
+        if save:
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+                self.path.write_text(json.dumps({"timers": [asdict(t) for t in self.items.values()],
+                                                 "focus_saved": self.focus_saved}))
+            except OSError:
+                log.warning("Couldn't save timers")
+        await self.s.bus.publish(Event("timers.changed", {"items": [
+            {"id": t.id, "label": t.label or ("Focus" if t.kind == "focus" else "Timer"), "kind": t.kind,
+             "ends_at": round(t.ends_at * 1000), "seconds": t.seconds} for t in self.list()]}, source="timers"))
+
+    # ── focus ────────────────────────────────────────────────────────────
+    async def start_focus(self, minutes: float, label: str = "") -> Timer:
+        await self.cancel("focus")
+        cfg = self.s.config
+        self.focus_saved = {"notifications_muted": cfg.notifications.muted}
+        cfg.notifications.muted = True
+        proactive = self.s.extras.get("proactive")
+        if proactive is not None:
+            proactive.quiet_until = time.time() + minutes * 60
+        await _swaync_dnd(True)
+        return await self.add(minutes * 60, label or "Focus", kind="focus")
+
+    async def _end_focus(self) -> None:
+        saved, self.focus_saved = self.focus_saved, None
+        if saved is None:
+            return
+        self.s.config.notifications.muted = bool(saved.get("notifications_muted", False))
+        proactive = self.s.extras.get("proactive")
+        if proactive is not None:
+            proactive.quiet_until = 0.0
+        await _swaync_dnd(False)
+
+
+async def _swaync_dnd(on: bool) -> None:
+    if not shutil.which("swaync-client"):
+        return
+    try:
+        proc = await asyncio.create_subprocess_exec("swaync-client", "-dn" if on else "-df",
+                                                    stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        await asyncio.wait_for(proc.wait(), 5)
+    except (OSError, asyncio.TimeoutError):
+        pass
+
+
+class TodoList:
+    """A plain to-do list kept in the data dir (todos.json)."""
+
+    def __init__(self, data_dir: Path) -> None:
+        self.path = Path(data_dir) / "todos.json"
+
+    def load(self) -> list[Todo]:
+        try:
+            return [Todo(**t) for t in json.loads(self.path.read_text())]
+        except (OSError, ValueError, TypeError):
+            return []
+
+    def save(self, items: list[Todo]) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.path.write_text(json.dumps([asdict(t) for t in items], indent=1))
+
+    def add(self, text: str) -> Todo:
+        items = self.load()
+        t = Todo(max((i.id for i in items), default=0) + 1, text.strip()[:300])
+        self.save(items + [t])
+        return t
+
+    def open(self) -> list[Todo]:
+        return [t for t in self.load() if not t.done]
+
+    def match(self, which: str) -> list[Todo]:
+        items = self.open()
+        w = which.strip().lstrip("#")
+        if w.isdigit():
+            return [t for t in items if t.id == int(w)]
+        q = w.casefold()
+        exact = [t for t in items if t.text.casefold() == q]
+        return exact or [t for t in items if q in t.text.casefold()]
+
+    def complete(self, which: str) -> list[Todo]:
+        hits = {t.id for t in self.match(which)}
+        if len(hits) != 1:
+            return [t for t in self.load() if t.id in hits]
+        items = self.load()
+        for t in items:
+            if t.id in hits:
+                t.done, t.done_at = True, time.time()
+        self.save(items)
+        return [t for t in items if t.id in hits]
+
+    def remove(self, which: str) -> list[Todo]:
+        hits = {t.id for t in self.match(which)}
+        if len(hits) != 1:
+            return []
+        items = self.load()
+        self.save([t for t in items if t.id not in hits])
+        return [t for t in items if t.id in hits]
+
+    def clear_done(self) -> int:
+        items = self.load()
+        keep = [t for t in items if not t.done]
+        self.save(keep)
+        return len(items) - len(keep)

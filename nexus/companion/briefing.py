@@ -151,6 +151,14 @@ async def gather(s: "Services", *, listener=None, activity=None, kind: str = "br
         facts["calendar_today"] = agenda
     if rem:
         facts["reminders_today"] = rem
+    try:
+        from nexus.companion.timers import TodoList
+
+        todos = TodoList(s.config.paths.data_dir).open()
+        if todos and kind == "briefing":
+            facts["todo_list"] = [t.text for t in todos[:6]] + ([f"…and {len(todos) - 6} more"] if len(todos) > 6 else [])
+    except Exception:
+        pass
     if unread is not None:
         facts["gmail_unread"] = unread
     window = away_seconds if away_seconds else 12 * 3600

@@ -52,6 +52,8 @@ TEMPLATES = {
     "battery": "Heads up, battery's at {percent}%.",
     "battery_critical": "Battery's at {percent}%, plug in now or it'll die.",
     "disk": "Your {mount} drive is {percent}% full, might be worth a clear-out.",
+    "hot": "Your CPU is running hot, {temp} degrees. Maybe close something heavy.",
+    "memory": "Memory's almost full, {percent}% used. {top} is using the most.",
     "reminder": "Reminder: {text}",
     "calendar": "{title} starts in {minutes} minutes.",
     "message": "{who}",  # e.g. "New messages: 2 on Discord from Sam, Aisha."
@@ -68,6 +70,8 @@ VERBATIM = {"battery_critical", "reminder", "calendar", "job", "message"}
 PURPOSE = {
     "battery": "Warn that the battery is low and suggest plugging in.",
     "disk": "Say the drive is nearly full and offer to find what's taking the space.",
+    "hot": "Say the CPU has been running very hot for a while and suggest closing heavy apps or checking the vents.",
+    "memory": "Say the computer's memory (RAM) is almost full, name the app using the most, and offer to help close something.",
     "break": "Gently suggest a short break (stretch, water, look away from the screen).",
     "late": "Gently point out how late it is and suggest wrapping up for the night, without nagging.",
     "briefing": "Give a quick briefing for the start of their day: weather in one sentence, then what's on today (calendar, reminders, mail, missed notifications), a low battery if listed, and a one-line pick-up-where-you-left-off from what they worked on yesterday or interrupted tasks. Skip empty or 'not set up' sections, except: if weather isn't set up, ask which city they're in.",
@@ -146,6 +150,8 @@ class Proactive:
         self._msg_buffer: list[dict] = []
         self._msg_flush: asyncio.Task | None = None
         self._tasks: list[asyncio.Task] = []
+        self._recent_alerts: dict[str, float] = {}
+        self._hot_streak = 0
         self._lock = asyncio.Lock()
         self._state_file = services.config.paths.state_dir / "proactive.json"
         self._state = self._load_state()
@@ -398,6 +404,11 @@ class Proactive:
                     await check()
                 except Exception:
                     log.exception("Proactive check %s failed", check.__name__)
+            if tick % 2 == 0:
+                try:
+                    await self._check_health()
+                except Exception:
+                    log.exception("Health check failed")
             if tick % 30 == 1:
                 try:
                     await self._check_disk()
@@ -417,6 +428,24 @@ class Proactive:
                 self._battery_warned |= {lv for lv in self.cfg.battery_warn_percent if lv >= level}
                 await self.say("battery_critical" if level <= 5 else "battery", {"percent": percent})
                 return
+
+    def _once_per(self, key: str, seconds: float) -> bool:
+        now = time.time()
+        if now - self._recent_alerts.get(key, 0.0) < seconds:
+            return False
+        self._recent_alerts[key] = now
+        return True
+
+    async def _check_health(self) -> None:
+        """CPU temperature and memory pressure; each warns at most every 2 h."""
+        temp = cpu_temperature()
+        self._hot_streak = self._hot_streak + 1 if temp is not None and temp >= self.cfg.hot_cpu_celsius else 0
+        if self._hot_streak >= 2 and self._once_per("hot", 7200):  # hot for two checks in a row (~4 min)
+            await self.say("hot", {"temp": round(temp or 0)})
+            return
+        mem = memory_pressure()
+        if mem and mem[0] >= self.cfg.memory_warn_percent and self._once_per("memory", 7200):
+            await self.say("memory", {"percent": mem[0], "top": mem[1]})
 
     async def _check_disk(self) -> None:
         for mount in ("/", str(Path.home())):
@@ -517,3 +546,48 @@ class Proactive:
             recent = self._recent_small_talk = []
         extra = {"already_said_recently (say something different, new opening)": recent} if recent else {}
         return {**base, "angle": angle, **angles[angle], **extra}
+
+
+def cpu_temperature() -> float | None:
+    """The CPU package temperature in °C (k10temp Tctl / coretemp), or None."""
+    for hw in sorted(Path("/sys/class/hwmon").glob("hwmon*")):
+        try:
+            name = (hw / "name").read_text().strip()
+        except OSError:
+            continue
+        if name in ("k10temp", "coretemp", "zenpower"):
+            try:
+                return int((hw / "temp1_input").read_text()) / 1000
+            except (OSError, ValueError):
+                return None
+    return None
+
+
+def memory_pressure() -> tuple[int, str] | None:
+    """(percent of RAM in use, name of the process using the most), or None."""
+    try:
+        info = dict(line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines() if ":" in line)
+        total = int(info["MemTotal"].split()[0])
+        avail = int(info["MemAvailable"].split()[0])
+    except (OSError, KeyError, ValueError):
+        return None
+    percent = round((1 - avail / total) * 100)
+    if percent < 85:  # only walk /proc when it matters
+        return percent, ""
+    top, top_rss = "something", 0
+    for proc in Path("/proc").iterdir():
+        if not proc.name.isdigit():
+            continue
+        try:
+            status = (proc / "status").read_text()
+        except OSError:
+            continue
+        rss = name = None
+        for line in status.splitlines():
+            if line.startswith("Name:"):
+                name = line.split(None, 1)[1] if len(line.split()) > 1 else None
+            elif line.startswith("VmRSS:"):
+                rss = int(line.split()[1])
+        if rss and rss > top_rss and name:
+            top, top_rss = name, rss
+    return percent, top

@@ -27,7 +27,7 @@ CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
                "phone", "ring my", "find my", "text ", "sms", "send to my phone", "light", "lights", "lamp", "fan", "home assistant",
                "system", "cpu", "memory usage", "ram", "disk", "storage", "space", "process", "network", "wifi", "internet",
                "ip ", "battery", "volume", "sound", "mute", "music", "song", "pause", "play", "skip", "next track",
-               "uptime", "gpu", "vram", "temperature", "wait"),
+               "uptime", "gpu", "vram", "temperature", "wait", "mic", "microphone", "can you hear"),
     "terminal": ("run", "command", "terminal", "execute", "shell", "install", "package", "log", "journal", "systemctl", "service"),
     "development": ("project", "repo", "git", "commit", "branch", "test", "dependenc", "build", "code", "coding", "python", "node", "rust", "bug", "error", "fix",
                     "script", "program", "function", "claude", "app that", "website", "refactor", "implement", "bash", "javascript",
@@ -48,13 +48,19 @@ CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
                   "today", "tomorrow", "notification", "messages", "message", "anyone", "did i do", "worked on", "how long",
                   "tell me when", "let me know when", "when it's done", "when its done", "finishes", "finished", "download",
                   "clipboard", "copied", "i copied", "paste", "copy", "i live", "my city", "location"),
+    "productivity": ("timer", "countdown", "stopwatch", "time left", "how long left", "ring", "alarm", "pomodoro",
+                     "focus", "concentrate", "deep work", "to-do", "todo", "to do", "task list", "my tasks", "tick off",
+                     "add ", "calculate", "calculator", "math", "maths", "how much is",
+                     "plus", "minus", "times", "divided", "percent", "%", "sqrt", "square root", "power of", "convert",
+                     "in miles", "in km", "in kg", "in pounds", "celsius", "fahrenheit", "how many", "credits", "elevenlabs",
+                     "mic", "microphone", "can you hear", "+", "*", "^", " x ", "÷", "×"),
     "planning": ("and then", "then ", "after that", "step", "plan", "check", "fix", "all my", "every"),
 }
 
 
 # Keywords match at a word start ("app" ≠ "happy", but "automat" matches "automation").
 _PATTERNS = {
-    c: re.compile("|".join(r"(?<![\w])" + re.escape(w.strip()) for w in words))
+    c: re.compile("|".join((r"(?<![\w])" if w.strip()[:1].isalnum() else "") + re.escape(w.strip()) for w in words))
     for c, words in CATEGORY_KEYWORDS.items()
 }
 

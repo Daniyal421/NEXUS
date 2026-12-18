@@ -1,4 +1,5 @@
 import QtQuick
+import Quickshell
 import QtQuick.Shapes
 import Quickshell.Widgets
 
@@ -13,9 +14,10 @@ Item {
     property real intensity: 1          // how strongly the accent glows show (0 = none)
     readonly property bool tinted: Theme.adaptive && intensity > 0
 
+    property bool live: QsWindow.window ? QsWindow.window.visible : false                // false while its window is hidden (see Orb.live)
     property real drift: 0
     SequentialAnimation on drift {
-        running: surf.visible && surf.tinted && Theme.motion > 0.5
+        running: surf.live && surf.visible && surf.tinted && Theme.motion > 0.5
         loops: Animation.Infinite
         NumberAnimation { to: 1; duration: 9000; easing.type: Easing.InOutSine }
         NumberAnimation { to: 0; duration: 9000; easing.type: Easing.InOutSine }

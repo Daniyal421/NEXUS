@@ -129,6 +129,8 @@ PanelWindow {
                             : Backend.listening ? "listening…"
                             : Backend.speaking ? "speaking"
                             : Backend.working ? (Backend.currentStep || "thinking…")
+                            : Backend.micMuted && Backend.voiceRunning ? "⚠ your microphone is muted"
+                            : Backend.timers.length > 0 ? "⏱ " + Backend.timers.map(t => t.label).join(", ") + " running · " + Backend.model
                             : Backend.voiceRunning ? "say “" + Backend.wakeWord + "” · " + Backend.model
                             : "voice off · " + Backend.model
                         color: Theme.textSecondary
