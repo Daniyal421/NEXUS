@@ -195,10 +195,16 @@ class VisionConfig:
 @dataclass(slots=True)
 class BrowserConfig:
     enabled: bool = True
-    # Zen must listen on this localhost port (set up by `nexus --setup-browser`).
-    debugging_port: int = 9222
+    # NEXUS drives its OWN Zen (separate profile), never your everyday browser: a browser
+    # started with remote control tells every site it's automated (navigator.webdriver),
+    # which gets you blocked by Cloudflare (chess.com) and similar bot checks.
+    debugging_port: int = 9223
     executable: str = "zen-browser"
     launch_if_closed: bool = True
+    own_profile: bool = True
+    profile_dir: str = ""  # "" = <data dir>/browser-profile
+    window_class: str = "nexus-browser"
+    hidden: bool = True  # its window lives on the hidden workspace "special:nexus" (SUPER+SHIFT+B peeks)
     # {query} is replaced by the URL-encoded search terms.
     search_url: str = "https://www.google.com/search?q={query}"
     email_service: str = "gmail"

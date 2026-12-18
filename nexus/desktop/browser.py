@@ -23,6 +23,7 @@ import logging
 import os
 import re
 import shutil
+from pathlib import Path
 import struct
 from dataclasses import dataclass
 from typing import Any
@@ -334,9 +335,21 @@ class Browser:
         except (OSError, TimeoutError):
             return False
 
-    @staticmethod
-    async def _browser_running() -> bool:
-        proc = await asyncio.create_subprocess_exec("pgrep", "-x", "zen-bin", stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+    @property
+    def own_profile(self) -> bool:
+        return bool(getattr(self.config, "own_profile", False))
+
+    def profile_dir(self) -> Path:
+        configured = getattr(self.config, "profile_dir", "")
+        if configured:
+            return Path(configured).expanduser()
+        from nexus.core.paths import resolve_paths
+
+        return resolve_paths().data_dir / "browser-profile"
+
+    async def _browser_running(self) -> bool:
+        pattern = ["-f", f"--profile {self.profile_dir()}"] if self.own_profile else ["-x", "zen-bin"]
+        proc = await asyncio.create_subprocess_exec("pgrep", *pattern, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
         return await proc.wait() == 0
 
     async def ensure(self, *, launch: bool = True) -> None:
@@ -348,6 +361,8 @@ class Browser:
             if not await self._port_open():
                 if await self._browser_running():
                     raise BrowserUnavailable(
+                        "NEXUS's browser is open but its remote control isn't answering; close it and try again."
+                        if self.own_profile else
                         "Zen is open but wasn't started with remote control enabled. "
                         "Close Zen completely and open it again (it will be enabled from then on)."
                     )
@@ -362,12 +377,21 @@ class Browser:
         exe = shutil.which(self.config.executable)
         if not exe:
             raise BrowserUnavailable(f"{self.config.executable} is not installed")
-        log.info("Starting %s with remote control on port %d", exe, self.port)
-        process.spawn_detached([exe, "--remote-debugging-port", str(self.port)])
-        for _ in range(60):
+        argv = [exe]
+        if self.own_profile:
+            profile = self.profile_dir()
+            profile.mkdir(parents=True, exist_ok=True, mode=0o700)
+            # its own instance: never shares a window, cookie or flag with your everyday Zen
+            argv += ["--no-remote", "--profile", str(profile), "--name", self.config.window_class,
+                     "--class", self.config.window_class]
+        argv += ["--remote-debugging-port", str(self.port)]
+        log.info("Starting %s with remote control on port %d%s", exe, self.port, " (NEXUS's own profile)" if self.own_profile else "")
+        process.spawn_detached(argv)
+        for _ in range(80):
             await asyncio.sleep(0.25)
             if await self._port_open():
                 await asyncio.sleep(0.5)  # let the first window finish restoring
+                await self._tuck_away()
                 return
         raise BrowserUnavailable("Started Zen, but its remote-control port never opened.")
 
@@ -538,13 +562,34 @@ class Browser:
         await self.command("browsingContext.activate", {"context": tab.context})
         await self.focus_window()
 
+    def _is_ours(self, app_class: str) -> bool:
+        c = app_class.casefold()
+        if self.own_profile:
+            return c == self.config.window_class.casefold()
+        return c in ("zen", "zen-browser", "zen-alpha", "zen-beta") or c.startswith("zen")
+
+    async def _tuck_away(self) -> None:
+        """Hidden mode: make sure NEXUS's window is on the hidden workspace (the Hyprland
+        window rule normally does this before it's ever drawn)."""
+        h = self.hyprland
+        if not (self.own_profile and getattr(self.config, "hidden", False)) or h is None or not h.available:
+            return
+        try:
+            for w in await h.windows():
+                if self._is_ours(w.app_class) and "special:nexus" not in str(getattr(w, "workspace", "")):
+                    await h.move_to_workspace_name(w.address, "special:nexus")
+        except Exception:
+            log.debug("Could not hide the browser window", exc_info=True)
+
     async def focus_window(self) -> None:
+        if self.own_profile and getattr(self.config, "hidden", False):
+            return  # invisible on purpose: never pull it into view
         h = self.hyprland
         if h is None or not h.available:
             return
         try:
             for w in await h.windows():
-                if w.app_class.casefold() in ("zen", "zen-browser", "zen-alpha", "zen-beta") or w.app_class.casefold().startswith("zen"):
+                if self._is_ours(w.app_class):
                     await h.focus(w.address)
                     return
         except Exception:

@@ -230,7 +230,8 @@ TOOLS
 """
 
 BROWSER_GUIDANCE = """
-BROWSER (the user's Zen browser: their real tabs, accounts and logged-in sites)
+BROWSER (NEXUS's own hidden Zen window, separate from the user's everyday browser: its own tabs
+and logins. The user doesn't see it; music and videos still play out loud. They can peek with SUPER+SHIFT+B.)
 - "Play <song or soundtrack>" means play_song (it finds a looped version and fixes misheard
   names). Use play_youtube for other videos, browser_search to show search results
   ("google X", "search YouTube for X"), and media_control for pause/next on what's playing.
