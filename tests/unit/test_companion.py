@@ -589,3 +589,33 @@ def test_make_tts_falls_back_from_supertonic(monkeypatch):
     monkeypatch.setattr(builtins, "__import__", no_supertonic)
     engine = T.make_tts(TTSConfig(engine="supertonic"))
     assert not isinstance(engine, T.SupertonicTTS)
+
+
+def test_slow_welcome_back_is_not_cut_off_by_the_event_bus():
+    """The bus cancels handlers after 10 s; a briefing can take longer, so it must run on its own."""
+    from nexus.companion import briefing
+
+    async def go():
+        s, p, said = _proactive(proactive__morning_briefing=False, proactive__welcome_back_minutes=1)
+        s.bus._handler_timeout = 0.1
+        spoken = []
+
+        async def slow_gather(*a, **k):
+            await asyncio.sleep(0.4)  # longer than the bus allows
+            return {}
+
+        async def fake_say(kind, facts, **k):
+            spoken.append(kind)
+            return "hi"
+
+        orig = briefing.gather
+        briefing.gather = slow_gather
+        p.say = fake_say
+        try:
+            await p._on_user_active(Event("user.active", {"away_seconds": 600}))
+            await asyncio.sleep(0.7)
+        finally:
+            briefing.gather = orig
+        return spoken
+
+    assert asyncio.run(go()) == ["welcome"]

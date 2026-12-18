@@ -350,7 +350,18 @@ class Proactive:
         await self.say("message", {"who": f"New message{'s' if len(batch) > 1 else ''}: {who}.", "messages": parts})
 
     async def _on_user_active(self, e: Event) -> None:
-        away = float(e.payload.get("away_seconds", 0))
+        # Gathering + phrasing a briefing takes longer than the event bus lets a handler run
+        # (10 s, then it's cancelled), so it runs as its own task.
+        task = asyncio.create_task(self._greet_return(float(e.payload.get("away_seconds", 0))))
+        self._tasks = [t for t in self._tasks if not t.done()] + [task]
+
+    async def _greet_return(self, away: float) -> None:
+        try:
+            await self._greet_return_inner(away)
+        except Exception:
+            log.exception("Welcome back / briefing failed")
+
+    async def _greet_return_inner(self, away: float) -> None:
         if self.cfg.morning_briefing and briefing.part_of_day() == "morning" and away >= 1800:
             if await self._briefing():
                 return
