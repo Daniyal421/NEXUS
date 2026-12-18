@@ -502,7 +502,7 @@ def test_voice_blends_and_emoticons():
 
     assert parse_voice("af_heart*0.7+am_puck*0.3") == [("af_heart", 0.7), ("am_puck", 0.3)]
     assert parse_voice("bm_george") == [("bm_george", 1.0)]
-    assert speakable("Yay, downloads is open :3 >w< ehe~") == "Yay, downloads is open ehe"
+    assert speakable("Yay, downloads is open :3 >w< ehe~") == "Yay, downloads is open"
     assert "A feel for the tone" in PERSONALITIES["femboy"]  # proactive phrasing splits on this
 
 
@@ -549,3 +549,14 @@ def test_switching_mode_changes_personality_and_voice_together(tmp_path):
     assert s.config.general.personality == "femboy" and s.config.voice.tts.pitch == 2.5
     assert modes.current(s) == "cute" and seen == ["normal", "cute"]
     assert 'current = "cute"' in s.config.paths.config_file.read_text()
+
+
+def test_cute_text_is_smoothed_for_speech_only():
+    from nexus.voice.tts import speakable
+
+    assert speakable("Eh? S-stop, I'm just doing my job…") == "Eh? stop, I'm just doing my job…"
+    assert speakable("Hehe, okay! Your downloads folder is open.") == "okay! Your downloads folder is open."
+    assert speakable("Yayyy!! I knew you would~ What was it?") == "Yay!! I knew you would. What was it?"
+    assert speakable("Hmph, rude. Let me try another way.") == "rude. Let me try another way."
+    assert speakable("Turn on the e-mail client, buy a T-shirt") == "Turn on the e-mail client, buy a T-shirt"
+    assert speakable("Aww. Eek, so many errors.") == "Aww. Eek, so many errors."

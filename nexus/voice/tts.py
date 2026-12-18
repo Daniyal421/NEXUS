@@ -48,12 +48,33 @@ def shift_pitch(audio: np.ndarray, k: float) -> np.ndarray:
     return np.interp(np.linspace(0, len(audio) - 1, out_len), np.arange(len(audio)), audio).astype(np.float32)
 
 
+# Cute text that a TTS reads robotically. Kept on screen, smoothed for the voice:
+#   "S-stop" → "stop", "hehe"/"ehe"/"hmph" → (dropped), "Yayyy"/"Hiiii" → "yay"/"hi".
+_STUTTER = re.compile(r"\b(?:([a-z])-(?=\1))+", re.I)
+_NONWORD = re.compile(
+    r"\b(?:(?:he){2,}h?|(?:hee){2,}|e(?:he)+h?|(?:hi){2,}h?|tee+[- ]?hee+|ufufu+|fufu+|hmph+|hmm+|mm+|nya+|kya+|uwu|owo|"
+    r"ahaha+|haha+h?|lol|eep)\b[!.,]*", re.I)
+_STRETCH = re.compile(r"([a-z])\1{2,}", re.I)
+
+
+def smooth_cute(text: str) -> str:
+    text = _STUTTER.sub("", text)
+    text = _NONWORD.sub(" ", text)
+    text = _STRETCH.sub(r"\1", text)
+    text = re.sub(r"\s+([,.!?…])", r"\1", text)           # " ," → ","
+    text = re.sub(r"([,.!?…])(?:\s*[,.](?!\.))+", r"\1", text)  # "!, ." → "!"
+    text = re.sub(r"^[ \t,.!?…]+", "", text)               # nothing left before the first word
+    return re.sub(r"[ \t]{2,}", " ", text).strip()  # keep line breaks: bullets are handled later
+
+
 def speakable(text: str) -> str:
     """Strip markdown/code/URLs so the voice doesn't read syntax aloud."""
     text = re.sub(r"```.*?```", " (code omitted) ", text, flags=re.S)
     text = re.sub(r"`([^`]*)`", r"\1", text)
     text = re.sub(r"https?://\S+", "a link", text)
+    text = re.sub(r"~+(?=\s+[A-Z])", ".", text)  # "would~ What" keeps its sentence break
     text = _EMOTICON.sub(" ", text)
+    text = smooth_cute(text)
     text = re.sub(r"[*_#>|]+", "", text)
     text = re.sub(r"^\s*[-•]\s+", "", text, flags=re.M)
     text = re.sub(r"^\s*\d+\.\s+", "", text, flags=re.M)
