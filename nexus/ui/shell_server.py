@@ -339,9 +339,14 @@ class ShellServer:
             return
         msg = self._translate(t, p)
         if msg is not None:
-            task = asyncio.get_running_loop().create_task(self.broadcast(_jsonable(msg)))
-            self._tasks.add(task)
-            task.add_done_callback(self._tasks.discard)
+            self._broadcast_soon(msg)
+            if t == "assistant.mode":  # a new personality starts a fresh conversation
+                self._broadcast_soon({"t": "cleared"})
+
+    def _broadcast_soon(self, msg: dict[str, Any]) -> None:
+        task = asyncio.get_running_loop().create_task(self.broadcast(_jsonable(msg)))
+        self._tasks.add(task)
+        task.add_done_callback(self._tasks.discard)
 
     def _translate(self, t: str, p: dict[str, Any]) -> dict[str, Any] | None:
         if t == EventType.STATE_CHANGED:

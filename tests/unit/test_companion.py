@@ -540,12 +540,12 @@ def test_switching_mode_changes_personality_and_voice_together(tmp_path):
 
     async def go():
         await modes.switch(s, "normal")
-        first = (s.config.general.personality, s.config.voice.tts.kokoro_voice, s.config.voice.tts.pitch)
+        first = (s.config.general.personality, s.config.voice.tts.kitten_voice, s.config.voice.tts.pitch)
         await modes.switch(s, "toggle")
         return first
 
     first = asyncio.run(go())
-    assert first == ("default", "af_heart", 0.0) and s.config.voice.tts.supertonic_voice == "F2"
+    assert first == ("guy", "danny", 0.0) and s.config.voice.tts.supertonic_voice == "F2"
     assert s.config.general.personality == "femboy" and s.config.voice.tts.pitch == 0.0
     assert s.config.voice.tts.engine == "kitten" and s.config.voice.tts.kitten_voice == "danny*0.5+serena*0.5"
     assert modes.current(s) == "cute" and seen == ["normal", "cute"]
@@ -709,3 +709,44 @@ def test_elevenlabs_sends_tags_and_falls_back_locally(monkeypatch):
     asyncio.run(el2.synthesize("One."))
     asyncio.run(el2.synthesize("Two."))
     assert local2 == ["One.", "Two."] and el2._paused_until > 0
+
+
+
+def test_cute_sounds_reach_elevenlabs_but_not_the_local_voice():
+    from nexus.voice.tts import cloud_speakable, speakable
+
+    line = "Mhm, connected and happy, nya~ *blushes* Ehehe."
+    assert cloud_speakable(line) == "Mhm, connected and happy, nya [flustered] [giggles]"
+    assert "nya" not in speakable(line) and "Ehehe" not in speakable(line)
+
+
+def test_personalities_exist():
+    from nexus.ai.prompts import PERSONALITIES
+
+    assert "nya" in PERSONALITIES["femboy"] and "Linux veteran" in PERSONALITIES["guy"]
+
+
+def test_switching_mode_starts_a_fresh_conversation():
+    from nexus.app.runtime import NexusRuntime
+    from nexus.core.events import Event
+
+    calls = []
+    rt = object.__new__(NexusRuntime)
+
+    class Orch:
+        def new_conversation(self):
+            calls.append("new")
+
+    rt.orchestrator, rt.voice = Orch(), None
+    rt._on_mode_changed(Event("assistant.mode", {"mode": "normal", "engine_changed": False}))
+    assert calls == ["new"]
+
+
+def test_nya_is_not_said_twice_in_a_row():
+    from nexus.ai.provider import ChatMessage
+    from nexus.core.orchestrator import _habit_note
+
+    said = [ChatMessage("user", "hi"), ChatMessage("assistant", "Mhm, connected, nya.")]
+    plain = [ChatMessage("user", "hi"), ChatMessage("assistant", "O-oh, hi!")]
+    assert "nya" in _habit_note("femboy", said)
+    assert _habit_note("femboy", plain) == "" and _habit_note("guy", said) == ""

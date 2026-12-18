@@ -271,10 +271,12 @@ class Orchestrator:
             tools = [planner.schema()]
             context += ("\nThe user wants a spoken-phrase routine: call create_voice_routine now with the phrase and "
                         "one plain-English step per action, in order.")
+        history = self.conversation.history()
+        context += _habit_note(s.config.general.personality, history)
         request = ChatMessage("user", text)
         messages = [
             ChatMessage("system", system),
-            *self.conversation.history(),
+            *history,
             *self.conversation.working_context(),
             ChatMessage("system", context),
             request,
@@ -637,6 +639,18 @@ def fit_to_context(*, system: ChatMessage, history: list[ChatMessage], tail: lis
 
 def _is_context_overflow(exc: Exception) -> bool:
     return "exceeds the available context" in str(exc) or "context size" in str(exc)
+
+
+_NYA = re.compile(r"\bnya+\b", re.I)
+
+
+def _habit_note(personality: str, history: list[ChatMessage]) -> str:
+    """Small models latch onto a catchphrase and say it every time; the persona wants
+    the femboy's "nya" now and then, so after one it's off-limits for the next reply."""
+    if personality != "femboy":
+        return ""
+    last = next((m.content for m in reversed(history) if m.role == "assistant" and m.content), "")
+    return "\nYou said \"nya\" last time, so don't say it in this reply." if _NYA.search(last) else ""
 
 
 def _clean(text: str) -> str:

@@ -262,3 +262,17 @@ def test_announcements_return_nexus_to_idle():
 
     settled, kept = asyncio.run(go())
     assert settled == AssistantState.IDLE and kept == AssistantState.SPEAKING
+
+
+def test_run_command_reports_a_missing_program_instead_of_crashing(tmp_path):
+    from nexus.tools.base import ToolContext
+    from nexus.tools.terminal import RunCommand
+
+    async def go():
+        s = make_services(FakeProvider([]))
+        tool = RunCommand()
+        args = tool.Args(command="./nexus-test-does-not-exist.sh", cwd="~")
+        return await tool.run(args, ToolContext(services=s, cancel=asyncio.Event(), trace_id="t"))
+
+    res = asyncio.run(go())
+    assert not res.ok and "no such program" in res.error

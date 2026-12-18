@@ -183,7 +183,10 @@ class NexusRuntime:
             self.services.extras.pop("voice", None)
 
     def _on_mode_changed(self, e: Event) -> None:
-        """Switching to a mode with another speech engine: restart voice so it loads it."""
+        """A new personality starts a fresh conversation (a small model imitates whatever
+        voice is in the history, so the old persona would leak into the new one), and a
+        different speech engine needs voice restarted so it loads."""
+        self.orchestrator.new_conversation()
         if not (e.payload.get("engine_changed") and self.voice is not None):
             return
 

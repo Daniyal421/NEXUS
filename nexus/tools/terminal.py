@@ -144,7 +144,12 @@ class RunCommand(Tool):
         if not cwd.is_dir():
             return ToolResult.failure(f"working directory {cwd} does not exist")
         timeout = min(args.timeout_seconds, s.config.security.command_timeout_seconds * 10)
-        r = await process.run(argv, cwd=cwd, timeout=timeout, max_output=s.config.security.max_output_bytes)
+        try:
+            r = await process.run(argv, cwd=cwd, timeout=timeout, max_output=s.config.security.max_output_bytes)
+        except FileNotFoundError:
+            return ToolResult.failure(f"no such program or script: {argv[0]} (in {cwd}); check the name/path first")
+        except PermissionError:
+            return ToolResult.failure(f"{argv[0]} isn't executable (permission denied)")
         data = {"exit_code": r.returncode, "stdout": r.stdout[-12000:], "stderr": r.stderr[-4000:]}
         if r.timed_out:
             return ToolResult.failure(f"timed out after {timeout:.0f}s", data)
