@@ -103,6 +103,12 @@ class TTSConfig:
     # kitten: Kitten TTS 2 Mini (Apache-2.0, CPU, 24 kHz), voices blendable like Kokoro
     kitten_voice: str = "danny*0.5+serena*0.5"
     kitten_dir: str = "~/.local/share/nexus/voices/kitten-tts-2-mini"
+    # elevenlabs: OPTIONAL cloud voice. Spoken replies are sent to ElevenLabs. The API key is read
+    # from the keyring (secret-tool lookup service nexus account elevenlabs) or $ELEVENLABS_API_KEY,
+    # never from this file. Falls back to local_fallback when offline, out of credits or on errors.
+    elevenlabs_voice_id: str = ""
+    elevenlabs_model: str = "eleven_v3"  # v3 acts out [shy], [giggles], [sighs]…
+    local_fallback: str = "kitten"
     voice_path: str = "~/.local/share/nexus/voices/en_GB-alan-medium.onnx"
     speed: float = 1.0
     # Kokoro only: shift pitch (and the voice's resonance with it) in semitones, keeping the
@@ -468,8 +474,8 @@ def _validate(config: NexusConfig) -> None:
         raise ConfigError("vision.capture_permission must be ask, allow or deny")
     if config.ui.mode not in {"compact", "expanded", "floating"}:
         raise ConfigError("ui.mode must be compact, expanded or floating")
-    if config.voice.tts.engine not in {"kitten", "supertonic", "kokoro", "piper"}:
-        raise ConfigError("voice.tts.engine must be kitten, supertonic, kokoro or piper")
+    if config.voice.tts.engine not in {"elevenlabs", "kitten", "supertonic", "kokoro", "piper"}:
+        raise ConfigError("voice.tts.engine must be elevenlabs, kitten, supertonic, kokoro or piper")
     if config.voice.ack not in {"chime", "voice", "none"}:
         raise ConfigError("voice.ack must be chime, voice or none")
     if config.ui.frontend not in {"shell", "window"}:

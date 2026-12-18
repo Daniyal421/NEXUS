@@ -645,3 +645,65 @@ def test_kitten_phonemes_and_blends(tmp_path):
     assert k.phonemes("Okay! It's open.") == "ˌOkˈA! <It's> ˈOpən."
     k._packs = {"danny": np.ones((510, 256)), "serena": np.zeros((510, 256))}
     assert np.allclose(k._voice(), 0.25)
+
+
+def test_cloud_text_turns_cute_bits_into_v3_tags():
+    from nexus.voice.tts import cloud_speakable
+
+    assert cloud_speakable("Eh? S-stop, I'm just doing my job… hehe~") == "Eh? S-stop, I'm just doing my job… [giggles]"
+    assert cloud_speakable("Hmph, rude. *sigh* Fine.") == "[huffs] hmph, rude. [sighs] Fine."
+    assert cloud_speakable("Hehe hehe okay") == "[giggles] okay"
+
+
+def _eleven(monkeypatch, handler):
+    import httpx
+    import numpy as np
+
+    from nexus.core.config import TTSConfig
+    from nexus.voice import tts as T
+
+    monkeypatch.setattr(T, "elevenlabs_key", lambda: "test-key")
+    el = T.ElevenLabsTTS(TTSConfig(engine="elevenlabs", elevenlabs_voice_id="v123"))
+    spoken_locally = []
+
+    class Local:
+        sample_rate = 24000
+
+        async def load(self):
+            pass
+
+        async def synthesize(self, text):
+            spoken_locally.append(text)
+            return np.ones(10, np.int16)
+
+    el.local = Local()
+    el._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    el._key = "test-key"
+    return el, spoken_locally
+
+
+def test_elevenlabs_sends_tags_and_falls_back_locally(monkeypatch):
+    import httpx
+    import numpy as np
+
+    sent = []
+
+    def ok(request):
+        sent.append((request.url.path, request.headers["xi-api-key"], json.loads(request.content)))
+        return httpx.Response(200, content=np.arange(4, dtype="<i2").tobytes())
+
+    el, local = _eleven(monkeypatch, ok)
+    audio = asyncio.run(el.synthesize("Hehe, okay!"))
+    assert list(audio) == [0, 1, 2, 3] and not local
+    assert sent[0][0] == "/v1/text-to-speech/v123" and sent[0][1] == "test-key"
+    assert sent[0][2] == {"text": "[giggles] okay!", "model_id": "eleven_v3"}
+
+    # a secret never leaves the machine
+    asyncio.run(el.synthesize("your token is ghp_abcdefghijklmnopqrstuvwxyz0123456789"))
+    assert len(sent) == 1 and len(local) == 1
+
+    # out of credits → local voice, and the cloud is left alone for a while
+    el2, local2 = _eleven(monkeypatch, lambda r: httpx.Response(402, text="quota exceeded"))
+    asyncio.run(el2.synthesize("One."))
+    asyncio.run(el2.synthesize("Two."))
+    assert local2 == ["One.", "Two."] and el2._paused_until > 0

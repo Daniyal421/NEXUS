@@ -417,8 +417,136 @@ class SupertonicTTS:
         return await asyncio.to_thread(self._synth, text)
 
 
+_V3_TAGS = [  # cute text → ElevenLabs v3 acting tags (stutters are kept: v3 performs them naturally)
+    (re.compile(r"\*?(?:giggles?)\*|\b(?:(?:he){2,}h?|(?:hee){2,}|e(?:he)+h?|tee+[- ]?hee+|fufu+|ufufu+)\b[!.,]*", re.I), "giggles", ""),
+    (re.compile(r"\*(?:laughs?|chuckles?)\*|\b(?:ahaha+|haha+h?|lol)\b[!.,]*", re.I), "laughs", ""),
+    (re.compile(r"\*sighs?\*|\b(?:sigh|haah+)\b[!.,]*", re.I), "sighs", ""),
+    (re.compile(r"\bhmph+\b[!.,]*", re.I), "huffs", " hmph,"),
+    (re.compile(r"\*(?:blush(?:es)?|flustered)\*", re.I), "flustered", ""),
+]
+
+
+def cloud_speakable(text: str) -> str:
+    """Markup stripped like speakable(), but the cute parts become v3 performance tags."""
+    text = re.sub(r"```.*?```", " (code omitted) ", text, flags=re.S)
+    text = re.sub(r"`([^`]*)`", r"\1", text)
+    text = re.sub(r"https?://\S+", "a link", text)
+    for rx, tag, after in _V3_TAGS:
+        text = rx.sub(f" {TAG}{tag}{TAG}{after} ", text)
+    text = re.sub(r"~+(?=\s+[A-Z])", ".", text)
+    text = _EMOTICON.sub(" ", text)
+    text = re.sub(r"[*_#>|]+", "", text)
+    text = re.sub(r"^\s*[-•]\s+", "", text, flags=re.M)
+    text = re.sub(r"^\s*\d+\.\s+", "", text, flags=re.M)
+    text = text.replace("~/", "home slash ")
+    text = _EMOJI.sub("", text)
+    text = re.sub(rf"{TAG}([^{TAG}]+){TAG}", r"[\1]", text)
+    text = re.sub(r"(\[\w+\])(?:\s*\1)+", r"\1", text)
+    return " ".join(text.replace(TAG, "").split())
+
+
+def elevenlabs_key() -> str:
+    """The API key from the desktop keyring, else $ELEVENLABS_API_KEY. Never from config or logs."""
+    import os
+    import subprocess
+
+    try:
+        r = subprocess.run(["secret-tool", "lookup", "service", "nexus", "account", "elevenlabs"],
+                           capture_output=True, text=True, timeout=5)
+        if r.returncode == 0 and r.stdout.strip():
+            return r.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return os.environ.get("ELEVENLABS_API_KEY", "").strip()
+
+
+class ElevenLabsTTS:
+    """OPTIONAL cloud voice (ElevenLabs, eleven_v3): sends each spoken sentence to ElevenLabs.
+    Anything that looks like a secret is never sent; offline, out of credits or on an error it
+    speaks that sentence with the local engine and leaves the cloud alone for a while."""
+
+    URL = "https://api.elevenlabs.io/v1/text-to-speech/{voice}?output_format=pcm_24000"
+    BACKOFF = {401: 3600.0, 402: 3600.0, 429: 120.0}
+
+    def __init__(self, config: TTSConfig) -> None:
+        import dataclasses
+
+        self.config = config
+        self.sample_rate = 24000
+        self._key = ""
+        self._client = None
+        self._paused_until = 0.0
+        self.local = make_tts(dataclasses.replace(config, engine=config.local_fallback or "kitten"))
+
+    @property
+    def available(self) -> tuple[bool, str]:
+        if not self.config.enabled:
+            return False, "speech output disabled"
+        if not self.config.elevenlabs_voice_id:
+            return False, "voice.tts.elevenlabs_voice_id not set"
+        if not elevenlabs_key():
+            return False, "no ElevenLabs API key in the keyring (secret-tool store … service nexus account elevenlabs)"
+        return True, f"elevenlabs {self.config.elevenlabs_voice_id} (cloud)"
+
+    async def load(self) -> None:
+        import httpx
+
+        if self._client is None:
+            self._key = await asyncio.to_thread(elevenlabs_key)
+            self._client = httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=4.0))
+            log.info("ElevenLabs cloud voice enabled (fallback: %s)", type(self.local).__name__)
+        await self.local.load()
+
+    async def _local(self, text: str) -> np.ndarray:
+        audio = await self.local.synthesize(text)
+        rate = self.local.sample_rate
+        if rate != self.sample_rate and len(audio):  # keep one rate for the player
+            n = int(len(audio) * self.sample_rate / rate)
+            audio = np.interp(np.linspace(0, len(audio) - 1, n), np.arange(len(audio)), audio).astype(np.int16)
+        return audio
+
+    async def synthesize(self, text: str) -> np.ndarray:
+        import time
+
+        from nexus.security.secrets import contains_secret
+
+        await self.load()
+        spoken = cloud_speakable(text)
+        if not re.sub(r"\[\w+\]", "", spoken).strip():
+            return np.zeros(0, dtype=np.int16)
+        if time.monotonic() < self._paused_until or contains_secret(text):
+            return await self._local(text)
+        try:
+            r = await self._client.post(  # type: ignore[union-attr]
+                self.URL.format(voice=self.config.elevenlabs_voice_id),
+                headers={"xi-api-key": self._key, "Content-Type": "application/json"},
+                json={"text": spoken, "model_id": self.config.elevenlabs_model})
+        except Exception as e:  # offline, DNS, timeout
+            log.warning("ElevenLabs unreachable (%s); speaking locally for 2 min", type(e).__name__)
+            self._paused_until = time.monotonic() + 120
+            return await self._local(text)
+        if r.status_code != 200:
+            wait = self.BACKOFF.get(r.status_code, 60.0)
+            log.warning("ElevenLabs said %s (%s); speaking locally for %d min",
+                        r.status_code, r.text[:120].replace(self._key, "***") if self._key else r.text[:120], wait // 60)
+            self._paused_until = time.monotonic() + wait
+            return await self._local(text)
+        audio = np.frombuffer(r.content[: len(r.content) // 2 * 2], dtype="<i2").astype(np.int16)
+        vol = max(0.0, min(2.0, self.config.volume))
+        return audio if abs(vol - 1) < 1e-3 else np.clip(audio * vol, -32768, 32767).astype(np.int16)
+
+
 def make_tts(config: TTSConfig):
     """The configured engine; Kitten/Supertonic → Kokoro → Piper when one isn't set up."""
+    if config.engine == "elevenlabs":
+        el = ElevenLabsTTS(config)
+        ok, why = el.available
+        if ok:
+            return el
+        log.warning("ElevenLabs unavailable (%s); using %s", why, config.local_fallback)
+        import dataclasses
+
+        return make_tts(dataclasses.replace(config, engine=config.local_fallback or "kitten"))
     if config.engine == "kitten":
         kt = KittenTTS(config)
         ok, why = kt.available
