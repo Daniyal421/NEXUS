@@ -231,3 +231,34 @@ def test_fast_path_runs_the_tool_and_the_model_only_phrases_it():
     assert result.text == "That's 1,081!"
     assert len(p.calls) == 1 and p.calls[0]["tools"] is None  # one short call, no tool schemas
     assert "= 1,081" in p.calls[0]["messages"][-1].content
+
+
+def test_announcements_return_nexus_to_idle():
+    """A timer's spoken 'Ding!' used to leave NEXUS (and the island) 'speaking' forever."""
+    from nexus.core.state import AssistantState
+    from nexus.voice.engine import VoiceEngine
+
+    async def go():
+        s = make_services(FakeProvider([]))
+        e = object.__new__(VoiceEngine)
+
+        class Player:
+            playing = False
+
+            async def wait_idle(self, timeout=None):
+                return True
+
+        class Orch:
+            busy = False
+
+        e.s, e.player, e.orch, e.mode, e._speech_queue = s, Player(), Orch(), "sleep", asyncio.Queue()
+        await s.state.set_state(AssistantState.SPEAKING)
+        await e._settle_after_speech()
+        settled = s.state.state
+        await s.state.set_state(AssistantState.SPEAKING)
+        e.mode = "followup"  # a reply in a conversation: the follow-up logic owns the state
+        await e._settle_after_speech()
+        return settled, s.state.state
+
+    settled, kept = asyncio.run(go())
+    assert settled == AssistantState.IDLE and kept == AssistantState.SPEAKING

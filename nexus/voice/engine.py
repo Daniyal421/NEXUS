@@ -422,6 +422,7 @@ class VoiceEngine:
             sentence = await self._speech_queue.get()
             if sentence is None:
                 self.player.end_of_utterance()
+                self._spawn(self._settle_after_speech())
                 continue
             if not self.tts_ok:
                 continue
@@ -436,6 +437,17 @@ class VoiceEngine:
                     await self.s.bus.publish(Event(EventType.TTS_STARTED, {"text": sentence}, source="voice"))
                     await self.s.state.set_state(AssistantState.SPEAKING)
                 self.player.enqueue(audio, self.tts.sample_rate)
+
+    async def _settle_after_speech(self) -> None:
+        """Back to idle once an announcement (timer, reminder, routine) has been spoken.
+        Replies to a request are settled by the listen/follow-up logic; these had nothing,
+        so NEXUS (and the island) stayed "speaking" forever."""
+        await asyncio.sleep(0.05)
+        await self.player.wait_idle(60)
+        if (self.player.playing or not self._speech_queue.empty() or self.orch.busy or self.mode != "sleep"
+                or self.s.state.state != AssistantState.SPEAKING):
+            return
+        await self.s.state.set_state(AssistantState.IDLE)
 
     async def say(self, text: str, *, wait: bool = False) -> None:
         if not self.tts_ok or not text.strip():
