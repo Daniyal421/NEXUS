@@ -276,3 +276,16 @@ def test_run_command_reports_a_missing_program_instead_of_crashing(tmp_path):
 
     res = asyncio.run(go())
     assert not res.ok and "no such program" in res.error
+
+
+def test_realtime_threads_are_dropped(monkeypatch):
+    import os
+
+    from nexus.voice import audio_io
+
+    policies = {"11": os.SCHED_RR, "12": os.SCHED_OTHER}
+    changed = []
+    monkeypatch.setattr(os, "listdir", lambda path: list(policies))
+    monkeypatch.setattr(os, "sched_getscheduler", lambda tid: policies[str(tid)])
+    monkeypatch.setattr(os, "sched_setscheduler", lambda tid, pol, param: changed.append((tid, pol)))
+    assert audio_io.drop_realtime() == 1 and changed == [(11, os.SCHED_OTHER | os.SCHED_RESET_ON_FORK)]

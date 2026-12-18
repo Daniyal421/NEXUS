@@ -19,6 +19,54 @@ import numpy as np
 
 log = logging.getLogger("nexus.voice.audio")
 
+
+def drop_realtime() -> int:
+    """Switch any real-time thread in this process back to normal scheduling.
+
+    With rtkit installed, PipeWire's client library makes its audio thread real-time, and
+    the kernel SIGKILLs a process whose real-time thread stays busy for more than ~0.2 s
+    (RLIMIT_RTTIME). That silently killed NEXUS. NEXUS doesn't need real-time audio (the
+    PipeWire server has it), and lowering your own priority is always allowed."""
+    import os
+
+    dropped = 0
+    try:
+        tids = os.listdir("/proc/self/task")
+    except OSError:
+        return 0
+    for tid in tids:
+        try:
+            t = int(tid)
+            if os.sched_getscheduler(t) & ~getattr(os, "SCHED_RESET_ON_FORK", 0) in (os.SCHED_FIFO, os.SCHED_RR):
+                # rtkit sets reset-on-fork, which an unprivileged process may not clear: keep it
+                os.sched_setscheduler(t, os.SCHED_OTHER | getattr(os, "SCHED_RESET_ON_FORK", 0), os.sched_param(0))
+                dropped += 1
+        except (OSError, ValueError, AttributeError):
+            continue
+    return dropped
+
+
+_guard_started = False
+
+
+def start_realtime_guard(interval: float = 2.0) -> None:
+    """Keep this process free of real-time threads (new audio streams add new ones)."""
+    global _guard_started
+    if _guard_started:
+        return
+    _guard_started = True
+
+    def run() -> None:
+        first = True
+        while True:
+            n = drop_realtime()
+            if n and first:
+                log.info("Real-time audio thread switched to normal scheduling (rtkit would kill NEXUS otherwise)")
+                first = False
+            time.sleep(interval)
+
+    threading.Thread(target=run, name="nexus-rt-guard", daemon=True).start()
+
 SAMPLE_RATE = 16000
 FRAME = 1280  # 80 ms at 16 kHz — openWakeWord's native frame size
 
@@ -95,6 +143,8 @@ class AudioCapture:
             device=resolve_device(self.device, "input"), callback=self._callback,
         )
         self._stream.start()
+        drop_realtime()
+        start_realtime_guard()
         log.info("Microphone capture started")
 
     async def read(self) -> np.ndarray:
