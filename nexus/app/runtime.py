@@ -49,6 +49,7 @@ class NexusRuntime:
             hyprland=Hyprland(),
             apps=ApplicationIndex(),
         )
+        self.services.memory.follow_mode(self.services)  # cute and normal mode keep separate notes
         self._optional_subsystems()
         self.registry = build_registry(cfg.tools.plugin_paths)
         self.orchestrator = Orchestrator(self.services, self.registry)

@@ -90,13 +90,15 @@ def make_services(provider: FakeProvider | None = None, **config_overrides: Any)
     store = Store(":memory:")
     provider = provider or FakeProvider()
     models = ModelManager(provider, config.ai)
-    return Services(
+    services = Services(
         config=config, bus=bus, state=StateManager(bus),
         policy=PolicyEngine(config.security, config.tools.disabled),
         approvals=ApprovalBroker(bus, timeout=2), audit=AuditLog(config.paths.audit_log),
         store=store, provider=provider, models=models, tasks=TaskManager(store, bus),
         memory=MemoryManager(store, config.memory, bus, models),
     )
+    services.memory.follow_mode(services)
+    return services
 
 
 def call(name: str, **arguments: Any) -> ToolCall:

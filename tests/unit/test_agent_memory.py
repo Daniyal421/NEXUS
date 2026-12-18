@@ -298,3 +298,46 @@ def test_failure_fixed_by_a_retry_needs_no_apology():
 
     assert _unresolved_failures([{"tool": "a", "ok": False, "summary": "x"}, {"tool": "a", "ok": True, "summary": "y"}]) == []
     assert len(_unresolved_failures([{"tool": "a", "ok": True, "summary": "y"}, {"tool": "b", "ok": False, "summary": "x"}])) == 1
+
+
+def test_cute_and_normal_mode_keep_separate_notes():
+    from tests.helpers import make_services
+
+    async def go():
+        s = make_services()
+        s.config.modes.current = "cute"
+        cute = await s.memory.add("User likes being called pookie bear", kind="preference")
+        s.config.modes.current = "normal"
+        normal = await s.memory.add("User prefers kitty as terminal emulator", kind="preference")
+        seen_normal = [m.content for m in await s.memory.list()]
+        found_normal = await s.memory.context_for("what should you call me, pookie bear?")
+        cant_touch = (await s.memory.get(cute.id), await s.memory.delete(cute.id))
+        s.config.modes.current = "cute"
+        seen_cute = [m.content for m in await s.memory.list()]
+        return seen_normal, found_normal, cant_touch, seen_cute, normal
+
+    seen_normal, found_normal, cant_touch, seen_cute, normal = asyncio.run(go())
+    assert seen_normal == ["User prefers kitty as terminal emulator"]
+    assert not any("pookie" in line for line in found_normal)
+    assert cant_touch == (None, False)  # normal mode can't read or delete cute mode's notes
+    assert seen_cute == ["User likes being called pookie bear"]
+
+
+def test_old_notes_are_copied_to_both_modes(tmp_path):
+    import sqlite3
+
+    from nexus.memory.store import Store
+
+    db = tmp_path / "old.db"
+    con = sqlite3.connect(db)
+    con.executescript("CREATE TABLE memories (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL DEFAULT 'fact', content TEXT NOT NULL, "
+                      "project TEXT, importance REAL NOT NULL DEFAULT 0.5, source TEXT NOT NULL DEFAULT 'user', pinned INTEGER NOT NULL DEFAULT 0, "
+                      "access_count INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL DEFAULT 'x', updated_at TEXT NOT NULL DEFAULT 'x', last_accessed TEXT);"
+                      "INSERT INTO memories(content) VALUES ('User prefers Zen Browser');")
+    con.commit()
+    con.close()
+    store = Store(db)
+    rows = store.query("SELECT content, persona FROM memories ORDER BY persona")
+    assert [(r["content"], r["persona"]) for r in rows] == [("User prefers Zen Browser", "cute"), ("User prefers Zen Browser", "normal")]
+    Store(db)  # opening again doesn't copy twice
+    assert len(Store(db).query("SELECT id FROM memories")) == 2

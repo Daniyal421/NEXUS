@@ -7,6 +7,8 @@ falls back to keyword search only and reports that in diagnostics.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import json
 import logging
 import re
@@ -109,6 +111,12 @@ class MemoryManager:
         self.bus = bus
         self.models = models
         self.embedding_model: str | None = None
+        # Whose notes these are: cute and normal mode never see each other's.
+        self.scope: Callable[[], str] = lambda: "normal"
+
+    def follow_mode(self, services: Any) -> None:
+        """Scope notes to whichever mode (cute | normal) is active right now."""
+        self.scope = lambda: "cute" if services.config.modes.current == "cute" else "normal"
 
     async def start(self) -> None:
         if self.models is None:
@@ -170,8 +178,8 @@ class MemoryManager:
             return duplicate
         cur = await self.store.call(
             self.store.execute,
-            "INSERT INTO memories(kind, content, project, importance, source, pinned) VALUES (?,?,?,?,?,?)",
-            (kind, content, project or None, max(0.0, min(1.0, importance)), source, int(pinned)),
+            "INSERT INTO memories(kind, content, project, importance, source, pinned, persona) VALUES (?,?,?,?,?,?,?)",
+            (kind, content, project or None, max(0.0, min(1.0, importance)), source, int(pinned), self.scope()),
         )
         memory_id = int(cur.lastrowid)
         vectors = await self._embed([content])
@@ -191,7 +199,7 @@ class MemoryManager:
         return None
 
     async def get(self, memory_id: int) -> Memory | None:
-        row = await self.store.call(self.store.one, "SELECT * FROM memories WHERE id=?", (memory_id,))
+        row = await self.store.call(self.store.one, "SELECT * FROM memories WHERE id=? AND persona=?", (memory_id, self.scope()))
         return _row(row) if row else None
 
     async def update(self, memory_id: int, *, content: str | None = None, kind: str | None = None, project: str | None = None, importance: float | None = None, pinned: bool | None = None) -> Memory | None:
@@ -204,9 +212,9 @@ class MemoryManager:
                 raise MemoryError_("that looks like a secret; not stored")
         await self.store.call(
             self.store.execute,
-            "UPDATE memories SET content=?, kind=?, project=?, importance=?, pinned=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?",
+            "UPDATE memories SET content=?, kind=?, project=?, importance=?, pinned=?, updated_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=? AND persona=?",
             (content or current.content, kind if kind in KINDS else current.kind, project if project is not None else current.project,
-             importance if importance is not None else current.importance, int(pinned if pinned is not None else current.pinned), memory_id),
+             importance if importance is not None else current.importance, int(pinned if pinned is not None else current.pinned), memory_id, self.scope()),
         )
         if content:
             vectors = await self._embed([content])
@@ -216,13 +224,13 @@ class MemoryManager:
         return await self.get(memory_id)
 
     async def delete(self, memory_id: int) -> bool:
-        cur = await self.store.call(self.store.execute, "DELETE FROM memories WHERE id=?", (memory_id,))
+        cur = await self.store.call(self.store.execute, "DELETE FROM memories WHERE id=? AND persona=?", (memory_id, self.scope()))
         if cur.rowcount:
             await self.bus.publish(Event(EventType.MEMORY_UPDATED, {"action": "deleted", "id": memory_id}))
         return bool(cur.rowcount)
 
     async def list(self, *, kind: str | None = None, project: str | None = None, limit: int = 200) -> list[Memory]:
-        sql, params = "SELECT * FROM memories WHERE 1=1", []
+        sql, params = "SELECT * FROM memories WHERE persona=?", [self.scope()]
         if kind:
             sql += " AND kind=?"
             params.append(kind)
@@ -235,14 +243,14 @@ class MemoryManager:
 
     async def clear(self, kind: str | None = None) -> int:
         if kind:
-            cur = await self.store.call(self.store.execute, "DELETE FROM memories WHERE kind=?", (kind,))
+            cur = await self.store.call(self.store.execute, "DELETE FROM memories WHERE kind=? AND persona=?", (kind, self.scope()))
         else:
-            cur = await self.store.call(self.store.execute, "DELETE FROM memories")
+            cur = await self.store.call(self.store.execute, "DELETE FROM memories WHERE persona=?", (self.scope(),))
         await self.bus.publish(Event(EventType.MEMORY_UPDATED, {"action": "cleared", "kind": kind}))
         return cur.rowcount
 
     async def export(self) -> str:
-        rows = await self.store.call(self.store.query, "SELECT id, kind, content, project, importance, source, pinned, created_at, updated_at FROM memories ORDER BY id")
+        rows = await self.store.call(self.store.query, "SELECT id, kind, content, project, importance, source, pinned, created_at, updated_at FROM memories WHERE persona=? ORDER BY id", (self.scope(),))
         return json.dumps({"version": 1, "memories": rows}, indent=2, ensure_ascii=False)
 
     # ── retrieval ────────────────────────────────────────────────────────
@@ -254,8 +262,9 @@ class MemoryManager:
             try:
                 rows = await self.store.call(
                     self.store.query,
-                    "SELECT rowid AS id, bm25(memories_fts) AS rank FROM memories_fts WHERE memories_fts MATCH ? ORDER BY rank LIMIT 30",
-                    (fts,),
+                    "SELECT f.rowid AS id, bm25(memories_fts) AS rank FROM memories_fts f JOIN memories m ON m.id = f.rowid "
+                    "WHERE memories_fts MATCH ? AND m.persona = ? ORDER BY rank LIMIT 30",
+                    (fts, self.scope()),
                 )
             except Exception as exc:
                 log.debug("FTS query failed: %s", exc)
@@ -266,7 +275,8 @@ class MemoryManager:
         vectors = await self._embed([query]) if query.strip() else None
         if vectors:
             q = vectors[0] / (np.linalg.norm(vectors[0]) or 1.0)
-            rows = await self.store.call(self.store.query, "SELECT memory_id, vector FROM memory_vectors WHERE model=?", (self.embedding_model,))
+            rows = await self.store.call(self.store.query, "SELECT v.memory_id, v.vector FROM memory_vectors v JOIN memories m ON m.id = v.memory_id "
+                                         "WHERE v.model=? AND m.persona=?", (self.embedding_model, self.scope()))
             if rows:
                 matrix = np.vstack([np.frombuffer(r["vector"], dtype=np.float32) for r in rows])
                 sims = matrix @ q.astype(np.float32)
@@ -277,7 +287,7 @@ class MemoryManager:
         if not scores:
             return []
         ids = sorted(scores, key=scores.get, reverse=True)[: limit * 2]
-        rows = await self.store.call(self.store.query, f"SELECT * FROM memories WHERE id IN ({','.join('?' * len(ids))})", tuple(ids))
+        rows = await self.store.call(self.store.query, f"SELECT * FROM memories WHERE persona=? AND id IN ({','.join('?' * len(ids))})", (self.scope(), *ids))
         memories = [_row(r, scores[r["id"]] * (0.8 + 0.2 * float(r["importance"])) + (0.1 if r["pinned"] else 0)) for r in rows]
         memories.sort(key=lambda m: m.score, reverse=True)
         memories = memories[:limit]
@@ -293,7 +303,7 @@ class MemoryManager:
         """Memory lines for the system prompt: pinned + relevant."""
         if not self.config.enabled:
             return []
-        pinned = [_row(r) for r in await self.store.call(self.store.query, "SELECT * FROM memories WHERE pinned=1 ORDER BY updated_at DESC LIMIT 5")]
+        pinned = [_row(r) for r in await self.store.call(self.store.query, "SELECT * FROM memories WHERE pinned=1 AND persona=? ORDER BY updated_at DESC LIMIT 5", (self.scope(),))]
         relevant = await self.search(query)
         seen, out = set(), []
         for m in pinned + relevant:

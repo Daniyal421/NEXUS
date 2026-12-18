@@ -18,7 +18,7 @@ from typing import Any, TypeVar
 
 T = TypeVar("T")
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS conversations (
@@ -47,7 +47,8 @@ CREATE TABLE IF NOT EXISTS memories (
     access_count INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-    last_accessed TEXT
+    last_accessed TEXT,
+    persona TEXT NOT NULL DEFAULT 'normal'  -- which mode's notes (cute | normal): never shared
 );
 CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(
     content, project, content='memories', content_rowid='id', tokenize='porter unicode61'
@@ -140,7 +141,21 @@ class Store:
                 pass
         with self._lock, self._conn:
             self._conn.executescript(SCHEMA)
+            self._split_memories_by_mode()
+            self._conn.execute("CREATE INDEX IF NOT EXISTS idx_memories_persona ON memories(persona)")
             self._conn.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+
+    def _split_memories_by_mode(self) -> None:
+        """v4: cute and normal mode keep separate notes. Notes from before the split are
+        given to both modes as independent copies (vectors are rebuilt for the copies)."""
+        cols = {r[1] for r in self._conn.execute("PRAGMA table_info(memories)")}
+        if "persona" in cols:
+            return
+        self._conn.execute("ALTER TABLE memories ADD COLUMN persona TEXT NOT NULL DEFAULT 'normal'")
+        self._conn.execute(
+            "INSERT INTO memories(kind, content, project, importance, source, pinned, access_count, created_at, updated_at, last_accessed, persona) "
+            "SELECT kind, content, project, importance, source, pinned, access_count, created_at, updated_at, last_accessed, 'cute' "
+            "FROM memories WHERE persona='normal'")
 
     # ── plumbing ─────────────────────────────────────────────────────────
     def execute(self, sql: str, params: tuple | dict = ()) -> sqlite3.Cursor:
