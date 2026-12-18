@@ -49,18 +49,22 @@ async def switch(s: "Services", name: str) -> str:
     preset = getattr(s.config.modes, name)
     s.config.general.personality = preset.personality
     tts = s.config.voice.tts
+    engine_changed = tts.engine != preset.engine
+    tts.engine, tts.supertonic_voice = preset.engine, preset.supertonic_voice
     tts.kokoro_voice, tts.pitch, tts.speed = preset.kokoro_voice, preset.pitch, preset.speed
     s.config.modes.current = name
     try:
         await asyncio.to_thread(save_user_settings, {
             "general": {"personality": preset.personality},
-            "voice": {"tts": {"kokoro_voice": preset.kokoro_voice, "pitch": preset.pitch, "speed": preset.speed}},
+            "voice": {"tts": {"engine": preset.engine, "supertonic_voice": preset.supertonic_voice,
+                              "kokoro_voice": preset.kokoro_voice, "pitch": preset.pitch, "speed": preset.speed}},
             "modes": {"current": name},
         }, s.config.paths.config_file)
     except Exception as exc:  # still switched for this session
         log.warning("Couldn't save the mode: %s", exc)
     log.info("Mode: %s (%s, %s)", name, preset.personality, preset.kokoro_voice)
-    await s.bus.publish(Event("assistant.mode", {"mode": name}, source="modes"))
+    # a different speech engine needs the voice restarted (the runtime does that)
+    await s.bus.publish(Event("assistant.mode", {"mode": name, "engine_changed": engine_changed}, source="modes"))
     return name
 
 

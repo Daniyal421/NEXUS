@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import Any
 import logging
 import re
 from pathlib import Path
@@ -57,8 +58,22 @@ _NONWORD = re.compile(
 _STRETCH = re.compile(r"([a-z])\1{2,}", re.I)
 
 
-def smooth_cute(text: str) -> str:
+_LAUGH = re.compile(
+    r"\*?(?:giggles?|laughs?|chuckles?)\*|\b(?:(?:he){2,}h?|(?:hee){2,}|e(?:he)+h?|(?:hi){2,}h?|tee+[- ]?hee+|"
+    r"ufufu+|fufu+|ahaha+|haha+h?|lol)\b[!.,]*", re.I)
+_SIGH = re.compile(r"\*sighs?\*|\b(?:sigh|haah+|phew)\b[!.,]*", re.I)
+TAG = "\x01"  # placeholder survives the markup clean-up, becomes <laugh>/<sigh> at the end
+
+
+def smooth_cute(text: str, tags: bool = False) -> str:
+    """tags=True (an engine that can laugh, e.g. Supertonic): laughs and sighs become
+    real <laugh>/<sigh> sounds instead of being dropped."""
     text = _STUTTER.sub("", text)
+    if tags:
+        text = _LAUGH.sub(f" {TAG}laugh{TAG} ", text)
+        text = _SIGH.sub(f" {TAG}sigh{TAG} ", text)
+    else:
+        text = _SIGH.sub(" ", text)
     text = _NONWORD.sub(" ", text)
     text = _STRETCH.sub(r"\1", text)
     text = re.sub(r"\s+([,.!?…])", r"\1", text)           # " ," → ","
@@ -67,20 +82,24 @@ def smooth_cute(text: str) -> str:
     return re.sub(r"[ \t]{2,}", " ", text).strip()  # keep line breaks: bullets are handled later
 
 
-def speakable(text: str) -> str:
+def speakable(text: str, tags: bool = False) -> str:
     """Strip markdown/code/URLs so the voice doesn't read syntax aloud."""
     text = re.sub(r"```.*?```", " (code omitted) ", text, flags=re.S)
     text = re.sub(r"`([^`]*)`", r"\1", text)
     text = re.sub(r"https?://\S+", "a link", text)
     text = re.sub(r"~+(?=\s+[A-Z])", ".", text)  # "would~ What" keeps its sentence break
     text = _EMOTICON.sub(" ", text)
-    text = smooth_cute(text)
+    text = smooth_cute(text, tags)
     text = re.sub(r"[*_#>|]+", "", text)
     text = re.sub(r"^\s*[-•]\s+", "", text, flags=re.M)
     text = re.sub(r"^\s*\d+\.\s+", "", text, flags=re.M)
     text = text.replace("~/", "home slash ")
     text = _EMOJI.sub("", text)
-    return " ".join(text.split())
+    text = " ".join(text.split())
+    if tags:
+        text = re.sub(rf"{TAG}(\w+){TAG}", r"<\1>", text)
+        text = re.sub(r"(<\w+>)(?:\s*\1)+", r"\1", text)  # one laugh, not three in a row
+    return text.replace(TAG, "")
 
 
 class SentenceBuffer:
@@ -236,9 +255,70 @@ class KokoroTTS:
         return await asyncio.to_thread(self._synth, text)
 
 
+class SupertonicTTS:
+    """Supertonic 3 (Supertone, ~99M params, ONNX on the CPU): expressive, 44.1 kHz, and it
+    renders <laugh>, <sigh> and <breath> as real sounds. Voices F1–F5, M1–M5."""
+
+    def __init__(self, config: TTSConfig) -> None:
+        self.config = config
+        self._t = None
+        self._styles: dict[str, Any] = {}
+        self.sample_rate = 44100
+
+    @property
+    def available(self) -> tuple[bool, str]:
+        if not self.config.enabled:
+            return False, "speech output disabled"
+        try:
+            import supertonic  # noqa: F401
+        except ImportError:
+            return False, "supertonic not installed (pip install supertonic)"
+        return True, f"supertonic {self.config.supertonic_voice}"
+
+    def _load(self):
+        from supertonic import TTS
+
+        return TTS(intra_op_num_threads=max(1, self.config.kokoro_threads))  # downloads ~390 MB on first use
+
+    async def load(self) -> None:
+        if self._t is not None:
+            return
+        self._t = await asyncio.to_thread(self._load)
+        self.sample_rate = int(self._t.sample_rate)
+        log.info("Supertonic voice %s loaded (%d Hz)", self.config.supertonic_voice, self.sample_rate)
+
+    def _style(self):
+        name = self.config.supertonic_voice
+        if name not in self._styles:
+            self._styles[name] = self._t.get_voice_style(name)  # type: ignore[union-attr]
+        return self._styles[name]
+
+    def _synth(self, text: str) -> np.ndarray:
+        k = 2 ** (max(-6.0, min(6.0, self.config.pitch)) / 12)
+        wav, _ = self._t.synthesize(text, voice_style=self._style(), lang="en",  # type: ignore[union-attr]
+                                    speed=max(0.5, min(2.0, self.config.speed / k)), silence_duration=0.15)
+        audio = np.asarray(wav, dtype=np.float32).reshape(-1)
+        if abs(k - 1) > 1e-3 and len(audio) > 1:
+            audio = shift_pitch(audio, k)
+        return (np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)
+
+    async def synthesize(self, text: str) -> np.ndarray:
+        await self.load()
+        text = speakable(text, tags=True)
+        if not text.strip():
+            return np.zeros(0, dtype=np.int16)
+        return await asyncio.to_thread(self._synth, text)
+
+
 def make_tts(config: TTSConfig):
-    """The configured engine, or Piper when Kokoro isn't set up."""
-    if config.engine == "kokoro":
+    """The configured engine; Supertonic → Kokoro → Piper when one isn't set up."""
+    if config.engine == "supertonic":
+        st = SupertonicTTS(config)
+        ok, why = st.available
+        if ok:
+            return st
+        log.warning("Supertonic unavailable (%s); using Kokoro", why)
+    if config.engine in ("kokoro", "supertonic"):
         k = KokoroTTS(config)
         ok, why = k.available
         if ok:

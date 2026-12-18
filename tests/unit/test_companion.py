@@ -545,8 +545,9 @@ def test_switching_mode_changes_personality_and_voice_together(tmp_path):
         return first
 
     first = asyncio.run(go())
-    assert first == ("default", "af_heart", 0.0)
-    assert s.config.general.personality == "femboy" and s.config.voice.tts.pitch == 2.5
+    assert first == ("default", "af_heart", 0.0) and s.config.voice.tts.supertonic_voice == "F2"
+    assert s.config.general.personality == "femboy" and s.config.voice.tts.pitch == 1.0
+    assert s.config.voice.tts.engine == "supertonic"
     assert modes.current(s) == "cute" and seen == ["normal", "cute"]
     assert 'current = "cute"' in s.config.paths.config_file.read_text()
 
@@ -560,3 +561,31 @@ def test_cute_text_is_smoothed_for_speech_only():
     assert speakable("Hmph, rude. Let me try another way.") == "rude. Let me try another way."
     assert speakable("Turn on the e-mail client, buy a T-shirt") == "Turn on the e-mail client, buy a T-shirt"
     assert speakable("Aww. Eek, so many errors.") == "Aww. Eek, so many errors."
+
+
+def test_supertonic_gets_real_laughs_and_sighs():
+    from nexus.voice.tts import speakable
+
+    assert speakable("Hehe, okay! It's open.", tags=True) == "<laugh> okay! It's open."
+    assert speakable("*sigh* fine, retrying.", tags=True) == "<sigh> fine, retrying."
+    assert speakable("Hehe hehe, done", tags=True) == "<laugh> done"
+    assert speakable("*sigh* fine, retrying.") == "fine, retrying."  # Kokoro can't, so it's dropped
+    assert speakable("Eh? S-stop", tags=True) == "Eh? stop"
+
+
+def test_make_tts_falls_back_from_supertonic(monkeypatch):
+    import builtins
+
+    from nexus.core.config import TTSConfig
+    from nexus.voice import tts as T
+
+    real_import = builtins.__import__
+
+    def no_supertonic(name, *a, **k):
+        if name == "supertonic":
+            raise ImportError("not installed")
+        return real_import(name, *a, **k)
+
+    monkeypatch.setattr(builtins, "__import__", no_supertonic)
+    engine = T.make_tts(TTSConfig(engine="supertonic"))
+    assert not isinstance(engine, T.SupertonicTTS)

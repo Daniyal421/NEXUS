@@ -105,6 +105,7 @@ class NexusRuntime:
         # "stop listening": the voice engine asks, the runtime shuts it down in its own
         # task (stopping it from inside its own handler would cancel the caller).
         s.bus.subscribe("voice.mute_requested", self._on_mute_requested)
+        s.bus.subscribe("assistant.mode", self._on_mode_changed)
 
         if s.notifications:
             await s.notifications.start()
@@ -168,6 +169,25 @@ class NexusRuntime:
             await self.voice.stop()
             self.voice = None
             self.services.extras.pop("voice", None)
+
+    def _on_mode_changed(self, e: Event) -> None:
+        """Switching to a mode with another speech engine: restart voice so it loads it."""
+        if not (e.payload.get("engine_changed") and self.voice is not None):
+            return
+
+        async def restart() -> None:
+            for _ in range(40):  # let it finish saying "Okay, normal mode." first
+                if self.voice is None or not self.voice.busy:
+                    break
+                await asyncio.sleep(0.25)
+            await self.stop_voice()
+            await self.start_voice()
+            log.info("Voice restarted for the %s speech engine", self.services.config.voice.tts.engine)
+
+        task = asyncio.create_task(restart())
+        self._mute_tasks = getattr(self, "_mute_tasks", set())
+        self._mute_tasks.add(task)
+        task.add_done_callback(self._mute_tasks.discard)
 
     def _on_mute_requested(self, _e: Event) -> None:
         async def _mute() -> None:
