@@ -23,7 +23,8 @@ Singleton {
     property var models: []
     property string accent: ""
     property bool adaptiveColors: true
-    property bool islandPresent: false     // tide-island is showing NEXUS; the corner capsule hides
+    property bool islandPresent: false
+    property string mode: ""               // cute | normal (personality + voice preset)     // tide-island is showing NEXUS; the corner capsule hides
     property bool reduceMotion: false
     property string position: "top-right"
     property string version: ""
@@ -86,6 +87,7 @@ Singleton {
     }
     function talk() { return send({ cmd: "activate" }); }
     function explainSelection() { return send({ cmd: "explain" }); }
+    function setMode(name) { return send({ cmd: "mode", name: name }); }
     function cancel() { return send({ cmd: "cancel" }); }
     function answer(id, approved) { return send({ cmd: "approve", id: id, approved: approved }); }
     function setVoice(enabled) { return send({ cmd: "voice", enabled: enabled }); }
@@ -148,6 +150,7 @@ Singleton {
             accent = m.accent || "";
             adaptiveColors = m.adaptiveColors !== false;
             islandPresent = !!m.island;
+            mode = m.mode || "";
             reduceMotion = !!m.reduceMotion;
             position = m.position || "top-right";
             version = m.version || "";
@@ -278,6 +281,9 @@ Singleton {
             break;
         case "island":
             islandPresent = !!m.present;
+            break;
+        case "mode":
+            mode = m.mode || "";
             break;
         }
     }

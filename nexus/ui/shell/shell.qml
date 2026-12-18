@@ -167,5 +167,8 @@ Scope {
         function toggleMic(): void { Backend.setVoice(!Backend.voiceRunning); }
         function mute(): void { Backend.setVoice(false); }
         function unmute(): void { Backend.setVoice(true); }
+        // personality + voice preset: mode cute | normal | toggle
+        function mode(name: string): void { Backend.setMode(name); }
+        function toggleMode(): void { Backend.setMode("toggle"); }
     }
 }

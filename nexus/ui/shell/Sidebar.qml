@@ -143,6 +143,14 @@ PanelWindow {
                     onClicked: Backend.cancel()
                 }
                 IconButton {
+                    // cute ⇄ normal: personality and voice together
+                    icon: Backend.mode === "normal" ? Theme.iUser : Theme.iHeart
+                    visible: Backend.online
+                    tint: Backend.mode === "normal" ? Theme.textPrimary : Theme.accent
+                    tip: Backend.mode === "normal" ? "Normal mode: switch to cute" : "Cute mode: switch to normal"
+                    onClicked: Backend.setMode(Backend.mode === "normal" ? "cute" : "normal")
+                }
+                IconButton {
                     icon: Backend.voiceRunning ? Theme.iMic : Theme.iMicOff
                     visible: Backend.online
                     tint: Backend.voiceRunning ? Theme.textPrimary : Theme.red

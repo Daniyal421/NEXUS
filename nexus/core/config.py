@@ -280,6 +280,23 @@ class UIConfig:
 
 
 @dataclass(slots=True)
+class ModeConfig:
+    """A personality + voice preset you can switch to ("switch to normal mode")."""
+    personality: str = "default"
+    kokoro_voice: str = "af_heart"
+    pitch: float = 0.0
+    speed: float = 1.0
+
+
+@dataclass(slots=True)
+class ModesConfig:
+    current: str = ""  # cute | normal ("" = neither preset applied yet)
+    cute: ModeConfig = field(default_factory=lambda: ModeConfig(
+        "femboy", "af_heart*0.6+af_bella*0.3+am_puck*0.1", 2.5, 1.05))
+    normal: ModeConfig = field(default_factory=ModeConfig)
+
+
+@dataclass(slots=True)
 class NexusConfig:
     version: int = CONFIG_VERSION
     general: GeneralConfig = field(default_factory=GeneralConfig)
@@ -296,6 +313,7 @@ class NexusConfig:
     proactive: ProactiveConfig = field(default_factory=ProactiveConfig)
     companion: CompanionConfig = field(default_factory=CompanionConfig)
     ui: UIConfig = field(default_factory=UIConfig)
+    modes: ModesConfig = field(default_factory=ModesConfig)
 
     # Not loaded from TOML; attached by load_config().
     paths: NexusPaths = field(default_factory=resolve_paths, metadata={"runtime": True})

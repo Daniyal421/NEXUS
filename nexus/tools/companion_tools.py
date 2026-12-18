@@ -72,6 +72,23 @@ class GetWeather(Tool):
         return ToolResult.success(f"{data['place']}: {now['summary']}, {now['temperature']}", data)
 
 
+class SetAssistantMode(Tool):
+    name = "set_assistant_mode"
+    description = ("Switch NEXUS between 'cute' mode (playful femboy personality, petite voice) and 'normal' mode "
+                   "(plain personality and voice), or 'toggle'. Use for 'switch to normal mode', 'be cute again'.")
+    category = "companion"
+    risk = RiskLevel.REVERSIBLE
+
+    class Args(ToolArgs):
+        mode: Literal["cute", "normal", "toggle"]
+
+    async def run(self, args, ctx):
+        from nexus.companion import modes
+
+        name = await modes.switch(ctx.services, args.mode)
+        return ToolResult.success(f"Switched to {name} mode (personality and voice)", {"mode": name})
+
+
 class SetLocation(Tool):
     name = "set_location"
     description = "Save the user's city for weather and briefings (when they tell you where they live or are)."

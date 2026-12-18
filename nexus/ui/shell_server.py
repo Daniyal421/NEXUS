@@ -107,6 +107,7 @@ STEP_LABELS: dict[str, str] = {
     "set_reminder": "Setting a reminder",
     "create_routine": "Creating a routine",
     "create_voice_routine": "Working out the routine's steps",
+    "set_assistant_mode": "Switching modes",
     "list_routines": "Looking at routines",
     "run_routine": "Running the routine",
     "send_notification": "Sending a notification",
@@ -273,6 +274,8 @@ class ShellServer:
     # ── snapshot ─────────────────────────────────────────────────────────
     async def hello(self) -> dict[str, Any]:
         s, rt = self.s, self.rt
+        from nexus.companion import modes
+
         conv = []
         try:
             rows = await s.store.call(s.store.recent_messages, rt.orchestrator.conversation.conversation_id, 30)
@@ -293,6 +296,7 @@ class ShellServer:
             "detail": "",
             "voiceRunning": rt.voice is not None,
             "island": bool(self._islands),
+            "mode": modes.current(s),
             "islandEnabled": ui.island,
             "voice": rt.voice.mode if rt.voice else "off",
             "voiceEnabled": voice_cfg.enabled,
@@ -333,6 +337,8 @@ class ShellServer:
     def _translate(self, t: str, p: dict[str, Any]) -> dict[str, Any] | None:
         if t == EventType.STATE_CHANGED:
             return {"t": "state", "state": p.get("state", "idle"), "detail": str(p.get("detail", ""))[:200]}
+        if t == "assistant.mode":
+            return {"t": "mode", "mode": p.get("mode", "")}
         if t == "voice.mode":
             return {"t": "voice", "mode": p.get("mode", "off"), "running": self.rt.voice is not None}
         if t == EventType.USER_REQUEST:
@@ -393,6 +399,11 @@ class ShellServer:
             if s.config.ui.island and writer not in self._islands:
                 self._islands.add(writer)
                 await self.broadcast({"t": "island", "present": True})
+        elif cmd == "mode":
+            from nexus.companion import modes
+
+            name = await modes.switch(s, str(msg.get("name", "toggle")))
+            await self._send(writer, {"t": "toast", "kind": "info", "text": modes.CONFIRM[name]})
         elif cmd == "panel":
             await self.broadcast({"t": "control", "command": "show" if msg.get("open", True) else "hide", "page": ""})
         elif cmd == "submit":

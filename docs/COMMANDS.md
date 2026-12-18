@@ -19,6 +19,7 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 | stop  /  cancel  /  never mind | Stops speech and the current request (completed steps are kept). |
 | yes  /  no | Answers an “Allow this?” question out loud. |
 | stop listening  /  mute yourself  /  turn off the mic | Closes the microphone until you turn it back on: the mic button in the panel header, or `quickshell ipc -p ~/NEXUS/nexus/ui/shell call nexus toggleMic` (bind it to a key). The capsule shows a red mic while it's off. |
+| normal mode  /  cute mode  /  switch back to normal | Swaps personality and voice together: cute (playful, petite voice) or normal (plain). Also the ♥/person button in the panel header, or `quickshell ipc -p ~/NEXUS/nexus/ui/shell call nexus toggleMode`. |
 | (talk over it) | While it's speaking, just say your next thing (a full sentence, not “mm” or “okay”): it stops and answers that instead. |
 | (just keep talking) | For 12 seconds after a reply it still listens for a follow-up — no wake word needed. |
 

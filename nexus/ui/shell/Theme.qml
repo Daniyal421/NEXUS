@@ -99,4 +99,6 @@ Singleton {
     readonly property string iList: "\uf03a"
     readonly property string iPulse: "\uf21e"
     readonly property string iPanel: "\uf0c9"
+    readonly property string iHeart: "\uf004"
+    readonly property string iUser: "\uf007"
 }

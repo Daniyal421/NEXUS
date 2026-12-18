@@ -210,6 +210,17 @@ class Orchestrator:
         assert models is not None
         voice = modality == "voice"
 
+        # "switch to normal mode" / "cute mode": personality + voice preset, no model needed
+        from nexus.companion import modes as _modes
+
+        wanted = _modes.parse(text) if modality != "automation" else None
+        if wanted and self.registry.get("set_assistant_mode"):
+            ctx = ToolContext(services=s, cancel=self._cancel, trace_id=current_trace.get() or "", task_id=task_id)
+            res = await self.executor.execute(ToolCall("set_assistant_mode", {"mode": wanted}), ctx)
+            reply = _modes.CONFIRM[wanted] if res.ok else f"I couldn't switch modes: {res.error or res.summary}"
+            await s.store.call(self.conversation.record_turn, text, reply, [])
+            return TurnResult(reply, task_id, ok=res.ok, tools=[{"tool": "set_assistant_mode", "ok": res.ok, "summary": res.summary}])
+
         # User-defined phrase routines ("focus mode") run without the model.
         if s.automation and modality != "automation" and s.config.automation.enabled:
             routine_id = await s.automation.match_phrase(text)

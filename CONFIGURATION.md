@@ -176,3 +176,15 @@ quiet hours and "be quiet for an hour", but never through mute.
 | Audit log | `~/.local/state/nexus/audit.jsonl` |
 | Control socket, lock | `$XDG_RUNTIME_DIR/nexus/` |
 | Cache (temporary screenshots, edit backups) | `~/.cache/nexus/` |
+
+## `[modes]` — cute / normal
+
+Two presets that switch the personality and the voice together. Switch by saying "normal mode" / "cute mode"
+(also "switch back to normal", "be cute again"), with the ♥/person button in the panel header, or
+`quickshell ipc -p ~/NEXUS/nexus/ui/shell call nexus toggleMode` (or `mode normal` / `mode cute`).
+
+| Key | Default | Meaning |
+|---|---|---|
+| `current` | `""` | The active preset (`cute` or `normal`); set when you switch |
+| `cute.personality`, `cute.kokoro_voice`, `cute.pitch`, `cute.speed` | `femboy`, `af_heart*0.6+af_bella*0.3+am_puck*0.1`, `2.5`, `1.05` | The cute preset |
+| `normal.personality`, `normal.kokoro_voice`, `normal.pitch`, `normal.speed` | `default`, `af_heart`, `0`, `1.0` | The normal preset |

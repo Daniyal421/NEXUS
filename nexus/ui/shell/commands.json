@@ -37,6 +37,14 @@
      "asks": ""
     },
     {
+     "say": "normal mode  /  cute mode  /  switch back to normal",
+     "does": "Swaps personality and voice together: cute (playful, petite voice) or normal (plain). Also the ♥/person button in the panel header, or `quickshell ipc -p ~/NEXUS/nexus/ui/shell call nexus toggleMode`.",
+     "tools": [
+      "set_assistant_mode"
+     ],
+     "asks": ""
+    },
+    {
      "say": "(talk over it)",
      "does": "While it's speaking, just say your next thing (a full sentence, not “mm” or “okay”): it stops and answers that instead.",
      "tools": [],

@@ -518,3 +518,34 @@ def test_pitch_shift_keeps_length_proportional():
     # the tone now sits ~2.5 semitones higher
     freq = np.argmax(np.abs(np.fft.rfft(up))) * sr / len(up)
     assert 220 < freq < 240
+
+
+def test_mode_phrases():
+    from nexus.companion.modes import parse
+
+    for said, want in [("normal mode", "normal"), ("Nexus, switch back to normal mode please", "normal"),
+                       ("be normal", "normal"), ("cute mode", "cute"), ("switch to cute mode", "cute"),
+                       ("okay go back to femboy mode", "cute"), ("be cute again", "cute")]:
+        assert parse(said) == want, said
+    for said in ["is this normal?", "that's so cute", "what mode are you in", "make the screen normal brightness"]:
+        assert parse(said) is None, said
+
+
+def test_switching_mode_changes_personality_and_voice_together(tmp_path):
+    from nexus.companion import modes
+
+    s = make_services()  # conftest points the config file at a temp dir
+    seen = []
+    s.bus.subscribe("assistant.mode", lambda e: seen.append(e.payload["mode"]))
+
+    async def go():
+        await modes.switch(s, "normal")
+        first = (s.config.general.personality, s.config.voice.tts.kokoro_voice, s.config.voice.tts.pitch)
+        await modes.switch(s, "toggle")
+        return first
+
+    first = asyncio.run(go())
+    assert first == ("default", "af_heart", 0.0)
+    assert s.config.general.personality == "femboy" and s.config.voice.tts.pitch == 2.5
+    assert modes.current(s) == "cute" and seen == ["normal", "cute"]
+    assert 'current = "cute"' in s.config.paths.config_file.read_text()
