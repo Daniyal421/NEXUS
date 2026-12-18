@@ -28,6 +28,7 @@ followup_seconds = 12.0
 max_spoken_sentences = 3
 ack = "chime"
 barge_in = true
+barge_in_any_speech = true
 
 [voice.wakeword]
 enabled = true
@@ -192,3 +193,4 @@ quickshell_mirror = false
 frontend = "shell"
 shell_position = "top-right"
 adaptive_colors = true
+island = true

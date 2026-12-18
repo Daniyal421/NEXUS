@@ -232,3 +232,39 @@ def test_cli_flags_and_push_to_talk_does_not_open_sidebar(short_runtime_dir):
 
     reply, seen = asyncio.run(go())
     assert reply["ok"] and Voice.activated and seen == ["listen"]
+
+
+def test_island_connection_does_not_count_as_the_shell(tmp_path, monkeypatch):
+    """tide-island connects to the socket too; the daemon must still launch the NEXUS shell."""
+    import asyncio as aio
+    import json as js
+    import types
+
+    from nexus.ui import shell_server as ss
+
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(tmp_path))
+
+    async def go():
+        s = make_services()
+        rt = types.SimpleNamespace(services=s, voice=None, orchestrator=types.SimpleNamespace(
+            conversation=types.SimpleNamespace(conversation_id=s.store.create_conversation())))
+        server = ss.ShellServer(rt)
+        await server.start()
+        try:
+            r, w = await aio.open_unix_connection(str(ss.socket_path()))
+            await r.readline()  # hello
+            w.write(js.dumps({"cmd": "island"}).encode() + b"\n")
+            await w.drain()
+            await aio.sleep(1.2)
+            island_counted = server.client_connected.is_set()
+            r2, w2 = await aio.open_unix_connection(str(ss.socket_path()))
+            await r2.readline()
+            await aio.sleep(1.2)
+            shell_counted = server.client_connected.is_set()
+            w.close(); w2.close()
+            return island_counted, shell_counted
+        finally:
+            await server.stop()
+
+    island_counted, shell_counted = aio.run(go())
+    assert not island_counted and shell_counted

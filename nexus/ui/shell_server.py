@@ -179,6 +179,7 @@ class ShellServer:
         self.s = runtime.services
         self._server: asyncio.base_events.Server | None = None
         self._clients: set[asyncio.StreamWriter] = set()
+        self._islands: set[asyncio.StreamWriter] = set()  # tide-island showing NEXUS
         self._unsubs: list[Any] = []
         self._levels = {"mic": 0.0, "tts": 0.0, "speech": False}
         self._levels_dirty = False
@@ -224,7 +225,10 @@ class ShellServer:
             writer.close()
             return
         self._clients.add(writer)
-        self.client_connected.set()
+        # Only the NEXUS shell counts as "front end connected" (the daemon launches it otherwise);
+        # tide-island also connects but identifies itself as an island straight away.
+        asyncio.get_running_loop().call_later(
+            0.8, lambda: writer in self._clients and writer not in self._islands and self.client_connected.set())
         try:
             await self._send(writer, await self.hello())
             while True:
@@ -249,6 +253,10 @@ class ShellServer:
         finally:
             self._clients.discard(writer)
             writer.close()
+            if writer in self._islands:
+                self._islands.discard(writer)
+                if not self._islands:
+                    await self.broadcast({"t": "island", "present": False})
 
     async def _send(self, writer: asyncio.StreamWriter, msg: dict[str, Any]) -> None:
         try:
@@ -284,6 +292,8 @@ class ShellServer:
             "state": s.state.state.value,
             "detail": "",
             "voiceRunning": rt.voice is not None,
+            "island": bool(self._islands),
+            "islandEnabled": ui.island,
             "voice": rt.voice.mode if rt.voice else "off",
             "voiceEnabled": voice_cfg.enabled,
             "wakeWord": voice_cfg.wakeword.keyword,
@@ -378,6 +388,13 @@ class ShellServer:
         rt, s = self.rt, self.s
         if cmd == "hello":
             await self._send(writer, await self.hello())
+        elif cmd == "island":
+            # tide-island connected and will show NEXUS; the shell hides its corner capsule
+            if s.config.ui.island and writer not in self._islands:
+                self._islands.add(writer)
+                await self.broadcast({"t": "island", "present": True})
+        elif cmd == "panel":
+            await self.broadcast({"t": "control", "command": "show" if msg.get("open", True) else "hide", "page": ""})
         elif cmd == "submit":
             text = str(msg.get("text", "")).strip()[:4000]
             if text:

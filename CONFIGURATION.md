@@ -45,6 +45,7 @@ Every key below is read by the code; there are no placeholder settings.
 | `ack` | `chime` | What you hear after a bare "Nexus": `chime` (instant, you can talk over it), `voice` (a spoken "Yeah?"; slower) or `none` |
 | `max_spoken_sentences` | 3 | Spoken replies stop after this many sentences (0 = no cap). Asking it to explain, list or tell you more lifts the cap |
 | `barge_in` | `true` | Talking over NEXUS can interrupt it (you must be clearly louder than its own voice at the mic). `false`: the mic is muted while it speaks; use ■ or SUPER+Space |
+| `barge_in_any_speech` | `true` | While it speaks, any real sentence of yours (3+ words, not “mm”/“okay”, not its own echo) cuts it off and becomes the next request. `false`: only “Nexus …” or “stop” interrupts |
 | `wakeword.enabled` | `true` | `false` makes it push-to-talk only (orb, Ctrl+Space, `nexus --activate`) |
 | `wakeword.engine` | `keyword` | `keyword`: whisper transcribes short speech segments and matches `keyword` + `aliases`. `openwakeword`: a trained model at `model_path` |
 | `wakeword.keyword`, `aliases` | `nexus` + common mishearings | Words that wake NEXUS |
@@ -153,6 +154,7 @@ quiet hours and "be quiet for an hour", but never through mute.
 | `shell_position` | `top-right` | Where the capsule sits in the top strip: `top-right` or `top-left` (the sidebar follows) |
 | `accent` | `#0A84FF` | Accent colour of the orb and buttons (tide-island's blue); used when `adaptive_colors` is off or no wallpaper is found |
 | `adaptive_colors` | `true` | Shell only: take the accents and the capsule/card/sidebar tint from the wallpaper (awww or swww), picking colours that contrast with the strip behind the top bar. Needs Pillow; runs locally |
+| `island` | `true` | If tide-island (the customised copy with NEXUS support) is running, NEXUS shows inside it — listening, thinking, the reply — and the corner capsule hides. Click the island to open the panel. `false`: keep the capsule |
 | `mode` | `compact` | Old window only: initial size, compact 380×560 or expanded 980×680 |
 | `position`, `margin` | `middle-left`, 28 | Old window only: placement through Hyprland IPC |
 | `always_on_top` | `true` | Old window only: pin it across workspaces |

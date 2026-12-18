@@ -14,9 +14,10 @@ Scope {
     property bool lingering: false     // card stays up for a moment after a reply
     property bool dismissed: false     // user closed the card for this request
 
+    // With the island showing NEXUS, the card only drops down for approvals (and a manual peek).
     readonly property bool cardWanted: !sidebar.open && (
         peek || Backend.approval !== null
-        || (!dismissed && (lingering || Backend.active || (Backend.heard !== "" && Backend.working))))
+        || (!Backend.islandPresent && !dismissed && (lingering || Backend.active || (Backend.heard !== "" && Backend.working))))
 
     Connections {
         target: Backend
@@ -94,7 +95,8 @@ Scope {
         mask: Region {
             Region {
                 x: Math.floor(capsule.x); y: Math.floor(capsule.y)
-                width: Math.ceil(capsule.width); height: Math.ceil(capsule.height)
+                width: capsule.visible ? Math.ceil(capsule.width) : 0
+                height: capsule.visible ? Math.ceil(capsule.height) : 0
             }
             Region {
                 intersection: Intersection.Combine
@@ -106,6 +108,7 @@ Scope {
 
         Capsule {
             id: capsule
+            visible: !Backend.islandPresent
             y: Theme.capsuleTop
             x: top.left ? Theme.edgeMargin : top.width - width - Theme.edgeMargin
             // a click pins a hover-opened panel instead of closing it
@@ -123,7 +126,7 @@ Scope {
 
         DropCard {
             id: card
-            y: capsule.y + capsule.height + 8
+            y: capsule.visible ? capsule.y + capsule.height + 8 : Theme.capsuleTop
             x: top.left ? Theme.edgeMargin : top.width - width - Theme.edgeMargin
             shown: shell.cardWanted
             onDismiss: {

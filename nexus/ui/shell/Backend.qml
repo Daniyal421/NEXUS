@@ -23,6 +23,7 @@ Singleton {
     property var models: []
     property string accent: ""
     property bool adaptiveColors: true
+    property bool islandPresent: false     // tide-island is showing NEXUS; the corner capsule hides
     property bool reduceMotion: false
     property string position: "top-right"
     property string version: ""
@@ -99,6 +100,7 @@ Singleton {
     }
 
     function _reset() {
+        islandPresent = false;
         state = "idle";
         detail = "";
         active = false;
@@ -145,6 +147,7 @@ Singleton {
             model = m.model || "";
             accent = m.accent || "";
             adaptiveColors = m.adaptiveColors !== false;
+            islandPresent = !!m.island;
             reduceMotion = !!m.reduceMotion;
             position = m.position || "top-right";
             version = m.version || "";
@@ -272,6 +275,9 @@ Singleton {
             break;
         case "control":
             controlCommand(m.command || "", m.page || "");
+            break;
+        case "island":
+            islandPresent = !!m.present;
             break;
         }
     }

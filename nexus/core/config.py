@@ -273,6 +273,7 @@ class UIConfig:
     frontend: str = "shell"  # shell (Quickshell capsule + sidebar, runs in the background) | window (old Qt window)
     shell_position: str = "top-right"  # where the capsule sits in the top strip: top-right | top-left
     adaptive_colors: bool = True  # shell accents/surfaces follow the wallpaper (falls back to `accent`)
+    island: bool = True  # show NEXUS inside tide-island when it's connected (the corner capsule hides)
 
 
 @dataclass(slots=True)
