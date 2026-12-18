@@ -19,11 +19,31 @@ _SENTENCE_END = re.compile(r"(?<=[.!?…])\s+|\n{2,}")
 _EMOJI = re.compile("[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0F\u200D]+")
 
 
+# text faces are for the screen only (":3" would be read as "colon three")
+_EMOTICON = re.compile(r"(?<!\w)(?:[:;=xX]-?[3DPpOo)(\]\[]|\^[_.-]?\^|[>><]\s?[wW_.]\s?[<<]|[oOuU][wW][oOuU]|<3)(?!\w)|~+(?!/)")
+
+
+def parse_voice(spec: str) -> list[tuple[str, float]]:
+    """"af_nicole*0.6+am_puck*0.4" → [("af_nicole", 0.6), ("am_puck", 0.4)] (weights normalised)."""
+    parts = []
+    for piece in spec.split("+"):
+        name, _, weight = piece.strip().partition("*")
+        try:
+            w = float(weight) if weight else 1.0
+        except ValueError:
+            w = 1.0
+        if name.strip():
+            parts.append((name.strip(), max(0.0, w)))
+    total = sum(w for _, w in parts) or 1.0
+    return [(n, w / total) for n, w in parts]
+
+
 def speakable(text: str) -> str:
     """Strip markdown/code/URLs so the voice doesn't read syntax aloud."""
     text = re.sub(r"```.*?```", " (code omitted) ", text, flags=re.S)
     text = re.sub(r"`([^`]*)`", r"\1", text)
     text = re.sub(r"https?://\S+", "a link", text)
+    text = _EMOTICON.sub(" ", text)
     text = re.sub(r"[*_#>|]+", "", text)
     text = re.sub(r"^\s*[-•]\s+", "", text, flags=re.M)
     text = re.sub(r"^\s*\d+\.\s+", "", text, flags=re.M)
@@ -154,10 +174,20 @@ class KokoroTTS:
 
     @property
     def lang(self) -> str:
-        return "en-gb" if self.config.kokoro_voice[:1] == "b" else "en-us"
+        return "en-gb" if self.config.kokoro_voice.strip()[:1] == "b" else "en-us"
+
+    def _voice(self):
+        """A voice name, or a blend like "af_nicole*0.6+am_puck*0.4" mixed into one style."""
+        parts = parse_voice(self.config.kokoro_voice)
+        if len(parts) <= 1:
+            return parts[0][0] if parts else "af_heart"
+        if getattr(self, "_blend_key", None) != self.config.kokoro_voice:
+            self._blend = sum(self._k.get_voice_style(n) * w for n, w in parts)  # type: ignore[union-attr]
+            self._blend_key = self.config.kokoro_voice
+        return self._blend
 
     def _synth(self, text: str) -> np.ndarray:
-        audio, sr = self._k.create(text, voice=self.config.kokoro_voice, speed=max(0.5, min(2.0, self.config.speed)), lang=self.lang)  # type: ignore[union-attr]
+        audio, sr = self._k.create(text, voice=self._voice(), speed=max(0.5, min(2.0, self.config.speed)), lang=self.lang)  # type: ignore[union-attr]
         self.sample_rate = sr
         return (np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)
 

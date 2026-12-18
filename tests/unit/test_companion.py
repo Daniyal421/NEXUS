@@ -494,3 +494,13 @@ def test_voice_routine_planner_resolves_each_step_then_asks_to_save(monkeypatch)
     r = submitted[0][1]
     assert r.trigger.phrase == "goodnight" and [a.tool for a in r.actions] == ["lock_screen", "media_control"]
     assert r.actions[1].arguments == {"action": "pause"}
+
+
+def test_voice_blends_and_emoticons():
+    from nexus.ai.prompts import PERSONALITIES
+    from nexus.voice.tts import parse_voice, speakable
+
+    assert parse_voice("af_heart*0.7+am_puck*0.3") == [("af_heart", 0.7), ("am_puck", 0.3)]
+    assert parse_voice("bm_george") == [("bm_george", 1.0)]
+    assert speakable("Yay, downloads is open :3 >w< ehe~") == "Yay, downloads is open ehe"
+    assert "A feel for the tone" in PERSONALITIES["femboy"]  # proactive phrasing splits on this

@@ -28,7 +28,7 @@ PAGES: list[tuple[str, str, list[str]]] = [
 
 CHOICES: dict[str, list[str]] = {
     "general.log_level": ["DEBUG", "INFO", "WARNING", "ERROR"],
-    "general.personality": ["default", "butler", "detailed", "concise"],
+    "general.personality": ["default", "butler", "detailed", "concise", "femboy"],
     "ui.mode": ["compact", "expanded"],
     "voice.audio.echo_cancel": "Echo cancellation (stops NEXUS hearing itself)",
     "ui.frontend": ["shell", "window"],
