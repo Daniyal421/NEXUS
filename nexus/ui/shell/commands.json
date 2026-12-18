@@ -37,6 +37,12 @@
      "asks": ""
     },
     {
+     "say": "(talk over it)",
+     "does": "While it's speaking, just say your next thing (a full sentence, not “mm” or “okay”): it stops and answers that instead.",
+     "tools": [],
+     "asks": ""
+    },
+    {
      "say": "(just keep talking)",
      "does": "For 12 seconds after a reply it still listens for a follow-up — no wake word needed.",
      "tools": [],
@@ -666,6 +672,12 @@
      "asks": "Always asks (your request goes to Anthropic)"
     },
     {
+     "say": "(highlight text anywhere, press SUPER+X)",
+     "does": "Explains the highlighted error, code or text in the panel: what went wrong and how to fix it, what code does, or a plain summary.",
+     "tools": [],
+     "asks": ""
+    },
+    {
      "say": "find my projects",
      "does": "Finds git repos and code folders.",
      "tools": [
@@ -830,6 +842,14 @@
      "asks": "Asks first"
     },
     {
+     "say": "when I say goodnight, lock the screen, pause the music and mute notifications",
+     "does": "Makes a spoken routine: it works out each step, shows you the exact actions to approve, then “Nexus, goodnight” runs them.",
+     "tools": [
+      "create_voice_routine"
+     ],
+     "asks": ""
+    },
+    {
      "say": "what routines do I have?  /  run the morning routine",
      "does": "Lists or runs routines.",
      "tools": [
@@ -885,6 +905,12 @@
       "forget_memory"
      ],
      "asks": "Asks first"
+    },
+    {
+     "say": "no, I meant …",
+     "does": "When you correct it, it saves a short lesson (e.g. “ten” in a timer means minutes) and follows it next time.",
+     "tools": [],
+     "asks": ""
     }
    ]
   },

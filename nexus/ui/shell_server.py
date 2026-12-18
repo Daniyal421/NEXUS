@@ -106,6 +106,7 @@ STEP_LABELS: dict[str, str] = {
     "forget_memory": "Forgetting that",
     "set_reminder": "Setting a reminder",
     "create_routine": "Creating a routine",
+    "create_voice_routine": "Working out the routine's steps",
     "list_routines": "Looking at routines",
     "run_routine": "Running the routine",
     "send_notification": "Sending a notification",
@@ -381,6 +382,17 @@ class ShellServer:
             text = str(msg.get("text", "")).strip()[:4000]
             if text:
                 self._spawn(rt.orchestrator.submit(text, modality="text"))
+        elif cmd == "explain":
+            from nexus.security.secrets import contains_secret
+            from nexus.ui.selection import build_request, read_selection
+
+            text = await read_selection()
+            if not text:
+                await self._send(writer, {"t": "toast", "kind": "info", "text": "Highlight some text first, then press SUPER+X"})
+            elif contains_secret(text):
+                await self._send(writer, {"t": "toast", "kind": "error", "text": "That looks like a password or key, so I won't send it to the model"})
+            else:
+                self._spawn(rt.orchestrator.submit(build_request(text), modality="text"))
         elif cmd == "cancel":
             if rt.voice:
                 await rt.voice.stand_by("cancelled from the shell")

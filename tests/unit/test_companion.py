@@ -398,3 +398,97 @@ def test_small_talk_repeats_are_detected():
     said = ["Still up, huh? Kitty's got your terminal open, probably finishing that chat."]
     assert too_similar("Still up, huh? Kitty’s got your terminal open — probably finishing that chat!", said)
     assert not too_similar("Overcast tomorrow, 17 to 26 degrees, so no rain to worry about.", said)
+
+
+def test_talking_over_nexus_needs_a_real_sentence():
+    from nexus.voice.engine import is_barge_in
+
+    for said in ["wait, what about tomorrow?", "no I meant the other one", "can you open firefox"]:
+        assert is_barge_in(said), said
+    for said in ["mm", "okay", "yeah thanks", "[music]", "(laughs)", "huh", "oh nice", "what?"]:
+        assert not is_barge_in(said), said
+
+
+def test_corrections_are_recognised():
+    from nexus.memory.manager import is_correction
+
+    for said in ["No, I meant the other one", "nope, Zen not Firefox", "that's not what I asked", "I said Kolkata",
+                 "you misunderstood me", "Nexus, no, the blue one", "wrong song"]:
+        assert is_correction(said), said
+    for said in ["notify me at 5", "nothing much", "now play music", "knowing you, it's fine", "what did I say yesterday?"]:
+        assert not is_correction(said), said
+
+
+def test_a_correction_saves_one_lesson():
+    s = make_services(FakeProvider(['{"lesson": "When the user says browser they mean Zen, not Firefox."}']))
+
+    async def go():
+        m = await s.memory.learn_from_correction("open my browser", "Opened Firefox.", "no, I meant Zen")
+        none = await s.memory.learn_from_correction("open my browser", "Opened Zen.", "thanks")  # not a correction
+        lines = await s.memory.context_for("open the browser")
+        return m, none, lines
+
+    m, none, lines = asyncio.run(go())
+    assert m and m.kind == "correction" and none is None
+    assert any(line.startswith("[correction]") and "Zen" in line for line in lines)
+
+
+def test_explain_selection_picks_the_right_request():
+    from nexus.ui.selection import build_request, kind_of
+
+    assert kind_of('Traceback (most recent call last):\n  File "x.py", line 3\nKeyError: \'a\'') == "error"
+    assert kind_of("error[E0382]: borrow of moved value: `v`") == "error"
+    assert kind_of("def f(x):\n    return x * 2\n\nprint(f(3))") == "code"
+    assert kind_of("The quick brown fox jumps over the lazy dog. It was a sunny day.") == "text"
+    req = build_request("x" * 7000)
+    assert "cut off" in req and len(req) < 6300
+    assert build_request("entropy").startswith("Explain or define")
+
+
+def test_routine_summaries_work_for_every_trigger_type():
+    from nexus.automation.engine import Routine
+
+    r = Routine.model_validate({"name": "gn", "trigger": {"type": "phrase", "phrase": "goodnight"},
+                                "actions": [{"tool": "media_control", "arguments": {"action": "pause"}}, {"say": "Night."}]})
+    assert r.summary() == "when you say 'goodnight' → media_control(action='pause'), say 'Night.'"
+    t = Routine.model_validate({"name": "t", "trigger": {"type": "time", "at": "07:30"}, "actions": [{"notify": "hi"}]})
+    assert t.summary().startswith("at 07:30 daily")
+
+
+def test_when_i_say_requests_go_to_the_routine_planner():
+    from nexus.core.orchestrator import _WANTS_VOICE_ROUTINE
+
+    assert _WANTS_VOICE_ROUTINE.search("When I say goodnight, lock the screen")
+    assert _WANTS_VOICE_ROUTINE.search("whenever I tell you work mode open kitty")
+    assert not _WANTS_VOICE_ROUTINE.search("what did I say yesterday?")
+
+
+def test_voice_routine_planner_resolves_each_step_then_asks_to_save(monkeypatch):
+    import types
+
+    from nexus.ai.provider import ToolCall
+    from nexus.automation.engine import AutomationEngine, Routine
+    from nexus.core.tool_selector import ToolSelector
+    from nexus.tools.base import ToolResult
+
+    provider = FakeProvider([[ToolCall("lock_screen", {})],
+                             [ToolCall("media_control", {"action": "pause"})]])
+    s = make_services(provider)
+    reg = build_registry()
+    s.hyprland = types.SimpleNamespace(available=True)
+    submitted = []
+
+    class Exec:
+        async def execute(self, call, ctx, **kw):
+            submitted.append((call.name, Routine.model_validate(call.arguments)))
+            return ToolResult.success("saved")
+
+    eng = AutomationEngine(s)
+    eng.orchestrator = types.SimpleNamespace(selector=ToolSelector(), registry=reg, executor=Exec())
+    s.automation = eng
+    tool = reg.get("create_voice_routine")
+    res = asyncio.run(tool.run(tool.Args(phrase="Goodnight!", steps=["lock the screen", "pause the music"]), ToolContext(services=s)))
+    assert res.ok and submitted[0][0] == "create_routine"
+    r = submitted[0][1]
+    assert r.trigger.phrase == "goodnight" and [a.tool for a in r.actions] == ["lock_screen", "media_control"]
+    assert r.actions[1].arguments == {"action": "pause"}

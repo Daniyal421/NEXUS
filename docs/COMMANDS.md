@@ -19,6 +19,7 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 | stop  /  cancel  /  never mind | Stops speech and the current request (completed steps are kept). |
 | yes  /  no | Answers an “Allow this?” question out loud. |
 | stop listening  /  mute yourself  /  turn off the mic | Closes the microphone until you turn it back on: the mic button in the panel header, or `quickshell ipc -p ~/NEXUS/nexus/ui/shell call nexus toggleMic` (bind it to a key). The capsule shows a red mic while it's off. |
+| (talk over it) | While it's speaking, just say your next thing (a full sentence, not “mm” or “okay”): it stops and answers that instead. |
 | (just keep talking) | For 12 seconds after a reply it still listens for a follow-up — no wake word needed. |
 
 ## Your day
@@ -145,6 +146,7 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 | write a Python script that renames my screenshots by date | Writes one file offline with the local coding model (qwen2.5-coder:3b) and checks Python syntax. *Asks: Asks before rewriting an existing file.* |
 | make that script also skip hidden files | Rewrites the file it just wrote; a backup is kept. *Asks: Asks before changing an existing file.* |
 | build me a weather app in ~/Projects/weather  /  fix the failing tests in ~/NEXUS, use Claude | Opens Claude Code in a kitty window in that folder with your request. You follow and approve its edits there. *Asks: Always asks (your request goes to Anthropic).* |
+| (highlight text anywhere, press SUPER+X) | Explains the highlighted error, code or text in the panel: what went wrong and how to fix it, what code does, or a plain summary. |
 | find my projects | Finds git repos and code folders. |
 | what changed in ~/NEXUS? | Git branch, changes, recent commits. |
 | run the tests in ~/NEXUS | Detects and runs the test suite. *Asks: Asks first.* |
@@ -178,6 +180,7 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 | remind me in 20 minutes to take the pizza out | Desktop notification later. |
 | remind me at 18:30 to call mum | At a time today/tomorrow. |
 | every weekday at 9 open my email and the calendar | Creates a routine. *Asks: Asks first.* |
+| when I say goodnight, lock the screen, pause the music and mute notifications | Makes a spoken routine: it works out each step, shows you the exact actions to approve, then “Nexus, goodnight” runs them. |
 | what routines do I have?  /  run the morning routine | Lists or runs routines. |
 | pause the morning routine  /  delete it | Enable, disable, delete. *Delete asks.* |
 | notify me when … / mute notifications | Notifications and focus mode. |
@@ -189,6 +192,7 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 | remember that my sister's name is Aisha | Saves a fact for future sessions. |
 | what do you know about my projects? | Searches what it remembers. |
 | forget that | Deletes a memory. *Asks: Asks first.* |
+| no, I meant … | When you correct it, it saves a short lesson (e.g. “ten” in a timer means minutes) and follows it next time. |
 
 ## Audio files
 

@@ -38,6 +38,50 @@ async def _weather(s: "Services") -> dict | str | None:
         return f"unavailable ({exc})"
 
 
+def weather_line(w: dict) -> str:
+    """One line instead of the whole forecast, so the spoken briefing stays short."""
+    n, t = w["now"], w["today"]
+    line = f"{n['temperature']} and {n['summary']} now; today {t['high']} high, {t['low']} low"
+    try:
+        if int(str(t["rain_chance"]).rstrip("%")) >= 30:
+            line += f", {t['rain_chance']} chance of rain"
+    except ValueError:
+        pass
+    return line + f"; sunset {t['sunset']}"
+
+
+async def phone_battery() -> dict | None:
+    """Battery of the first reachable phone paired with KDE Connect, or None."""
+    import json
+    import shutil
+
+    if not (shutil.which("kdeconnect-cli") and shutil.which("busctl")):
+        return None
+
+    async def run(*argv: str) -> str:
+        proc = await asyncio.create_subprocess_exec(*argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        out, _ = await asyncio.wait_for(proc.communicate(), 4)
+        return out.decode(errors="replace").strip() if proc.returncode == 0 else ""
+
+    try:
+        first = (await run("kdeconnect-cli", "-a", "--id-name-only")).splitlines()
+        if not first:
+            return None
+        dev_id, _, name = first[0].partition(" ")
+        path = f"/modules/kdeconnect/devices/{dev_id}/battery"
+        values = {}
+        for prop in ("charge", "isCharging"):
+            out = await run("busctl", "--user", "--json=short", "get-property", "org.kde.kdeconnect.daemon",
+                            path, "org.kde.kdeconnect.device.battery", prop)
+            if out:
+                values[prop] = json.loads(out).get("data")
+        if not isinstance(values.get("charge"), int) or values["charge"] < 0:
+            return None
+        return {"device": name or "phone", "percent": values["charge"], "charging": bool(values.get("isCharging"))}
+    except (OSError, TimeoutError, ValueError):
+        return None
+
+
 async def _agenda(s: "Services", which: str = "today") -> list[str] | str | None:
     if not cal.configured(s.config.companion):
         return None
@@ -97,7 +141,9 @@ async def gather(s: "Services", *, listener=None, activity=None, kind: str = "br
     w, agenda, rem, unread = await asyncio.gather(_weather(s), _agenda(s), 
                                                   reminders_between(s, now, now.replace(hour=23, minute=59)),
                                                   _gmail_unread(s))
-    if w is not None:
+    if isinstance(w, dict):
+        facts["weather"] = f"{w.get('place', '')}: {weather_line(w)}" if kind == "briefing" else w
+    elif w is not None:
         facts["weather"] = w
     elif kind == "briefing":
         facts["weather"] = "not set up: ask the user which city they're in and save it with set_location"
@@ -113,12 +159,27 @@ async def gather(s: "Services", *, listener=None, activity=None, kind: str = "br
         facts["notifications_" + ("while_away" if away_seconds else "recent")] = m
     if activity is not None and kind == "briefing" and part_of_day(now) == "morning":
         try:
+            from nexus.companion.activity import clean_title
+
             y = await activity.recap("yesterday")
             if y["apps"]:
-                facts["yesterday"] = {"active_minutes": y["active_minutes"], "apps": [a["app"] for a in y["apps"][:4]],
+                worked_on = []
+                for a in y["apps"][:4]:
+                    things = [t for t in (clean_title(a["app"], x) for x in a.get("mostly", [])[:2]) if t]
+                    worked_on.append(f"{a['app']} ({a['minutes']} min)" + (": " + "; ".join(things) if things else ""))
+                facts["yesterday"] = {"active_minutes": y["active_minutes"], "worked_on": worked_on,
                                       "last_seen": y["last_seen"]}
         except Exception:
             pass
+    if kind == "briefing":
+        from nexus.companion.proactive import battery
+
+        phone = await phone_battery()
+        if phone and (phone["percent"] <= 40 and not phone["charging"]):
+            facts["phone_battery"] = phone
+        b = battery()
+        if b and b[1] not in ("Charging", "Full", "Not charging") and b[0] <= 40:
+            facts["laptop_battery"] = f"{b[0]}%, not charging"
     if s.tasks:
         try:
             since = (now - timedelta(days=1)).astimezone(tz=None).strftime("%Y-%m-%dT%H:%M")

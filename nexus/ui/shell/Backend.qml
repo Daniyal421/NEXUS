@@ -84,6 +84,7 @@ Singleton {
         return send({ cmd: "submit", text: text });
     }
     function talk() { return send({ cmd: "activate" }); }
+    function explainSelection() { return send({ cmd: "explain" }); }
     function cancel() { return send({ cmd: "cancel" }); }
     function answer(id, approved) { return send({ cmd: "approve", id: id, approved: approved }); }
     function setVoice(enabled) { return send({ cmd: "voice", enabled: enabled }); }

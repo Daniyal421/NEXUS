@@ -89,17 +89,24 @@ class Routine(BaseModel):
 
     def summary(self) -> str:
         t = self.trigger
+        # lambdas: only the matching trigger is formatted (every_minutes is None for the others)
         when = {
-            "time": f"at {t.at}" + (f" on {','.join(t.days)}" if t.days else " daily"),
-            "interval": f"every {t.every_minutes:g} min",
-            "once": f"once at {t.at}",
-            "event": f"on {t.event}" + (f" containing {t.contains!r}" if t.contains else ""),
-            "phrase": f"when you say {t.phrase!r}",
-            "file_change": f"when {t.path} changes",
-            "service_down": f"when {t.url or t.process_name or t.systemd_user_unit} goes down",
-        }[t.type]
-        acts = ", ".join(a.tool or ("notify" if a.notify else "say" if a.say else "prompt") for a in self.actions)
-        return f"{when} → {acts}"
+            "time": lambda: f"at {t.at}" + (f" on {','.join(t.days)}" if t.days else " daily"),
+            "interval": lambda: f"every {t.every_minutes:g} min",
+            "once": lambda: f"once at {t.at}",
+            "event": lambda: f"on {t.event}" + (f" containing {t.contains!r}" if t.contains else ""),
+            "phrase": lambda: f"when you say {t.phrase!r}",
+            "file_change": lambda: f"when {t.path} changes",
+            "service_down": lambda: f"when {t.url or t.process_name or t.systemd_user_unit} goes down",
+        }[t.type]()
+
+        def act(a: Action) -> str:
+            if a.tool:
+                args = ", ".join(f"{k}={v!r}" for k, v in a.arguments.items())
+                return f"{a.tool}({args})" if args else a.tool
+            return f"say {a.say!r}" if a.say else f"notify {a.notify!r}" if a.notify else f"ask {a.prompt!r}"
+
+        return f"{when} → " + ", ".join(act(a) for a in self.actions)
 
 
 class AutomationEngine:

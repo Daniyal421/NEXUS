@@ -150,6 +150,12 @@ Scope {
         function open(): void { sidebar.open = true; }
         function close(): void { sidebar.open = false; }
         function talk(): void { Backend.talk(); }
+        // explain / fix / summarise the highlighted text, answer in the panel (SUPER+X)
+        function explain(): void {
+            sidebar.show("chat");
+            sidebar.pin();
+            Backend.explainSelection();
+        }
         function cancel(): void { Backend.cancel(); }
         function peek(): void { shell.peek = !shell.peek; }
         function commands(): void { sidebar.show("commands"); }

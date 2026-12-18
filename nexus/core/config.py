@@ -122,6 +122,9 @@ class VoiceConfig:
     max_spoken_sentences: int = 3  # spoken replies stop after this many (0 = no cap); "explain…" lifts it
     ack: str = "chime"  # after a bare "Nexus": chime (instant) | voice (a short spoken "Yeah?") | none
     barge_in: bool = True
+    # While it's talking, any clear sentence of yours (3+ words, not its own echo)
+    # cuts it off and becomes the next request. False: only "Nexus …" or "stop" does.
+    barge_in_any_speech: bool = True
     wakeword: WakewordConfig = field(default_factory=WakewordConfig)
     stt: STTConfig = field(default_factory=STTConfig)
     tts: TTSConfig = field(default_factory=TTSConfig)

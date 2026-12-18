@@ -27,7 +27,24 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("nexus.memory")
 
-KINDS = ("fact", "preference", "project", "episode", "operational")
+KINDS = ("fact", "preference", "project", "episode", "operational", "correction")
+
+# "No, I meant…", "that's wrong", "not that one": the previous answer missed.
+CORRECTION = re.compile(
+    r"^\W*(?:(?:nexus|okay|ok|well|um+|uh+)\W+)*(?:no+\b|nope\b|nah\b|wrong\b|that'?s (?:not|wrong)|that is (?:not|wrong)|not that\b|"
+    r"i (?:meant|said|asked)\b|i didn'?t (?:mean|say|ask)|you (?:misunderstood|got it wrong|misheard|heard wrong)|"
+    r"actually,? i meant|incorrect\b)", re.I)
+
+CORRECTION_PROMPT = """The assistant misunderstood the user and the user corrected it.
+Write ONE short lesson (under 25 words) the assistant should remember so it gets requests like this right next time,
+e.g. "When the user says 'the blue one' about browsers they mean Zen, not Firefox."
+Only durable, reusable lessons about what the user means or wants. If it was a one-off slip (a mishearing, a typo) with
+nothing to learn, output {"lesson": ""}. Never include passwords, keys or tokens.
+Output JSON: {"lesson": "..."}"""
+
+
+def is_correction(text: str) -> bool:
+    return bool(CORRECTION.match(text))
 
 EXTRACTION_PROMPT = """You decide what is worth remembering long-term about the USER from one exchange.
 Remember only durable, reusable information: stated preferences, habits, tools/apps they use,
@@ -321,6 +338,30 @@ class MemoryManager:
             except MemoryError_:
                 continue
         return created
+
+    async def learn_from_correction(self, request: str, answer: str, correction: str) -> Memory | None:
+        """After "no, I meant…": save one reusable lesson, so the same mistake isn't repeated."""
+        if not (self.config.enabled and self.config.auto_create and self.models):
+            return None
+        if not is_correction(correction) or any(contains_secret(x) for x in (request, correction)):
+            return None
+        try:
+            result = await collect(self.models.provider.stream_chat(
+                self.models.active,
+                [ChatMessage("system", CORRECTION_PROMPT),
+                 ChatMessage("user", f"USER ASKED: {request}\nASSISTANT DID: {answer[:400]}\nUSER CORRECTED: {correction}")],
+                options=self.models.options(temperature=0.1, max_output_tokens=80, json_format=True),
+            ))
+            lesson = str(json.loads(result.text).get("lesson", "")).strip()
+        except (ProviderError, json.JSONDecodeError, AttributeError) as exc:
+            log.debug("Correction lesson skipped: %s", exc)
+            return None
+        if len(lesson) < 12:
+            return None
+        try:
+            return await self.add(lesson, kind="correction", importance=0.85, source="auto")
+        except MemoryError_:
+            return None
 
     async def record_episode(self, summary: str, project: str | None = None) -> None:
         try:

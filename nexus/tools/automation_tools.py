@@ -18,7 +18,7 @@ def _auto(s) -> tuple[bool, str]:
 class CreateRoutine(Tool):
     name = "create_routine"
     description = (
-        "Create an automation routine. trigger.type: time (at='HH:MM', days=['mon',…]), interval (every_minutes), "
+        "Create an automation routine (for 'when I say …' use create_voice_routine instead). trigger.type: time (at='HH:MM', days=['mon',…]), interval (every_minutes), "
         "once (at='YYYY-MM-DDTHH:MM'), event (event='task.updated'|'desktop.openwindow'…, contains), phrase (phrase='focus mode'), "
         "file_change (path), service_down (url|process_name|systemd_user_unit). actions: list of {tool, arguments} | {notify} | {say} | {prompt}."
     )
@@ -42,6 +42,79 @@ class CreateRoutine(Tool):
         except (ValueError, ValidationError) as exc:
             return ToolResult.failure(str(exc))
         return ToolResult.success(f"Routine #{rid} '{args.name}' created: {args.summary()}")
+
+
+STEP_PROMPT = """You turn ONE step of a routine into exactly ONE tool call.
+Use only the tools given and fill in every argument the step implies (e.g. "pause the music" → action "pause";
+"mute notifications" → muted true). Opening a program or app (kitty, zen, spotify, terminal) is open_application;
+only websites use open_url, and only files or folders use open_path. Call the tool; don't reply with text."""
+NOT_IN_ROUTINES = {"create_routine", "create_voice_routine", "delete_routine", "set_routine_enabled", "run_routine", "list_routines"}
+
+
+class CreateVoiceRoutine(Tool):
+    name = "create_voice_routine"
+    description = ("Make a routine that runs when the user says a phrase, e.g. 'when I say goodnight, lock the screen and "
+                   "pause music'. Give the phrase and the steps in plain words, one action per step; NEXUS works out the "
+                   "exact actions and asks the user to approve them.")
+    category = "automation"
+    risk = RiskLevel.READ_ONLY  # it only plans; saving goes through create_routine and its approval
+    timeout = 120.0
+
+    class Args(ToolArgs):
+        phrase: str = Field(min_length=2, max_length=60, description="What the user will say, e.g. 'goodnight'")
+        steps: list[str] = Field(min_length=1, max_length=8, description="One plain-English action per item, in order")
+
+    def available(self, s):
+        return _auto(s)
+
+    def describe(self, args):
+        return f"plan a routine for {args.phrase!r}"
+
+    async def resolve_step(self, step: str, s, orch) -> Action | None:
+        from nexus.ai.provider import ChatMessage, collect
+
+        tools = [t for t in orch.selector.select(step, orch.registry.available(s, set(s.config.tools.disabled)))
+                 if t.name not in NOT_IN_ROUTINES]
+        if not tools:
+            return None
+        for _ in range(2):
+            out = await collect(s.models.provider.stream_chat(
+                s.models.active, [ChatMessage("system", STEP_PROMPT), ChatMessage("user", step)],
+                tools=[t.schema() for t in tools], options=s.models.options(temperature=0.1, max_output_tokens=200)))
+            for call in out.tool_calls[:1]:
+                tool = orch.registry.get(call.name)
+                if tool is None or call.name in NOT_IN_ROUTINES:
+                    continue
+                try:
+                    args = tool.Args.model_validate(call.arguments)
+                except ValidationError:
+                    continue
+                return Action(tool=call.name, arguments=args.model_dump(exclude_none=True, exclude_defaults=True))
+        return None
+
+    async def run(self, args, ctx):
+        from nexus.ai.provider import ToolCall
+
+        s = ctx.services
+        orch = s.automation.orchestrator
+        if orch is None:
+            return ToolResult.failure("automation isn't ready yet")
+        phrase = args.phrase.strip().strip(".!?\"'").lower()
+        actions, missed = [], []
+        for step in args.steps:
+            action = await self.resolve_step(step, s, orch)
+            (actions.append(action) if action else missed.append(step))
+        if missed:
+            return ToolResult.failure("Couldn't turn these steps into actions: " + "; ".join(missed)
+                                      + ". Ask the user to rephrase them or drop them.")
+        try:
+            routine = Routine(name=phrase.capitalize()[:80], description=f"When you say {phrase!r}",
+                              trigger=Trigger(type="phrase", phrase=phrase), actions=actions)
+            s.automation.validate_safety(routine)
+        except (ValueError, ValidationError) as exc:
+            return ToolResult.failure(f"That routine isn't allowed: {exc}")
+        # saving is create_routine's job, so it gets the normal approval prompt with the exact actions
+        return await orch.executor.execute(ToolCall("create_routine", routine.model_dump(exclude_none=True)), ctx)
 
 
 class ListRoutines(Tool):

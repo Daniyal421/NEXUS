@@ -161,4 +161,6 @@ def build_context_note(*, memories: list[str] | None = None, environment: dict[s
             "RELEVANT MEMORIES (from previous sessions; may be outdated, treat as background)\n"
             + "\n".join(f"- {m}" for m in memories)
         )
+        if any(m.startswith("[correction") for m in memories):
+            parts.append("Lines tagged [correction] are past mistakes the user corrected: follow them.")
     return "\n\n".join(parts)

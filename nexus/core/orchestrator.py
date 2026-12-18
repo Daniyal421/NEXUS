@@ -87,6 +87,7 @@ class Orchestrator:
         self._cancel = asyncio.Event()
         self._lock = asyncio.Lock()
         self._background: set[asyncio.Task[Any]] = set()
+        self._last_exchange: tuple[str, str] | None = None  # for learning from "no, I meant…"
 
     # ── public API ───────────────────────────────────────────────────────
     @property
@@ -246,6 +247,11 @@ class Orchestrator:
             tools = [t.schema() for t in selected if t.name == "code_with_claude"]
             context += ("\nThe user asked for Claude Code: call code_with_claude now with their full request "
                         "and the project folder.")
+        elif _WANTS_VOICE_ROUTINE.search(text) and any(t.name == "create_voice_routine" for t in available):
+            planner = next(t for t in available if t.name == "create_voice_routine")
+            tools = [planner.schema()]
+            context += ("\nThe user wants a spoken-phrase routine: call create_voice_routine now with the phrase and "
+                        "one plain-English step per action, in order.")
         request = ChatMessage("user", text)
         messages = [
             ChatMessage("system", system),
@@ -335,9 +341,10 @@ class Orchestrator:
         await s.store.call(self.conversation.record_turn, text, reply, tool_messages)
 
         if s.memory and s.config.memory.auto_create:
-            job = asyncio.create_task(self._extract(text, reply))
+            job = asyncio.create_task(self._extract(text, reply, self._last_exchange))
             self._background.add(job)
             job.add_done_callback(self._background.discard)
+        self._last_exchange = (text, reply)
 
         ok = not executed or any(e["ok"] for e in executed)
         return TurnResult(reply, task_id, ok=ok, tools=executed)
@@ -402,7 +409,16 @@ class Orchestrator:
         except Exception as exc:
             log.info("Warm-up skipped: %s", exc)
 
-    async def _extract(self, user_text: str, reply: str) -> None:
+    async def _extract(self, user_text: str, reply: str, previous: tuple[str, str] | None = None) -> None:
+        from nexus.memory.manager import is_correction
+
+        if previous and is_correction(user_text):
+            try:
+                lesson = await self.s.memory.learn_from_correction(previous[0], previous[1], user_text)  # type: ignore[union-attr]
+                if lesson:
+                    log.info("Learned from a correction: %s", lesson.content)
+            except Exception:
+                log.exception("Learning from a correction failed")
         try:
             created = await self.s.memory.extract_from_turn(user_text, reply)  # type: ignore[union-attr]
             if created:
@@ -462,6 +478,8 @@ def recover_tool_calls(text: str, allowed: set[str]) -> list[ToolCall]:
     return calls
 
 
+# "when I say goodnight, …": a spoken-phrase routine (the small model won't pick the planner on its own)
+_WANTS_VOICE_ROUTINE = re.compile(r"\b(?:when|whenever|every ?time|if) i (?:say|tell you)\b", re.I)
 _WANTS_CLAUDE = re.compile(r"\b(use|with|ask|get|have|let) claude\b|\bclaude code\b|\bclaude (do|fix|build|write|handle)", re.I)
 _WANTS_DETAIL = re.compile(
     r"\b(explain|in detail|detailed|tell me (about|more)|walk me through|story|list|steps|how do(es)? .* work|read (it|me|out)|summar)",

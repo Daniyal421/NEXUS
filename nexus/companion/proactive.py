@@ -70,7 +70,7 @@ PURPOSE = {
     "disk": "Say the drive is nearly full and offer to find what's taking the space.",
     "break": "Gently suggest a short break (stretch, water, look away from the screen).",
     "late": "Gently point out how late it is and suggest wrapping up for the night, without nagging.",
-    "briefing": "Give a quick briefing for the start of their day. Skip empty or 'not set up' sections, except: if weather isn't set up, ask which city they're in.",
+    "briefing": "Give a quick briefing for the start of their day: weather in one sentence, then what's on today (calendar, reminders, mail, missed notifications), a low battery if listed, and a one-line pick-up-where-you-left-off from what they worked on yesterday or interrupted tasks. Skip empty or 'not set up' sections, except: if weather isn't set up, ask which city they're in.",
     "welcome": "They just came back to the computer. Welcome them back; mention what they missed only if there is something.",
     "small_talk": "Make one casual, friendly remark or offer about the given angle (what they're doing, the music, the weather or the time of day), using only the facts given. Trust part_of_day for how early or late it is. Don't assume food, drinks, feelings or how long they've worked. If nothing good, output SKIP.",
 }

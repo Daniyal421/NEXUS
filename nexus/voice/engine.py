@@ -65,6 +65,18 @@ YES = re.compile(r"\b(yes|yeah|yep|sure|ok|okay|do it|go ahead|approve|confirm|a
 NO = re.compile(r"\b(no|nope|don't|do not|cancel|stop|deny|negative|never ?mind)\b", re.I)
 
 
+FILLER = re.compile(r"^\W*(?:(?:uh+|um+|hmm+|mm+|ah+|oh+|yeah|yep|okay|ok|right|sure|wow|huh|haha|lol|thanks|thank you|nice|cool)\W*)+$", re.I)
+
+
+def is_barge_in(text: str) -> bool:
+    """Speech that should cut NEXUS off: a real sentence, not a filler ("mm", "okay", "thanks")
+    or a stray word from a TV. Three words or more."""
+    t = text.strip()
+    if not t or FILLER.match(t) or re.fullmatch(r"\W*[\[(].*[\])]\W*", t):  # [music], (laughs)
+        return False
+    return len(re.findall(r"[\w']+", t)) >= 3
+
+
 class VoiceEngine:
     def __init__(self, services: "Services", orchestrator: "Orchestrator") -> None:
         self.s = services
@@ -276,6 +288,16 @@ class VoiceEngine:
                 full = await self._transcribe(audio, prompt=keyword) if seconds > 5 else text
                 remainder = self.matcher.match(full).remainder
                 await self._woken(remainder)
+                return
+            if self.cfg.barge_in and self.cfg.barge_in_any_speech and self.player.playing and is_barge_in(text):
+                # talking over it: stop and treat what you said as the next request
+                await self.interrupt("barge-in (speech)")
+                full = await self._transcribe(audio) if seconds > 5 else text
+                if full and not self._is_echo(full, overlapped=overlapped):
+                    log.info("Barge-in: %r", full[:80])
+                    await self._handle_request(full)
+                else:
+                    await self._set_mode("followup")
             return
 
         if mode == "sleep" and not self.cfg.wakeword.enabled:
