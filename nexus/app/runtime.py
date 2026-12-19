@@ -72,6 +72,35 @@ class NexusRuntime:
 
             s.browser = Browser(s.config.browser, s.hyprland)
 
+    async def _wait_for_model(self, every: float = 5.0, give_up: float = 600.0) -> None:
+        """Ollama wasn't there at start-up: when it appears, warm the model up and turn
+        semantic memory on, so nothing stays degraded until the next restart."""
+        s = self.services
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + give_up
+        while loop.time() < deadline:
+            await asyncio.sleep(every)
+            try:
+                status = await s.models.status()
+            except Exception:
+                continue
+            if not status.available:
+                continue
+            log.info("Model %s ready now (%s)", status.active, status.detail)
+            if s.config.ai.warm_up:
+                self._warm = asyncio.create_task(self.orchestrator.warm_up())
+            if s.memory is not None and not s.memory.embedding_model:
+                try:
+                    await s.memory.start()
+                    await s.state.set_health(ComponentHealth(
+                        "memory", HealthStatus.OK,
+                        f"semantic search via {s.memory.embedding_model}" if s.memory.embedding_model
+                        else "keyword search only (no embedding model)"))
+                except Exception:
+                    log.exception("Memory restart failed")
+            return
+        log.warning("Ollama still unreachable after %.0f s; replies will fail until it's running", give_up)
+
     async def start(self, *, with_voice: bool = False) -> None:
         s = self.services
         s.bus.bind_loop(asyncio.get_running_loop())
@@ -84,6 +113,8 @@ class NexusRuntime:
                 self._warm = asyncio.create_task(self.orchestrator.warm_up())
         else:
             log.warning("Model unavailable: %s", status.detail)
+            # at boot Ollama often starts after NEXUS (it waits for the network): keep looking
+            self._model_watch = asyncio.create_task(self._wait_for_model(), name="wait-for-model")
 
         await asyncio.to_thread(s.apps.refresh)
         try:
