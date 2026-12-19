@@ -1,6 +1,6 @@
 [Unit]
 Description=NEXUS local AI companion
-Documentation=file:///home/darkstarryy/NEXUS/README.md
+Documentation=file://%h/NEXUS/README.md
 PartOf=graphical-session.target
 After=graphical-session.target pipewire.service ollama.service
 Wants=pipewire.service

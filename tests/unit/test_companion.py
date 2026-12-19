@@ -412,7 +412,7 @@ def test_talking_over_nexus_needs_a_real_sentence():
 def test_corrections_are_recognised():
     from nexus.memory.manager import is_correction
 
-    for said in ["No, I meant the other one", "nope, Zen not Firefox", "that's not what I asked", "I said Kolkata",
+    for said in ["No, I meant the other one", "nope, Zen not Firefox", "that's not what I asked", "I said London",
                  "you misunderstood me", "Nexus, no, the blue one", "wrong song"]:
         assert is_correction(said), said
     for said in ["notify me at 5", "nothing much", "now play music", "knowing you, it's fine", "what did I say yesterday?"]:
