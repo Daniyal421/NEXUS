@@ -101,7 +101,12 @@ Every key below is read by the code; there are no placeholder settings.
 | Key | Default | Effect |
 |---|---|---|
 | `enabled` | `true` | Browser tools on/off (restart needed) |
-| `debugging_port` | `9222` | Zen's localhost remote-control port; must match `nexus --setup-browser` |
+| `debugging_port` | `9223` | Localhost remote-control port of NEXUS's browser |
+| `own_profile` | `true` | NEXUS runs its own Zen instance (profile in `~/.local/share/nexus/browser-profile`), never your everyday Zen. Sites can see a remote-controlled browser as a bot, so keeping it separate keeps your Zen clean |
+| `profile_dir` | `""` | Where that profile lives (`""` = the data dir) |
+| `window_class` | `nexus-browser` | Its window class, for the Hyprland rule that hides it |
+| `hidden` | `true` | Never bring its window forward (it lives on `special:nexus`; SUPER+SHIFT+B peeks) |
+| `adblock` | `true` | Install uBlock Origin (from addons.mozilla.org, once) into NEXUS's own profile so songs don't start with ads |
 | `executable` | `zen-browser` | Started with the port when a task needs the browser and Zen is closed |
 | `launch_if_closed` | `true` | Allow NEXUS to start Zen |
 | `search_url` | Google | Web search URL; `{query}` is replaced by the search terms |
@@ -124,9 +129,12 @@ quiet hours and "be quiet for an hour", but never through mute.
 | `disk_warn_percent` | 92 | Once a day |
 | `hot_cpu_celsius` | 92 | Warns (at most every 2 h) when the CPU stays this hot for ~4 min |
 | `memory_warn_percent` | 94 | Warns (at most every 2 h) when this much RAM is in use, naming the biggest app |
+| `hot_gpu_celsius` | 87 | Warns (at most every 2 h) when the NVIDIA GPU stays this hot for ~4 min. Skipped while the GPU is asleep |
+| `vram_warn_percent` | 95 | Warns when the GPU's memory stays this full, naming the biggest app that isn't NEXUS (its own models use ~70% of 4 GB) |
 | `reminders` | `true` | Speak reminders (not just a desktop notification) |
 | `welcome_back_minutes` | 20 | Away this long → welcome back and what you missed (needs the Quickshell front end: it reports idle via ext-idle-notify, which ignores time spent watching a video) |
 | `morning_briefing` | `true` | The first time you're around each morning |
+| `login_hello` | `true` | Outside the morning: a short hello when NEXUS starts (at login), once a day: time, weather, todos, timers, anything missed |
 | `break_after_minutes` | 150 | One nudge per stretch without a 5-minute break |
 | `late_night_after` | `01:30` | One "it's late" per night, until 05:00 |
 | `small_talk_per_day` | 2 | The odd unprompted remark: about what you're doing, the music playing, the weather (if `location` is set) or the time of day |

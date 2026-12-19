@@ -489,6 +489,10 @@ async def watch(b, url: str, *, loop: bool = False) -> tuple[bool, dict[str, Any
             state = await _wait_playing(b, tab, 5)
     if loop:
         state["looping"] = bool(await b.call(tab.context, _LOOP_JS.replace("(on)", "(on = true)")))
+    if state.get("playing"):
+        from nexus.companion.music import fix_media_title
+
+        await fix_media_title(b, tab.context)
     return True, state, ""
 
 
@@ -562,7 +566,11 @@ class PlaySong(BrowserTool):
     async def run(self, args, ctx):
         from nexus.companion import resolve
 
+        from nexus.companion.music import music_for
+
         b = ctx.services.browser
+        if music_for(ctx.services).queue:
+            args = args.model_copy(update={"loop": False})  # songs are queued after this one, so let it end
         res, video = await resolve.find_song(ctx.services, args.song, loop=args.loop)
         try:
             if video is None:

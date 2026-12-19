@@ -54,6 +54,8 @@ TEMPLATES = {
     "disk": "Your {mount} drive is {percent}% full, might be worth a clear-out.",
     "hot": "Your CPU is running hot, {temp} degrees. Maybe close something heavy.",
     "memory": "Memory's almost full, {percent}% used. {top} is using the most.",
+    "hot_gpu": "Your GPU is running hot, {temp} degrees.",
+    "vram": "GPU memory is nearly full, {percent}% used. {top} is using the most.",
     "reminder": "Reminder: {text}",
     "calendar": "{title} starts in {minutes} minutes.",
     "message": "{who}",  # e.g. "New messages: 2 on Discord from Sam, Aisha."
@@ -62,6 +64,7 @@ TEMPLATES = {
     "late": "It's {time}. Just saying.",
     "job": "{what}",
     "briefing": "Morning.",
+    "hello": "Hey, I'm up.",
     "small_talk": "",
 }
 URGENT = {"battery_critical", "reminder", "calendar", "job"}
@@ -71,10 +74,13 @@ PURPOSE = {
     "battery": "Warn that the battery is low and suggest plugging in.",
     "disk": "Say the drive is nearly full and offer to find what's taking the space.",
     "hot": "Say the CPU has been running very hot for a while and suggest closing heavy apps or checking the vents.",
+    "hot_gpu": "Say the graphics card has been very hot for a while and suggest closing a game or heavy app, or checking the vents.",
+    "vram": "Say the graphics card's memory is nearly full, name the app using the most (if given), and say voice and replies may slow down until it's closed.",
     "memory": "Say the computer's memory (RAM) is almost full, name the app using the most, and offer to help close something.",
     "break": "Gently suggest a short break (stretch, water, look away from the screen).",
     "late": "Gently point out how late it is and suggest wrapping up for the night, without nagging.",
     "briefing": "Give a quick briefing for the start of their day: weather in one sentence, then what's on today (calendar, reminders, mail, missed notifications), a low battery if listed, and a one-line pick-up-where-you-left-off from what they worked on yesterday or interrupted tasks. Skip empty or 'not set up' sections, except: if weather isn't set up, ask which city they're in.",
+    "hello": "They just logged in. Say hi, then in one or two sentences: the time, the weather in a few words, and only what matters from the facts (open todos, timers, today's calendar or reminders, a low battery, missed notifications). Skip empty or 'not set up' sections. Keep it short.",
     "welcome": "They just came back to the computer. Welcome them back; mention what they missed only if there is something.",
     "small_talk": "Make one casual, friendly remark or offer about the given angle (what they're doing, the music, the weather or the time of day), using only the facts given. Trust part_of_day for how early or late it is. Don't assume food, drinks, feelings or how long they've worked. If nothing good, output SKIP.",
 }
@@ -203,7 +209,7 @@ class Proactive:
         bus.subscribe("desktop.notification", self._on_desktop_notification)
         bus.subscribe("user.active", self._on_user_active)
         self._tasks.append(asyncio.create_task(self._loop()))
-        if self.cfg.morning_briefing:
+        if self.cfg.morning_briefing or self.cfg.login_hello:
             self._tasks.append(asyncio.create_task(self._startup_briefing()))
         log.info("Proactive engine on")
 
@@ -385,8 +391,29 @@ class Proactive:
 
     async def _startup_briefing(self) -> None:
         await asyncio.sleep(25)  # let the model warm up and the user settle
-        if briefing.part_of_day() == "morning" and not (self.activity and self.activity.idle):
-            await self._briefing()
+        if self.activity and self.activity.idle:
+            return
+        if self.cfg.morning_briefing and briefing.part_of_day() == "morning":
+            if await self._briefing():
+                return
+        if self.cfg.login_hello:
+            await self._hello()
+
+    async def _hello(self) -> bool:
+        """A short hello the first time NEXUS starts each day (i.e. at login), outside the morning briefing."""
+        if self._state.get("briefed") == datetime.now().strftime("%Y-%m-%d") or not self._once_per_day("hello"):
+            return False
+        facts = await briefing.gather(self.s, listener=self.listener, activity=self.activity)
+        timers = self.s.extras.get("timers")
+        if timers is not None:
+            try:
+                running = [t.describe() for t in timers.list()]
+                if running:
+                    facts["timers_running"] = running
+            except Exception:
+                pass
+        facts.pop("yesterday", None)
+        return await self.say("hello", facts, long=True) is not None
 
     # ── periodic sources ─────────────────────────────────────────────────
     async def _loop(self) -> None:
@@ -446,6 +473,18 @@ class Proactive:
         mem = memory_pressure()
         if mem and mem[0] >= self.cfg.memory_warn_percent and self._once_per("memory", 7200):
             await self.say("memory", {"percent": mem[0], "top": mem[1]})
+            return
+        gpu = await gpu_status()
+        if gpu is None:
+            return
+        self._gpu_hot_streak = getattr(self, "_gpu_hot_streak", 0) + 1 if gpu["temp"] >= self.cfg.hot_gpu_celsius else 0
+        if self._gpu_hot_streak >= 2 and self._once_per("hot_gpu", 7200):
+            await self.say("hot_gpu", {"temp": gpu["temp"]})
+            return
+        self._vram_streak = getattr(self, "_vram_streak", 0) + 1 if gpu["percent"] >= self.cfg.vram_warn_percent else 0
+        if self._vram_streak >= 2 and self._once_per("vram", 7200):
+            await self.say("vram", {"percent": gpu["percent"], "top": gpu["top"] or "something",
+                                    "top_mb": gpu["top_mb"]})
 
     async def _check_disk(self) -> None:
         for mount in ("/", str(Path.home())):
@@ -561,6 +600,53 @@ def cpu_temperature() -> float | None:
             except (OSError, ValueError):
                 return None
     return None
+
+
+_NEXUS_GPU = re.compile(r"whisper|ollama|llama-server|swaync|Xwayland|Hyprland|quickshell", re.I)
+
+
+def _nvidia_awake() -> bool:
+    """False when the NVIDIA GPU is powered down (asking it would wake it and cost battery)."""
+    found = False
+    for dev in Path("/sys/bus/pci/devices").glob("*"):
+        try:
+            if (dev / "vendor").read_text().strip() != "0x10de" or not (dev / "class").read_text().startswith("0x03"):
+                continue
+            found = True
+            if (dev / "power/runtime_status").read_text().strip() != "suspended":
+                return True
+        except OSError:
+            continue
+    return False  # no NVIDIA GPU, or it's asleep
+
+
+async def gpu_status() -> dict[str, Any] | None:
+    """NVIDIA GPU temperature and memory, plus the biggest non-NEXUS user of its memory."""
+    if not shutil.which("nvidia-smi") or not _nvidia_awake():
+        return None
+
+    async def smi(*args: str) -> str:
+        proc = await asyncio.create_subprocess_exec("nvidia-smi", *args, "--format=csv,noheader,nounits",
+                                                    stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+        out, _ = await asyncio.wait_for(proc.communicate(), 5)
+        return out.decode(errors="replace").strip()
+
+    try:
+        temp, used, total, util = [x.strip() for x in (await smi("--query-gpu=temperature.gpu,memory.used,memory.total,utilization.gpu")).splitlines()[0].split(",")]
+        apps = await smi("--query-compute-apps=pid,process_name,used_memory")
+    except (OSError, TimeoutError, ValueError, IndexError):
+        return None
+    top, top_mb = "", 0
+    for line in apps.splitlines():
+        parts = [x.strip() for x in line.split(",")]
+        if len(parts) == 3 and parts[2].isdigit() and not _NEXUS_GPU.search(parts[1]) and int(parts[2]) > top_mb:
+            top, top_mb = Path(parts[1]).name, int(parts[2])
+    try:
+        used_i, total_i = int(float(used)), int(float(total))
+        return {"temp": round(float(temp)), "used_mb": used_i, "total_mb": total_i, "percent": round(used_i / total_i * 100),
+                "load": int(float(util)), "top": top, "top_mb": top_mb}
+    except (ValueError, ZeroDivisionError):
+        return None
 
 
 def memory_pressure() -> tuple[int, str] | None:

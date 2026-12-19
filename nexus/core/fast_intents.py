@@ -190,6 +190,9 @@ def _play(t: str) -> Intent | None:
                   r"(?:an? )?(?:extended|1 hour|one hour) (?:version|loop))\b", "", what, flags=re.I)
     what = re.sub(r"^(?:the song|the track|song|track|the soundtrack)\s+", "", what.strip(" ,"), flags=re.I).strip(" ,")
     what = re.sub(r"\s+(?:song|track)$", "", what, flags=re.I).strip()
+    game = _game(what)
+    if game:
+        return Intent("launch_game", {"game": game})
     if len(what) < 2 or _NOT_A_TITLE.match(what) or re.match(r"(?:it|that|this|them)\b", what, re.I) \
             or re.search(r"\b(?:with me|games?|a round|catch|dead)\b", what, re.I) \
             or re.match(r"(?:some|any|a little|a bit of|nice|good|my|random|more)?\s*(?:music|songs?|tunes|beats|playlist)\b", what, re.I) \
@@ -235,7 +238,112 @@ def _search(t: str) -> Intent | None:
     return None
 
 
-PARSERS = (_timer, _focus, _todo, _convert, _maths, _mic, _credits, _play, _search)
+def _game(what: str) -> str | None:
+    """The game's name if `what` is clearly an installed game ("smash", "minecraft horrorland")."""
+    from nexus.desktop import games
+
+    what = re.sub(r"^(?:the game|a game of|a round of|some)\s+", "", what.strip(), flags=re.I)
+    what = re.sub(r"\s+(?:game|on (?:eden|steam|prism))$", "", what, flags=re.I).strip()
+    if len(what) < 3:
+        return None
+    try:
+        best, score, _ = games.match(what)
+    except Exception:
+        return None
+    return best.name if best is not None and score >= 0.9 else None
+
+
+_LAUNCH = re.compile(_POLITE + r"(?:launch|start|boot up|boot|fire up|load up|open)\s+(?:up\s+)?(?:the game\s+)?(.+?)[.!?]*$", re.I)
+
+
+def _launch(t: str) -> Intent | None:
+    m = _LAUNCH.match(t)
+    if not m:
+        return None
+    game = _game(m.group(1))
+    return Intent("launch_game", {"game": game}) if game else None
+
+
+_MUSIC_WORDS = r"(?:the |this |that )?(?:music|song|track|tune|video)"
+
+
+def _music(t: str) -> Intent | None:
+    low = re.sub(_POLITE, "", t.lower().strip().rstrip(".!?"))
+    if re.fullmatch(rf"(?:skip|next)(?: {_MUSIC_WORDS})?|skip (?:it|this(?: one)?)|(?:play )?(?:the )?next (?:song|track)|"
+                    rf"(?:go to |play )?(?:a )?different song", low):
+        return Intent("music", {"action": "skip"})
+    if re.fullmatch(r"(?:play |put on |find )?(?:something|songs?|more|music|stuff)(?: else)? (?:like|similar to) (?:this|that|it)(?: one| song)?"
+                    r"|more (?:songs )?like (?:this|that)(?: one)?|(?:start )?(?:a )?(?:radio|mix) (?:of|from|based on) (?:this|that)(?: song)?", low):
+        return Intent("music", {"action": "similar"})
+    if re.fullmatch(rf"(?:pause|hold) {_MUSIC_WORDS}", low):
+        return Intent("music", {"action": "pause"})
+    if re.fullmatch(rf"(?:resume|unpause|continue) {_MUSIC_WORDS}|(?:play|start) {_MUSIC_WORDS} again", low):
+        return Intent("music", {"action": "resume"})
+    if re.fullmatch(rf"(?:stop|kill|turn off) {_MUSIC_WORDS}", low):
+        return Intent("music", {"action": "stop"})
+    if re.fullmatch(r"(?:what(?:'s| is) (?:in |on )?(?:the |my )?queue|show (?:me )?(?:the |my )?queue|what(?:'s| is| comes) (?:up )?next)", low):
+        return Intent("music", {"action": "show_queue"})
+    if re.fullmatch(r"(?:clear|empty) (?:the |my )?queue", low):
+        return Intent("music", {"action": "clear_queue"})
+    if re.fullmatch(r"what(?:'s| is) (?:this|that|the) (?:song|track|tune|music)(?: called)?|what song is (?:this|that|playing)"
+                    r"|what(?:'s| is) playing(?: right now| now)?|name (?:of )?this song|who (?:sings|made) (?:this|that)(?: song)?", low):
+        return Intent("now_playing")
+    m = re.fullmatch(r"(?:queue(?: up)?|add)\s+(.+?)(?:\s+to (?:the |my )?queue)?|play\s+(.+?)\s+(?:next|after this(?: one| song)?)"
+                     r"|(.+?)\s+after this(?: one| song)?", low)
+    if m:
+        song = (m.group(1) or m.group(2) or m.group(3) or "").strip(" ,")
+        song = re.sub(r"^(?:the song|song|track)\s+", "", song)
+        if len(song) >= 2 and not re.fullmatch(r"(?:it|that|this|them|something|a song|some music|music)", song) \
+                and not (m.group(1) and not re.search(r"\bqueue\b", low) and low.startswith("add")):
+            return Intent("queue_song", {"song": song})
+    return None
+
+
+def _phone(t: str) -> Intent | None:
+    low = t.lower().strip().rstrip(".!?")
+    if re.search(r"\b(?:ring|find|call) my phone\b|\bwhere(?:'s| is) my phone\b|\bmake my phone ring\b|\bcan(?:'t|not) find my phone\b", low):
+        return Intent("phone", {"action": "ring"})
+    if re.search(r"\b(?:read|show|what(?:'s| was| is)|any|did i get|have i got)\b.*\b(?:texts?|sms|messages?) (?:on|from) my phone\b"
+                 r"|\bread (?:me )?my (?:last |latest |new )?(?:texts?|sms)\b|\bdid (?:anyone|somebody|someone) text me\b"
+                 r"|\bany (?:new )?texts\b|\bmy (?:last|latest) text\b", low):
+        return Intent("phone_messages")
+    if re.fullmatch(r"(?:(?:please |can you |could you )?send|share|copy) (?:this|that|it|my clipboard|the clipboard) to my phone", low):
+        return Intent("phone", {"action": "clipboard"})
+    if re.search(r"\bphone(?:'s)? (?:battery|charge)\b|\bbattery (?:on|of) my phone\b|\bis my phone (?:charging|connected)\b", low):
+        return Intent("phone_status")
+    return None
+
+
+def _health(t: str) -> Intent | None:
+    low = t.lower().strip().rstrip(".!?")
+    if re.search(r"\bhow(?:'s| is) (?:my |the )?(?:laptop|computer|pc|system|machine)(?: doing| holding up)?\b"
+                 r"|\b(?:is|why is) (?:my |the )?(?:laptop|computer|pc|gpu|cpu)\s+(?:so\s+)?(?:overheating|hot|slow|lagging|laggy|running hot)\b"
+                 r"|\b(?:gpu|cpu) (?:temp|temperature)s?\b|\bsystem health\b|\bhealth check\b", low):
+        return Intent("laptop_health")
+    return None
+
+
+def _screen(t: str) -> Intent | None:
+    low = t.lower().strip().rstrip(".!?")
+    thing = r"(?:error|message|warning|pop-?up|dialog|code|output|page|window|thing|crash|exception|traceback|log)"
+    if re.search(rf"\bwhat(?:'s| is| does) (?:this|that) {thing}\b|\b(?:explain|read|summari[sz]e|translate|fix|help (?:me )?with) "
+                 rf"(?:this|that|the) {thing}\b|\bwhat does (?:this|that|it) (?:say|mean)\b|\bwhat am i looking at\b"
+                 r"|\bwhat(?:'s| is) on (?:my|the) screen\b|\b(?:look at|check|see) my screen\b|\bcan you see (?:my|the) screen\b"
+                 r"|\bwhy (?:is|did) (?:this|that|it) (?:fail|crash|break|error)", low):
+        target = "screen" if re.search(r"\bscreen\b", low) else "active_window"
+        return Intent("analyse_screen", {"question": t.strip()[:300], "target": target})
+    return None
+
+
+def _dnd(t: str) -> Intent | None:
+    low = t.lower().strip().rstrip(".!?")
+    if not re.search(r"\b(?:do not disturb|don't disturb|dnd)\b", low):
+        return None
+    off = re.search(r"\b(?:off|disable|stop|end|turn off|no more)\b", low)
+    return Intent("do_not_disturb", {"on": not off})
+
+
+PARSERS = (_timer, _focus, _todo, _convert, _maths, _mic, _credits, _music, _launch, _play, _search, _phone, _health, _screen, _dnd)
 
 
 def parse(text: str) -> Intent | None:

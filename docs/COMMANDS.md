@@ -41,13 +41,21 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 | Say | What happens |
 |---|---|
 | (it says) Morning. It's 14 degrees… | A briefing the first time you're around each morning. |
+| (it says) Hey, it's 4 pm, 28 degrees, two to-dos left… | A short hello when you log in (once a day, outside the morning). |
 | (it says) Welcome back, Sam messaged… | After you've been away 20+ minutes, with what you missed. |
-| (it says) Battery's at 10%  /  Standup in 10 minutes | Battery, disk, reminders, calendar, finished jobs, who messaged you, breaks, late nights and the odd remark. Never during fullscreen games or films unless urgent. |
+| (it says) Battery's at 10%  /  Standup in 10 minutes | Battery, disk, CPU/GPU heat, full RAM or GPU memory, reminders, calendar, finished jobs, who messaged you, breaks, late nights and the odd remark. Never during fullscreen games or films unless urgent. |
 | be quiet for an hour  /  shush till 6 | Only urgent things (reminders, battery) for that long. |
 | stop talking on your own  /  you can talk again | Turns unprompted speech off or back on. |
 | (after it speaks, just answer) | The follow-up window opens, so you can reply without the wake word. |
 
-## Browser (your Zen)
+## Games
+
+| Say | What happens |
+|---|---|
+| launch smash  /  play minecraft horrorland  /  start roblox | Starts installed games by short name or initials: Steam, Switch games in Eden, Minecraft (Prism) instances and other games. |
+| what games do I have? | Lists them. |
+
+## Browser (NEXUS's own hidden Zen, SUPER+SHIFT+B to peek)
 
 | Say | What happens |
 |---|---|
@@ -72,8 +80,11 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 | play sweden just once | The normal version, no loop. |
 | play how to cook rice | Picks the best matching video (no Shorts, no live streams) and plays it. |
 | google how to cook rice  /  search YouTube for undertale lore | Opens the search results in Zen. Also Reddit, Wikipedia, GitHub, Amazon, Maps and Images. |
-| pause  /  resume  /  next track  /  previous | Controls any media player (Spotify, YouTube, mpv…). |
-| what's playing? | Now-playing status. |
+| queue bad apple  /  play undertale next | Plays it after the current song ends. |
+| skip  /  play something like this | The next queued song, or a YouTube mix based on what's playing that keeps going. |
+| pause the music  /  resume  /  stop the music  /  what's in the queue? | NEXUS's own song first, otherwise whatever else is playing. |
+| what song is this?  /  what's playing? | Title, channel, position and what's queued next. |
+| previous track  /  pause Spotify | Controls any media player (Spotify, YouTube, mpv…). |
 | volume to 40  /  turn it up  /  mute | System volume. |
 
 ## Email (Gmail in Zen)
@@ -142,6 +153,7 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 | am I connected to Wi-Fi?  /  what's my IP? | Local network status. |
 | run git status in ~/NEXUS | Runs one program (no shell tricks). *Asks: Asks unless it's read-only.* |
 | what's the date? | Date and time. |
+| how's my laptop doing?  /  is it overheating?  /  why is it slow? | CPU and GPU temperature, GPU memory, RAM, battery, disk and the busiest app right now. |
 
 ## Coding
 
@@ -167,7 +179,8 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 | what Wi-Fi networks are around?  /  switch to 2ND FLOOR _5G | Lists networks; joins saved ones. *Asks: Asks before switching networks.* |
 | lock the screen | Needs hyprlock, swaylock or gtklock. |
 | suspend  /  restart  /  shut down | Power actions. *Asks: Always asks.* |
-| ring my phone  /  send this link to my phone  /  text Mum I'm late | Your phone over KDE Connect (install kdeconnect first). *Asks: Asks for sharing and texts.* |
+| ring my phone  /  send this to my phone  /  text Mum I'm late | Your phone over KDE Connect (pair it in the KDE Connect app first). “This” = your clipboard. *Asks: Asks for sharing and texts.* |
+| read my last text  /  is my phone charging? | Messages your phone mirrors to the laptop, and its battery. |
 | turn off the bedroom lamp | Home Assistant, if you set it up. |
 
 ## Web research
@@ -188,6 +201,7 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 | what's on my to-do list?  /  tick off buy milk | Read, tick off or remove to-dos. |
 | what's 17.5% of 2340?  /  sqrt(2) times 40 | Exact maths, never guessed. |
 | convert 5 miles to km  /  72 fahrenheit in celsius | Length, weight, volume, temperature, data sizes, speed, time, area, energy. |
+| do not disturb on  /  turn off DND | Silences notification pop-ups and NEXUS's own chatter; urgent reminders still come through. |
 | is my mic muted?  /  unmute my microphone  /  set the mic to 60% | The system microphone; NEXUS also warns you when it gets muted. |
 | how many voice credits do I have left? | ElevenLabs characters left this month; it switches to the local voice before they run out. |
 
@@ -199,6 +213,7 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 | remind me at 18:30 to call mum | At a time today/tomorrow. |
 | every weekday at 9 open my email and the calendar | Creates a routine. *Asks: Asks first.* |
 | when I say goodnight, lock the screen, pause the music and mute notifications | Makes a spoken routine: it works out each step, shows you the exact actions to approve, then “Nexus, goodnight” runs them. |
+| when I say study mode, start a 50 minute focus session and play lofi hip hop | One phrase, several steps: approve once, then “Nexus, study mode” does it all. |
 | what routines do I have?  /  run the morning routine | Lists or runs routines. |
 | pause the morning routine  /  delete it | Enable, disable, delete. *Delete asks.* |
 | notify me when … / mute notifications | Notifications and focus mode. |

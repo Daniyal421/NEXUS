@@ -15,7 +15,7 @@ import httpx
 from pydantic import Field
 
 from nexus.core import process
-from nexus.security.policy import Assessment, RiskLevel
+from nexus.security.policy import Assessment, PermissionDenied, RiskLevel
 from nexus.tools.base import Tool, ToolArgs, ToolResult
 
 
@@ -275,7 +275,8 @@ async def _phone_id() -> tuple[str | None, str]:
         await _run(["kdeconnect-cli", "--refresh"], timeout=10)
         await asyncio.sleep(4)
         ok, out = await _run(["kdeconnect-cli", "--list-available", "--id-name-only"], timeout=10)
-    line = next((l for l in out.splitlines() if l.strip()), "")
+    # with nothing paired, kdeconnect-cli prints "0 devices found" (to stderr, which _run falls back to)
+    line = next((l for l in out.splitlines() if l.strip() and not re.match(r"\d+ devices? found", l.strip())), "")
     if not ok or not line:
         return None, "Your phone isn't reachable over KDE Connect (same Wi-Fi, app open, paired?)"
     dev_id, _, name = line.partition(" ")
@@ -285,14 +286,15 @@ async def _phone_id() -> tuple[str | None, str]:
 class PhoneAction(Tool):
     name = "phone"
     description = ("Your phone via KDE Connect: 'ring' it to find it, 'ping' it, send it a link or file ('share'), "
+                   "a piece of text ('share_text') or this computer's clipboard ('clipboard', for 'send this to my phone'), "
                    "or send a text message ('sms', always confirmed).")
     category = "system"
     risk = RiskLevel.REVERSIBLE
     timeout = 20.0
 
     class Args(ToolArgs):
-        action: Literal["ring", "ping", "share", "sms"]
-        text: str | None = Field(None, max_length=1000, description="Link/file path to share, or the SMS text")
+        action: Literal["ring", "ping", "share", "share_text", "clipboard", "sms"]
+        text: str | None = Field(None, max_length=1000, description="Link/file path to share, text for share_text (lands on the phone's clipboard), or the SMS text")
         to: str | None = Field(None, description="Phone number for an SMS")
 
     def available(self, services):
@@ -301,8 +303,12 @@ class PhoneAction(Tool):
     def assess(self, args, s):
         if args.action == "sms":
             return Assessment(RiskLevel.DESTRUCTIVE, f"sends a text to {args.to}: “{(args.text or '')[:80]}”")
-        if args.action == "share":
-            return Assessment(RiskLevel.SENSITIVE, "sends something to your phone")
+        if args.action in ("share", "share_text", "clipboard"):
+            from nexus.security.secrets import contains_secret
+
+            if args.action == "share_text" and contains_secret(args.text or ""):
+                raise PermissionDenied("that looks like a password or key; NEXUS won't send secrets")
+            return Assessment(RiskLevel.SENSITIVE, "sends " + ("your clipboard" if args.action == "clipboard" else "something") + " to your phone")
         return Assessment(RiskLevel.REVERSIBLE, args.action)
 
     async def run(self, args, ctx):
@@ -324,6 +330,17 @@ class PhoneAction(Tool):
                     return ToolResult.failure(f"Can't share {path}")
                 target = str(path)
             ok, out = await _run([*base, "--share", target], timeout=60)
+        elif args.action == "share_text":
+            if not args.text:
+                return ToolResult.failure("Send what?")
+            ok, out = await _run([*base, "--share-text", args.text])
+        elif args.action == "clipboard":
+            from nexus.security.secrets import contains_secret
+
+            clip = await process.run(["wl-paste", "--no-newline"], timeout=5) if shutil.which("wl-paste") else None
+            if clip is not None and clip.ok and contains_secret(clip.stdout):
+                return ToolResult.failure("Your clipboard looks like it holds a password or key, so NEXUS won't send it.")
+            ok, out = await _run([*base, "--send-clipboard"])
         else:
             if not (args.to and args.text):
                 return ToolResult.failure("A text needs a number and a message")

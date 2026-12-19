@@ -205,6 +205,7 @@ class BrowserConfig:
     profile_dir: str = ""  # "" = <data dir>/browser-profile
     window_class: str = "nexus-browser"
     hidden: bool = True  # its window lives on the hidden workspace "special:nexus" (SUPER+SHIFT+B peeks)
+    adblock: bool = True  # uBlock Origin in NEXUS's own profile, so songs don't start with an unskippable ad
     # {query} is replaced by the URL-encoded search terms.
     search_url: str = "https://www.google.com/search?q={query}"
     email_service: str = "gmail"
@@ -234,9 +235,12 @@ class ProactiveConfig:
     disk_warn_percent: int = 92
     hot_cpu_celsius: int = 92  # warn when the CPU stays at least this hot for ~4 min
     memory_warn_percent: int = 94  # warn when this much RAM is in use
+    hot_gpu_celsius: int = 87  # warn when the GPU stays at least this hot for ~4 min
+    vram_warn_percent: int = 95  # warn when the GPU's memory stays this full (NEXUS's own models use ~70%)
     reminders: bool = True  # speak reminders, not just a desktop notification
     welcome_back_minutes: int = 20  # away this long → "welcome back" + what you missed (0 = off)
     morning_briefing: bool = True  # first time you're around each morning
+    login_hello: bool = True  # a short hello (time, weather, todos, timers) when you log in, once a day outside the morning
     break_after_minutes: int = 150  # nudge after this long at the screen without a break (0 = off)
     late_night_after: str = "01:30"  # one "it's late" nudge per night ("" = off)
     small_talk_per_day: int = 2  # occasional unprompted remark about what you're doing (0 = off)

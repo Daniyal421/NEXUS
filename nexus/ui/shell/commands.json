@@ -140,6 +140,12 @@
      "asks": ""
     },
     {
+     "say": "(it says) Hey, it's 4 pm, 28 degrees, two to-dos left…",
+     "does": "A short hello when you log in (once a day, outside the morning).",
+     "tools": [],
+     "asks": ""
+    },
+    {
      "say": "(it says) Welcome back, Sam messaged…",
      "does": "After you've been away 20+ minutes, with what you missed.",
      "tools": [],
@@ -147,7 +153,7 @@
     },
     {
      "say": "(it says) Battery's at 10%  /  Standup in 10 minutes",
-     "does": "Battery, disk, reminders, calendar, finished jobs, who messaged you, breaks, late nights and the odd remark. Never during fullscreen games or films unless urgent.",
+     "does": "Battery, disk, CPU/GPU heat, full RAM or GPU memory, reminders, calendar, finished jobs, who messaged you, breaks, late nights and the odd remark. Never during fullscreen games or films unless urgent.",
      "tools": [],
      "asks": ""
     },
@@ -176,7 +182,29 @@
    ]
   },
   {
-   "section": "Browser (your Zen)",
+   "section": "Games",
+   "icon": "",
+   "items": [
+    {
+     "say": "launch smash  /  play minecraft horrorland  /  start roblox",
+     "does": "Starts installed games by short name or initials: Steam, Switch games in Eden, Minecraft (Prism) instances and other games.",
+     "tools": [
+      "launch_game"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "what games do I have?",
+     "does": "Lists them.",
+     "tools": [
+      "list_games"
+     ],
+     "asks": ""
+    }
+   ]
+  },
+  {
+   "section": "Browser (NEXUS's own hidden Zen, SUPER+SHIFT+B to peek)",
    "icon": "",
    "items": [
     {
@@ -315,16 +343,40 @@
      "asks": ""
     },
     {
-     "say": "pause  /  resume  /  next track  /  previous",
-     "does": "Controls any media player (Spotify, YouTube, mpv…).",
+     "say": "queue bad apple  /  play undertale next",
+     "does": "Plays it after the current song ends.",
      "tools": [
-      "media_control"
+      "queue_song"
      ],
      "asks": ""
     },
     {
-     "say": "what's playing?",
-     "does": "Now-playing status.",
+     "say": "skip  /  play something like this",
+     "does": "The next queued song, or a YouTube mix based on what's playing that keeps going.",
+     "tools": [
+      "music"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "pause the music  /  resume  /  stop the music  /  what's in the queue?",
+     "does": "NEXUS's own song first, otherwise whatever else is playing.",
+     "tools": [
+      "music"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "what song is this?  /  what's playing?",
+     "does": "Title, channel, position and what's queued next.",
+     "tools": [
+      "now_playing"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "previous track  /  pause Spotify",
+     "does": "Controls any media player (Spotify, YouTube, mpv…).",
      "tools": [
       "media_control"
      ],
@@ -672,6 +724,14 @@
       "get_datetime"
      ],
      "asks": ""
+    },
+    {
+     "say": "how's my laptop doing?  /  is it overheating?  /  why is it slow?",
+     "does": "CPU and GPU temperature, GPU memory, RAM, battery, disk and the busiest app right now.",
+     "tools": [
+      "laptop_health"
+     ],
+     "asks": ""
     }
    ]
   },
@@ -806,12 +866,21 @@
      "asks": "Always asks"
     },
     {
-     "say": "ring my phone  /  send this link to my phone  /  text Mum I'm late",
-     "does": "Your phone over KDE Connect (install kdeconnect first).",
+     "say": "ring my phone  /  send this to my phone  /  text Mum I'm late",
+     "does": "Your phone over KDE Connect (pair it in the KDE Connect app first). “This” = your clipboard.",
      "tools": [
       "phone"
      ],
      "asks": "Asks for sharing and texts"
+    },
+    {
+     "say": "read my last text  /  is my phone charging?",
+     "does": "Messages your phone mirrors to the laptop, and its battery.",
+     "tools": [
+      "phone_messages",
+      "phone_status"
+     ],
+     "asks": ""
     },
     {
      "say": "turn off the bedroom lamp",
@@ -908,6 +977,14 @@
      "asks": ""
     },
     {
+     "say": "do not disturb on  /  turn off DND",
+     "does": "Silences notification pop-ups and NEXUS's own chatter; urgent reminders still come through.",
+     "tools": [
+      "do_not_disturb"
+     ],
+     "asks": ""
+    },
+    {
      "say": "is my mic muted?  /  unmute my microphone  /  set the mic to 60%",
      "does": "The system microphone; NEXUS also warns you when it gets muted.",
      "tools": [
@@ -956,6 +1033,14 @@
     {
      "say": "when I say goodnight, lock the screen, pause the music and mute notifications",
      "does": "Makes a spoken routine: it works out each step, shows you the exact actions to approve, then “Nexus, goodnight” runs them.",
+     "tools": [
+      "create_voice_routine"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "when I say study mode, start a 50 minute focus session and play lofi hip hop",
+     "does": "One phrase, several steps: approve once, then “Nexus, study mode” does it all.",
      "tools": [
       "create_voice_routine"
      ],

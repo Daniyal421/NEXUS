@@ -168,6 +168,99 @@ class NetworkStatus(Tool):
         return ToolResult.success("connected" if online else "no default route (offline)", data)
 
 
+def _cpu_ticks() -> dict[int, tuple[str, int, int]]:
+    """pid -> (name, utime+stime ticks, RSS bytes)."""
+    out = {}
+    page = os.sysconf("SC_PAGE_SIZE")
+    for d in Path("/proc").iterdir():
+        if not d.name.isdigit():
+            continue
+        try:
+            raw = (d / "stat").read_text()
+        except OSError:
+            continue
+        name = raw[raw.find("(") + 1:raw.rfind(")")]
+        f = raw[raw.rfind(")") + 2:].split()
+        try:
+            out[int(d.name)] = (name, int(f[11]) + int(f[12]), int(f[21]) * page)
+        except (IndexError, ValueError):
+            continue
+    return out
+
+
+async def busiest_process(window: float = 0.6) -> tuple[str, int, int] | None:
+    """(name, CPU percent over the last moment, RSS bytes) of the busiest process, not counting NEXUS itself."""
+    a = _cpu_ticks()
+    await asyncio.sleep(window)
+    b = _cpu_ticks()
+    hz = os.sysconf("SC_CLK_TCK")
+    me = os.getpid()
+    best = None
+    for pid, (name, ticks, rss) in b.items():
+        if pid == me or pid not in a:
+            continue
+        pct = round((ticks - a[pid][1]) / hz / window * 100)
+        if best is None or pct > best[1]:
+            best = (name, pct, rss)
+    return best
+
+
+class LaptopHealth(Tool):
+    name = "laptop_health"
+    description = ("How the laptop is doing right now: CPU and GPU temperature, GPU memory, RAM, battery, disk space "
+                   "and the heaviest app ('how's my laptop doing?', 'is it overheating?', 'why is it slow?').")
+    category = "system"
+
+    async def run(self, args, ctx):
+        from nexus.companion import proactive as pa
+
+        facts: dict = {}
+        cpu = pa.cpu_temperature()
+        if cpu is not None:
+            facts["cpu_temp_c"] = round(cpu)
+        gpu = await pa.gpu_status()
+        if gpu:
+            facts["gpu"] = {"temp_c": gpu["temp"], "memory": f"{gpu['used_mb']}/{gpu['total_mb']} MB ({gpu['percent']}%)",
+                            "load_percent": gpu["load"]}
+            if gpu["top"]:
+                facts["gpu"]["biggest_app"] = f"{gpu['top']} ({gpu['top_mb']} MB)"
+        mem = _meminfo()
+        if mem:
+            used = mem["MemTotal"] - mem["MemAvailable"]
+            facts["ram"] = f"{_gb(used)} of {_gb(mem['MemTotal'])} used ({round(used / mem['MemTotal'] * 100)}%)"
+        b = pa.battery()
+        if b:
+            facts["battery"] = f"{b[0]}% ({b[1].lower()})"
+        u = shutil.disk_usage(str(Path.home()))
+        facts["disk_free"] = f"{_gb(u.free)} free of {_gb(u.total)}"
+        busy = await busiest_process()
+        if busy:
+            facts["busiest_app"] = f"{busy[0]} ({busy[1]}% CPU right now, {_gb(busy[2])} RAM)"
+        warn = []
+        if facts.get("cpu_temp_c", 0) >= ctx.services.config.proactive.hot_cpu_celsius:
+            warn.append("CPU is very hot")
+        if gpu and gpu["temp"] >= ctx.services.config.proactive.hot_gpu_celsius:
+            warn.append("GPU is very hot")
+        if gpu and gpu["percent"] >= ctx.services.config.proactive.vram_warn_percent:
+            warn.append("GPU memory is nearly full")
+        if warn:
+            facts["warnings"] = warn
+        bits = []
+        if "cpu_temp_c" in facts:
+            bits.append(f"CPU {facts['cpu_temp_c']}°C")
+        if gpu:
+            bits.append(f"GPU {gpu['temp']}°C with {gpu['percent']}% of its memory used")
+        if mem:
+            bits.append(f"RAM {round(used / mem['MemTotal'] * 100)}% used")
+        if b:
+            bits.append(f"battery {facts['battery']}")
+        bits.append(facts["disk_free"])
+        if busy and busy[1] >= 20:
+            bits.append(f"busiest app {facts['busiest_app']}")
+        head = "Problems: " + "; ".join(warn) + ". " if warn else "Everything looks fine. "
+        return ToolResult.success(head + ", ".join(bits) + ".", facts)
+
+
 class CurrentTime(Tool):
     name = "get_datetime"
     description = "Current local date and time."

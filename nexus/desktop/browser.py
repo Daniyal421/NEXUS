@@ -302,6 +302,88 @@ def normalise_url(text: str) -> str | None:
     return u.geturl()
 
 
+# ── NEXUS's own profile ──────────────────────────────────────────────────
+# Only ever applied to NEXUS's own profile directory, never to the user's Zen profiles.
+PROFILE_PREFS = {
+    # extensions dropped into the profile's extensions/ folder (uBlock) are enabled without a prompt
+    "extensions.autoDisableScopes": 0,
+    "extensions.enabledScopes": 15,
+    # songs start without a click (the window is hidden, nobody can press play)
+    "media.autoplay.default": 0,
+    "media.autoplay.blocking_policy": 0,
+    # no first-run pages, default-browser nags or session-restore prompts in a window nobody sees
+    "browser.shell.checkDefaultBrowser": False,
+    "browser.aboutwelcome.enabled": False,
+    "browser.startup.homepage_override.mstone": "ignore",
+    "browser.sessionstore.resume_from_crash": False,
+    "datareporting.policy.dataSubmissionEnabled": False,
+    "toolkit.telemetry.reportingpolicy.firstRun": False,
+}
+UBLOCK_ID = "uBlock0@raymondhill.net"
+UBLOCK_URL = "https://addons.mozilla.org/firefox/downloads/latest/ublock-origin/latest.xpi"
+_PREFS_MARK = "// Managed by NEXUS (its own browser profile)"
+
+
+def profile_user_js(prefs: dict[str, Any] = PROFILE_PREFS) -> str:
+    lines = [_PREFS_MARK]
+    for k, v in prefs.items():
+        lines.append(f"user_pref({json.dumps(k)}, {json.dumps(v)});")
+    return "\n".join(lines) + "\n"
+
+
+def _valid_ublock(data: bytes) -> bool:
+    """A real uBlock Origin package: a zip whose manifest names its add-on id.
+    (Zen itself also checks Mozilla's signature before enabling it.)"""
+    import io
+    import zipfile
+
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            manifest = json.loads(z.read("manifest.json"))
+    except (zipfile.BadZipFile, KeyError, ValueError):
+        return False
+    gecko = (manifest.get("browser_specific_settings") or manifest.get("applications") or {}).get("gecko", {})
+    return gecko.get("id") == UBLOCK_ID
+
+
+async def fetch_ublock(dest: Path) -> bool:
+    """Download uBlock Origin from addons.mozilla.org into the profile (once)."""
+    import httpx
+
+    from nexus.tools.web import _check_each_hop
+
+    try:
+        async with httpx.AsyncClient(timeout=25, follow_redirects=True,
+                                     event_hooks={"request": [_check_each_hop]}) as c:
+            r = await c.get(UBLOCK_URL)
+            r.raise_for_status()
+    except Exception as exc:
+        log.warning("Couldn't download uBlock Origin for NEXUS's browser: %s", exc)
+        return False
+    if not _valid_ublock(r.content):
+        log.warning("The uBlock Origin download didn't look right; not installing it")
+        return False
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    tmp = dest.with_suffix(".part")
+    tmp.write_bytes(r.content)
+    tmp.replace(dest)
+    log.info("Installed uBlock Origin in NEXUS's browser profile (%d KB)", len(r.content) // 1024)
+    return True
+
+
+async def prepare_profile(profile: Path, *, adblock: bool = True) -> None:
+    user_js = profile / "user.js"
+    want = profile_user_js()
+    try:
+        if not user_js.exists() or user_js.read_text() != want:
+            user_js.write_text(want)
+    except OSError as exc:
+        log.warning("Couldn't write NEXUS's browser preferences: %s", exc)
+    xpi = profile / "extensions" / f"{UBLOCK_ID}.xpi"
+    if adblock and not xpi.exists():
+        await fetch_ublock(xpi)
+
+
 class Browser:
     """One BiDi session, connected lazily and re-established when the browser restarts."""
 
@@ -381,6 +463,7 @@ class Browser:
         if self.own_profile:
             profile = self.profile_dir()
             profile.mkdir(parents=True, exist_ok=True, mode=0o700)
+            await prepare_profile(profile, adblock=bool(getattr(self.config, "adblock", True)))
             # its own instance: never shares a window, cookie or flag with your everyday Zen
             argv += ["--no-remote", "--profile", str(profile), "--name", self.config.window_class,
                      "--class", self.config.window_class]
@@ -470,7 +553,8 @@ class Browser:
             self._reader = None
 
     # ── scripting ────────────────────────────────────────────────────────
-    async def call(self, context: str, function: str, *args: Any, timeout: float = 10.0, raw: bool = False) -> Any:
+    async def call(self, context: str, function: str, *args: Any, timeout: float = 10.0, raw: bool = False,
+                   page_realm: bool = False) -> Any:
         """Call a sandboxed function in a tab. Arguments are strings, numbers or booleans."""
         def arg(v: Any) -> dict[str, Any]:
             if isinstance(v, bool):
@@ -481,7 +565,7 @@ class Browser:
 
         result = await self.command("script.callFunction", {
             "functionDeclaration": function, "awaitPromise": True,
-            "target": {"context": context, "sandbox": SANDBOX},
+            "target": {"context": context} if page_realm else {"context": context, "sandbox": SANDBOX},
             "arguments": [arg(a) for a in args], "resultOwnership": "none",
         }, timeout=timeout)
         if result.get("type") == "exception":

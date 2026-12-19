@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import re
 import shutil
+import time
 from datetime import datetime
 from typing import Literal
 
@@ -125,6 +126,29 @@ class FocusMode(Tool):
 
 def _todos(s) -> TodoList:
     return TodoList(s.config.paths.data_dir)
+
+
+class DoNotDisturb(Tool):
+    name = "do_not_disturb"
+    description = ("Turn Do Not Disturb on or off: silences desktop notification pop-ups (swaync) and NEXUS's own "
+                   "notifications and small talk. Urgent reminders still come through.")
+    category = "notifications"
+    risk = RiskLevel.REVERSIBLE
+
+    class Args(ToolArgs):
+        on: bool = True
+
+    async def run(self, args, ctx):
+        from nexus.companion.timers import _swaync_dnd
+
+        s = ctx.services
+        s.config.notifications.muted = args.on
+        proactive = s.extras.get("proactive")
+        if proactive is not None:
+            proactive.quiet_until = time.time() + 12 * 3600 if args.on else 0.0
+        await _swaync_dnd(args.on)
+        return ToolResult.success("Do Not Disturb is on: notification pop-ups and NEXUS's own chatter are silenced"
+                                  if args.on else "Do Not Disturb is off: notifications will pop up again")
 
 
 class AddTodo(Tool):
