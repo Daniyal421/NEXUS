@@ -17,6 +17,7 @@ from typing import Any
 from nexus.ai.prompts import build_context_note, build_system_prompt
 from nexus.ai.provider import ChatMessage, ModelUnavailableError, ProviderError, ToolCall
 from nexus.app.services import Services
+from nexus.companion.tsundere import CuteTamer, Tsundere
 from nexus.core.conversation import Conversation
 from nexus.core.events import Event, EventType, current_trace, new_trace_id
 from nexus.core.state import AssistantState
@@ -89,6 +90,7 @@ class Orchestrator:
         self._lock = asyncio.Lock()
         self._background: set[asyncio.Task[Any]] = set()
         self._last_exchange: tuple[str, str] | None = None  # for learning from "no, I meant…"
+        self._tsundere = Tsundere()  # cute mode: a different flustered reaction each compliment
 
     # ── public API ───────────────────────────────────────────────────────
     @property
@@ -279,6 +281,8 @@ class Orchestrator:
                         "one plain-English step per action, in order.")
         history = self.conversation.history()
         context += _habit_note(s.config.general.personality, history)
+        if s.config.general.personality == "femboy":
+            context += self._tsundere.note(text, history)
         request = ChatMessage("user", text)
         messages = [
             ChatMessage("system", system),
@@ -423,6 +427,10 @@ class Orchestrator:
         # Outside cute mode, pet names and cute tics are removed before anyone sees or hears
         # them (text is held back to the next punctuation so words aren't split).
         scrub = s.config.general.personality != "femboy"
+        # In cute mode the tics are kept but rationed (one stammer, one *action*, …).
+        said = [m.content for m in self.conversation.history() if m.role == "assistant" and m.content][-2:]
+        tamer = None if scrub else CuteTamer(*reversed(said))
+        tidy = (lambda t, start: scrub_cute(t, start=start)) if scrub else (lambda t, start: tamer.filter(t, start=start))
         held = ""
         capped = False
         stream = s.models.provider.stream_chat(model, messages, tools=tools, options=s.models.options())
@@ -431,7 +439,7 @@ class Orchestrator:
                 if self._cancel.is_set():
                     raise asyncio.CancelledError
                 piece = chunk.text
-                if piece and scrub and not (reply + held + piece).lstrip().startswith(("{", "[", "<", "`")):
+                if piece and not (reply + held + piece).lstrip().startswith(("{", "[", "<", "`")):
                     held += piece
                     m = None
                     for m in _BREAK.finditer(held):
@@ -439,7 +447,7 @@ class Orchestrator:
                     if m is None:
                         piece = ""
                     else:
-                        piece, held = scrub_cute(held[:m.end()], start=not reply), held[m.end():]
+                        piece, held = tidy(held[:m.end()], not reply), held[m.end():]
                 if piece:
                     cut = _sentence_cut(reply + piece, sentence_limit) if sentence_limit and not reply.lstrip().startswith(("{", "[", "<")) else None
                     if cut is not None:
@@ -459,7 +467,7 @@ class Orchestrator:
             if closer:
                 await closer()
         if held and not capped:
-            tail = scrub_cute(held, start=not reply)
+            tail = tidy(held, not reply)
             if tail:
                 reply += tail
                 await s.bus.publish(Event(EventType.RESPONSE_CHUNK, {"text": tail}))
