@@ -21,7 +21,8 @@ def _parser() -> argparse.ArgumentParser:
     mode.add_argument("--window", action="store_true", help="use the old standalone Qt window instead of the shell")
     for cmd, desc in [("toggle", "open/close the NEXUS sidebar"), ("show", "open the NEXUS sidebar"),
                       ("hide", "close the NEXUS sidebar"), ("activate", "start listening now (push-to-talk keybind)"),
-                      ("cancel", "stop the current request / speech")]:
+                      ("cancel", "stop the current request / speech"),
+                      ("explain", "explain the highlighted text"), ("peek", "show / hide NEXUS's hidden browser")]:
         mode.add_argument(f"--{cmd}", action="store_const", const=cmd, dest="control", help=desc)
     mode.add_argument("--benchmark", action="store_true", help="measure model, speech and memory latency on this machine")
     mode.add_argument("--install-service", action="store_true", help="install the systemd *user* service (asks first)")

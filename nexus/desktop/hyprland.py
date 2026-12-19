@@ -10,11 +10,14 @@ import asyncio
 import json
 import logging
 import os
+import shutil
 import re
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from nexus.core import process
+from nexus.desktop.base import DesktopError, Window
 
 log = logging.getLogger("nexus.desktop.hyprland")
 
@@ -22,54 +25,8 @@ _ADDRESS = re.compile(r"^0x[0-9a-fA-F]+$")
 _SAFE_SHORTCUT_KEY = re.compile(r"^[A-Za-z0-9_]+$")
 
 
-class HyprlandError(RuntimeError):
+class HyprlandError(DesktopError):
     pass
-
-
-@dataclass(slots=True)
-class Window:
-    address: str
-    title: str
-    app_class: str
-    workspace: str
-    workspace_id: int
-    pid: int
-    floating: bool
-    fullscreen: bool
-    focus_history: int
-    at: tuple[int, int]
-    size: tuple[int, int]
-    pinned: bool = False
-
-    def to_dict(self) -> dict[str, Any]:
-        # No address: tools take titles/app names, and hex ids only invite the
-        # model to recite them. Only noteworthy flags are included.
-        d: dict[str, Any] = {"title": self.title, "app": self.app_class, "workspace": self.workspace}
-        if self.focus_history == 0:
-            d["focused"] = True
-        if self.floating:
-            d["floating"] = True
-        if self.fullscreen:
-            d["fullscreen"] = True
-        return d
-
-    @classmethod
-    def from_client(cls, c: dict[str, Any]) -> "Window":
-        ws = c.get("workspace") or {}
-        return cls(
-            address=str(c.get("address", "")),
-            title=str(c.get("title", "")),
-            app_class=str(c.get("class") or c.get("initialClass") or ""),
-            workspace=str(ws.get("name", ws.get("id", "?"))),
-            workspace_id=int(ws.get("id", 0) or 0),
-            pid=int(c.get("pid", 0) or 0),
-            floating=bool(c.get("floating")),
-            fullscreen=bool(c.get("fullscreen")),
-            focus_history=int(c.get("focusHistoryID", 99)),
-            at=tuple(c.get("at", (0, 0))),  # type: ignore[arg-type]
-            size=tuple(c.get("size", (0, 0))),  # type: ignore[arg-type]
-            pinned=bool(c.get("pinned")),
-        )
 
 
 def socket_dir() -> Path | None:
@@ -236,6 +193,11 @@ class Hyprland:
         """Hyprland has no minimise; move the window to a special workspace."""
         await self.move_to_workspace(address, "special:minimized", silent=True)
 
+    async def reveal(self, address: str) -> None:
+        """Bring a window from a hidden (special) workspace to the current one and focus it."""
+        ws = await self.active_workspace()
+        await self.move_to_workspace(address, ws.get("id", 1), silent=False)
+
     async def move_to_workspace_name(self, address: str, name: str) -> None:
         await self.move_to_workspace(address, name, silent=True)
 
@@ -254,6 +216,57 @@ class Hyprland:
     async def exec(self, command: str) -> None:
         """Run a desktop-entry Exec line through Hyprland (used only for trusted .desktop entries)."""
         await self.act(("exec", command), f"hl.dsp.exec_cmd({_lua_str(command)})")
+
+    # ── input, screenshots, notifications (same methods on every backend) ─
+    name = "Hyprland"
+
+    def input_ready(self) -> tuple[bool, str]:
+        return (shutil.which("wtype") is not None, "wtype is not installed (sudo pacman -S wtype)")
+
+    async def type_text(self, text: str) -> None:
+        r = await process.run(["wtype", "-d", "4", "--", text], timeout=50)
+        if not r.ok:
+            raise HyprlandError(r.stderr.strip()[:200] or "wtype failed")
+
+    def pointer_ready(self) -> tuple[bool, str]:
+        if not self.available:
+            return False, "Hyprland is not running"
+        return (shutil.which("wlrctl") is not None, "wlrctl is not installed (yay -S wlrctl)")
+
+    async def click(self, button: str = "left") -> None:
+        r = await process.run(["wlrctl", "pointer", "click", button], timeout=5)
+        if not r.ok:
+            raise HyprlandError(f"wlrctl failed: {r.stderr.strip()[:200]}")
+
+    def capture_ready(self) -> tuple[bool, str]:
+        return (shutil.which("grim") is not None, "grim is not installed")
+
+    async def capture(self, path: Path, target: str = "screen") -> str:
+        """Screenshot to `path`; returns the focused window's title."""
+        argv, title = ["grim"], ""
+        if target == "active_window" and self.available:
+            w = await self.active_window()
+            if w:
+                title = w.title
+                argv += ["-g", f"{w.at[0]},{w.at[1]} {w.size[0]}x{w.size[1]}"]
+        elif self.available:
+            try:  # only the focused monitor
+                mon = next((m for m in await self.monitors() if m.get("focused")), None)
+                if mon:
+                    argv += ["-o", mon["name"]]
+                w = await self.active_window()
+                title = w.title if w else ""
+            except Exception:
+                pass
+        r = await process.run([*argv, str(path)], timeout=10)
+        if not r.ok:
+            raise HyprlandError(f"screen capture failed: {r.stderr.strip()[:200]}")
+        return title
+
+    async def do_not_disturb(self, on: bool) -> None:
+        """Silence notification pop-ups (swaync)."""
+        if shutil.which("swaync-client"):
+            await process.run(["swaync-client", "-dn" if on else "-df"], timeout=5)
 
     # ── event stream ─────────────────────────────────────────────────────
     def watch_events(self, callback: Callable[[str, str], Awaitable[None] | None]) -> None:

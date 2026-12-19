@@ -11,18 +11,18 @@ from urllib.parse import urlparse
 from pydantic import Field
 
 from nexus.core import process
-from nexus.desktop.hyprland import HyprlandError, Window
+from nexus.desktop.base import DesktopError as HyprlandError, Window
 from nexus.security.policy import Assessment, RiskLevel
 from nexus.tools.base import Tool, ToolArgs, ToolContext, ToolResult
 
 
 def _hypr(services) -> tuple[bool, str]:
-    return (services.hyprland is not None and services.hyprland.available, "Hyprland is not running")
+    return (services.desktop is not None and services.desktop.available, "no supported desktop (Hyprland or KDE Plasma) is running")
 
 
 async def match_window(services, query: str) -> tuple[Window | None, list[Window]]:
     """Resolve a window from an address, class or title fragment."""
-    windows = await services.hyprland.windows()
+    windows = await services.desktop.windows()
     q = query.strip().casefold()
     exact = [w for w in windows if w.address.casefold() == q]
     if exact:
@@ -57,7 +57,7 @@ class ListWindows(Tool):
         return _hypr(s)
 
     async def run(self, args, ctx):
-        windows = await ctx.services.hyprland.windows()
+        windows = await ctx.services.desktop.windows()
         data = [w.to_dict() for w in windows]
         return ToolResult.success(f"{len(data)} open windows", data)
 
@@ -71,7 +71,7 @@ class ActiveWindow(Tool):
         return _hypr(s)
 
     async def run(self, args, ctx):
-        w = await ctx.services.hyprland.active_window()
+        w = await ctx.services.desktop.active_window()
         return ToolResult.success("no focused window" if w is None else f"focused: {w.title}", w.to_dict() if w else None)
 
 
@@ -84,7 +84,7 @@ class ListWorkspaces(Tool):
         return _hypr(s)
 
     async def run(self, args, ctx):
-        h = ctx.services.hyprland
+        h = ctx.services.desktop
         spaces, active = await asyncio.gather(h.workspaces(), h.active_workspace())
         data = [
             {"id": w.get("id"), "name": w.get("name"), "windows": w.get("windows"), "last_window": w.get("lastwindowtitle"), "active": w.get("id") == active.get("id")}
@@ -109,7 +109,7 @@ class FocusWindow(Tool):
             if candidates:
                 return ToolResult.failure("Several windows match; be specific.", [w.to_dict() for w in candidates])
             return ToolResult.failure(f"No open window matches {args.window!r}.")
-        h = ctx.services.hyprland
+        h = ctx.services.desktop
         await h.focus(win.address)
         for _ in range(10):
             active = await h.active_window()
@@ -135,10 +135,10 @@ class CloseWindow(Tool):
             if candidates:
                 return ToolResult.failure("Several windows match; be specific.", [w.to_dict() for w in candidates])
             return ToolResult.failure(f"No open window matches {args.window!r}.")
-        await ctx.services.hyprland.close(win.address)
+        await ctx.services.desktop.close(win.address)
         for _ in range(10):  # verify instead of assuming
             await asyncio.sleep(0.2)
-            if not any(w.address == win.address for w in await ctx.services.hyprland.windows()):
+            if not any(w.address == win.address for w in await ctx.services.desktop.windows()):
                 return ToolResult.success(f"Closed {win.title}")
         return ToolResult.failure(f"Asked {win.app_class} to close, but the window is still open (it may be asking to save).")
 
@@ -158,7 +158,7 @@ class SwitchWorkspace(Tool):
         return _hypr(s)
 
     async def run(self, args, ctx):
-        await ctx.services.hyprland.switch_workspace(args.workspace)
+        await ctx.services.desktop.switch_workspace(args.workspace)
         return ToolResult.success(f"Switched to workspace {args.workspace}")
 
 
@@ -181,7 +181,7 @@ class MoveWindowToWorkspace(Tool):
         win, candidates = await match_window(ctx.services, args.window)
         if win is None:
             return ToolResult.failure("No unique window matches.", [w.to_dict() for w in candidates])
-        await ctx.services.hyprland.move_to_workspace(win.address, args.workspace)
+        await ctx.services.desktop.move_to_workspace(win.address, args.workspace)
         return ToolResult.success(f"Moved {win.title} to workspace {args.workspace}")
 
 
@@ -205,7 +205,7 @@ class ArrangeWindow(Tool):
         return _hypr(s)
 
     async def run(self, args, ctx):
-        h = ctx.services.hyprland
+        h = ctx.services.desktop
         win, candidates = await match_window(ctx.services, args.window)
         if win is None:
             return ToolResult.failure("No unique window matches.", [w.to_dict() for w in candidates])
@@ -271,13 +271,13 @@ class OpenApplication(Tool):
             return ToolResult.failure(f"{app.name} has an unusable launch command.")
         if app.terminal:
             argv = ["kitty", "--", *argv] if shutil.which("kitty") else argv
-        before = {w.address for w in await s.hyprland.windows()} if s.hyprland and s.hyprland.available else None
+        before = {w.address for w in await s.desktop.windows()} if s.desktop and s.desktop.available else None
         process.spawn_detached(argv)
         if before is None:
             return ToolResult.success(f"Started {app.name} (window not verified: no compositor IPC)")
         for _ in range(25):  # verify a new window appears (up to ~5 s)
             await asyncio.sleep(0.2)
-            new = [w for w in await s.hyprland.windows() if w.address not in before]
+            new = [w for w in await s.desktop.windows() if w.address not in before]
             if new:
                 return ToolResult.success(f"Opened {app.name}", new[0].to_dict())
         return ToolResult.success(f"Started {app.name}; no new window appeared yet (it may still be loading or reused an existing window)")
@@ -354,7 +354,7 @@ TERMINAL_CLASSES = re.compile(
 
 
 async def _focused_class(services, window: str | None = None) -> str:
-    h = services.hyprland
+    h = services.desktop
     if h is None or not h.available:
         return ""
     if window:
@@ -405,7 +405,7 @@ class SendShortcut(Tool):
             if win is None:
                 return ToolResult.failure("No unique window matches.")
             address = win.address
-        await ctx.services.hyprland.send_shortcut(list(args.mods), args.key, address)
+        await ctx.services.desktop.send_shortcut(list(args.mods), args.key, address)
         return ToolResult.success(f"Sent {'+'.join([*args.mods, args.key])}")
 
 
@@ -424,7 +424,9 @@ class TypeText(Tool):
         window: str | None = Field(None, description="Focus this window first (class or title); default the focused one")
 
     def available(self, s):
-        return (shutil.which("wtype") is not None, "wtype is not installed (sudo pacman -S wtype)")
+        if s.desktop is None:
+            return False, "no supported desktop is running"
+        return s.desktop.input_ready()
 
     def assess(self, args, s):
         # Static floor in case the live check below can't run.
@@ -445,13 +447,16 @@ class TypeText(Tool):
             win, _ = await match_window(ctx.services, args.window)
             if win is None:
                 return ToolResult.failure(f"No unique window matches {args.window!r}.")
-            await ctx.services.hyprland.focus(win.address)
+            await ctx.services.desktop.focus(win.address)
             await asyncio.sleep(0.15)
-            active = await ctx.services.hyprland.active_window()
+            active = await ctx.services.desktop.active_window()
             if not active or active.address != win.address:
                 return ToolResult.failure(f"Couldn't focus {win.title}, so nothing was typed.")
-        result = await process.run(["wtype", "-d", "4", "--", args.text], timeout=50)
-        return ToolResult.success("Typed the text") if result.ok else ToolResult.failure(result.stderr or "wtype failed")
+        try:
+            await ctx.services.desktop.type_text(args.text)
+        except HyprlandError as exc:
+            return ToolResult.failure(str(exc))
+        return ToolResult.success("Typed the text")
 
 
 class MoveCursor(Tool):
@@ -469,27 +474,26 @@ class MoveCursor(Tool):
 
     async def run(self, args, ctx):
         try:
-            await ctx.services.hyprland.move_cursor(args.x, args.y)
+            await ctx.services.desktop.move_cursor(args.x, args.y)
         except HyprlandError as exc:
             return ToolResult.failure(str(exc))
         return ToolResult.success(f"Cursor at {args.x},{args.y}")
 
 
 def _pointer(s) -> tuple[bool, str]:
-    if not (s.hyprland is not None and s.hyprland.available):
-        return False, "Hyprland is not running"
-    if not shutil.which("wlrctl"):
-        return False, "wlrctl is not installed (yay -S wlrctl)"
-    return True, ""
+    if not (s.desktop is not None and s.desktop.available):
+        return False, "no supported desktop is running"
+    return s.desktop.pointer_ready()
 
 
 async def _click_at(services, x: int, y: int, button: str, double: bool) -> ToolResult:
-    await services.hyprland.move_cursor(x, y)
+    await services.desktop.move_cursor(x, y)
     await asyncio.sleep(0.05)
     for _ in range(2 if double else 1):
-        r = await process.run(["wlrctl", "pointer", "click", button], timeout=5)
-        if not r.ok:
-            return ToolResult.failure(f"wlrctl failed: {r.stderr.strip()[:200]}")
+        try:
+            await services.desktop.click(button)
+        except HyprlandError as exc:
+            return ToolResult.failure(str(exc))
     return ToolResult.success(f"{'Double-c' if double else 'C'}licked {button} at {x},{y}")
 
 
@@ -567,7 +571,7 @@ class ClickOnScreen(Tool):
         mx = my = 0
         scale = 1.0
         try:
-            mon = next((m for m in await s.hyprland.monitors() if m.get("focused")), None)
+            mon = next((m for m in await s.desktop.monitors() if m.get("focused")), None)
             if mon:
                 mx, my, scale = int(mon.get("x", 0)), int(mon.get("y", 0)), float(mon.get("scale", 1) or 1)
         except Exception:

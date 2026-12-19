@@ -305,6 +305,9 @@ class UIConfig:
     shell_position: str = "top-right"  # where the capsule sits in the top strip: top-right | top-left
     adaptive_colors: bool = True  # shell accents/surfaces follow the wallpaper (falls back to `accent`)
     island: bool = True  # show NEXUS inside tide-island when it's connected (the corner capsule hides)
+    desktop: str = "auto"  # auto | hyprland | kde: which desktop backend drives windows, input and screenshots
+    websocket_bridge: str = "auto"  # auto (on under KDE, for the Plasma widget) | on | off; 127.0.0.1 + token only
+    websocket_port: int = 47321
 
 
 @dataclass(slots=True)

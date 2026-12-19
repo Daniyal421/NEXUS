@@ -78,7 +78,7 @@ def test_focus_mode_silences_and_restores(monkeypatch):
 
     dnd = []
 
-    async def fake_dnd(on):
+    async def fake_dnd(on, services=None):
         dnd.append(on)
 
     monkeypatch.setattr(T, "_swaync_dnd", fake_dnd)

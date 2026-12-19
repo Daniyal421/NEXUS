@@ -232,9 +232,9 @@ class Proactive:
             hour_ago = time.time() - 3600
             if sum(1 for t in self._spoken if t > hour_ago) >= self.cfg.max_per_hour:
                 return "hourly budget used"
-            if self.cfg.skip_when_fullscreen and self.s.hyprland and self.s.hyprland.available:
+            if self.cfg.skip_when_fullscreen and self.s.desktop and self.s.desktop.available:
                 try:
-                    win = await asyncio.wait_for(self.s.hyprland.active_window(), 1.0)
+                    win = await asyncio.wait_for(self.s.desktop.active_window(), 1.0)
                     if win and win.fullscreen:
                         return "fullscreen"
                 except Exception:

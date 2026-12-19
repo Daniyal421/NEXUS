@@ -95,7 +95,7 @@ class WindowPlacer:
         self.ui = config.ui
 
     async def place(self, title: str, mode: str) -> None:
-        h = self.backend.runtime.services.hyprland
+        h = self.backend.runtime.services.desktop
         if h is None or not h.available:
             return
         win = None

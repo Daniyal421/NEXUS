@@ -130,7 +130,7 @@ def _todos(s) -> TodoList:
 
 class DoNotDisturb(Tool):
     name = "do_not_disturb"
-    description = ("Turn Do Not Disturb on or off: silences desktop notification pop-ups (swaync) and NEXUS's own "
+    description = ("Turn Do Not Disturb on or off: silences desktop notification pop-ups and NEXUS's own "
                    "notifications and small talk. Urgent reminders still come through.")
     category = "notifications"
     risk = RiskLevel.REVERSIBLE
@@ -146,7 +146,7 @@ class DoNotDisturb(Tool):
         proactive = s.extras.get("proactive")
         if proactive is not None:
             proactive.quiet_until = time.time() + 12 * 3600 if args.on else 0.0
-        await _swaync_dnd(args.on)
+        await _swaync_dnd(args.on, s)
         return ToolResult.success("Do Not Disturb is on: notification pop-ups and NEXUS's own chatter are silenced"
                                   if args.on else "Do Not Disturb is off: notifications will pop up again")
 

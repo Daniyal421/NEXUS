@@ -2,7 +2,8 @@
 
 Unix socket only — never TCP — in a 0700 directory, socket mode 0600, and each
 peer's uid is checked with SO_PEERCRED. One JSON request per connection:
-  {"command": "toggle"}  show | hide | toggle | expand | compact | activate | cancel | status | submit
+  {"command": "toggle"}  show | hide | toggle | expand | compact | activate | cancel | status | submit |
+                         explain | peek
 It lets Hyprland keybindings drive a running NEXUS (`nexus --activate`).
 """
 
@@ -25,7 +26,7 @@ if TYPE_CHECKING:
 
 log = logging.getLogger("nexus.control")
 
-COMMANDS = {"show", "hide", "toggle", "expand", "compact", "activate", "cancel", "status", "submit"}
+COMMANDS = {"show", "hide", "toggle", "expand", "compact", "activate", "cancel", "status", "submit", "explain", "peek"}
 
 
 def socket_path() -> Path:
@@ -91,6 +92,29 @@ class ControlServer:
             await s.bus.publish(Event("control.command", {"command": cmd}, source="control"))
             await rt.voice.activate()
             return {"ok": True}
+        if command == "explain":  # explain the highlighted text (KDE shortcut; Hyprland uses the shell)
+            from nexus.security.secrets import contains_secret
+            from nexus.ui.selection import build_request, read_selection
+
+            text = await read_selection()
+            if not text:
+                return {"ok": False, "error": "nothing is highlighted"}
+            if contains_secret(text):
+                return {"ok": False, "error": "that looks like a password or key, so it isn't sent to the model"}
+            await s.bus.publish(Event("control.command", {"command": "show"}, source="control"))
+            asyncio.create_task(rt.orchestrator.submit(build_request(text), modality="text"))
+            return {"ok": True}
+        if command == "peek":  # show / hide NEXUS's hidden browser window
+            if s.desktop is None or not s.desktop.available or s.browser is None:
+                return {"ok": False, "error": "no browser window to show"}
+            for w in await s.desktop.windows():
+                if s.browser._is_ours(w.app_class):
+                    if w.workspace == "special:nexus" or "special" in w.workspace:
+                        await s.desktop.reveal(w.address)
+                    else:
+                        await s.desktop.move_to_workspace_name(w.address, "special:nexus")
+                    return {"ok": True}
+            return {"ok": False, "error": "NEXUS's browser isn't open"}
         if command == "submit":
             text = str(req.get("text", "")).strip()[:4000]
             if not text:

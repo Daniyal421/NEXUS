@@ -33,7 +33,7 @@ class FakeHypr:
 
 async def _level(tool_name: str, focused: str, **arguments) -> Assessment:
     s = make_services()
-    s.hyprland = FakeHypr(focused)
+    s.desktop = FakeHypr(focused)
     tool = build_registry().get(tool_name)
     args = tool.Args.model_validate(arguments)
     static = tool.assess(args, s)
@@ -60,7 +60,7 @@ def test_keyboard_risk_depends_on_the_focused_window(tool, focused, args, level)
 def test_enter_stays_guarded_when_the_live_check_fails():
     """If the focused window can't be read, typing a newline still asks."""
     s = make_services()
-    s.hyprland = None
+    s.desktop = None
     tool = build_registry().get("type_text")
     args = tool.Args.model_validate({"text": "make install\n"})
     assert tool.assess(args, s).level >= RiskLevel.SENSITIVE

@@ -140,6 +140,28 @@ async def check_hyprland(config: NexusConfig) -> CheckResult:
     return CheckResult("hyprland", HealthStatus.OK, f"Hyprland {tag}")
 
 
+async def check_kde(config: NexusConfig) -> CheckResult:
+    """KDE Plasma session: KWin scripting reachable, plus the helpers the KDE backend uses."""
+    from nexus.desktop.base import session_desktop
+
+    if session_desktop() != "kde" and config.ui.desktop != "kde":
+        return CheckResult("kde", HealthStatus.UNAVAILABLE, "not running inside a KDE Plasma session")
+    from nexus.desktop.kwin import KWin
+
+    kwin = KWin()
+    try:
+        desktops = await asyncio.wait_for(kwin.workspaces(), 5)
+    except Exception as exc:
+        return CheckResult("kde", HealthStatus.DEGRADED, f"KWin scripting not reachable: {exc}")
+    finally:
+        await kwin.stop()
+    missing = [t for t in ("spectacle", "ydotool") if not shutil.which(t)]
+    detail = f"KWin answers ({len(desktops)} virtual desktop(s))"
+    if missing:
+        return CheckResult("kde", HealthStatus.DEGRADED, detail + f"; missing: {', '.join(missing)}")
+    return CheckResult("kde", HealthStatus.OK, detail + "; Spectacle and ydotool present")
+
+
 async def check_qt(config: NexusConfig) -> CheckResult:
     if importlib.util.find_spec("PySide6") is None:
         return CheckResult("qt", HealthStatus.UNAVAILABLE, "PySide6 not importable from this interpreter")
@@ -173,6 +195,7 @@ CHECKS: list[Callable[[NexusConfig], Awaitable[CheckResult]]] = [
     check_audio,
     check_gpu,
     check_hyprland,
+    check_kde,
     check_qt,
     check_database,
 ]

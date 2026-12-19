@@ -179,7 +179,7 @@ class Timers:
         proactive = self.s.extras.get("proactive")
         if proactive is not None:
             proactive.quiet_until = time.time() + minutes * 60
-        await _swaync_dnd(True)
+        await _swaync_dnd(True, self.s)
         return await self.add(minutes * 60, label or "Focus", kind="focus")
 
     async def _end_focus(self) -> None:
@@ -190,10 +190,19 @@ class Timers:
         proactive = self.s.extras.get("proactive")
         if proactive is not None:
             proactive.quiet_until = 0.0
-        await _swaync_dnd(False)
+        await _swaync_dnd(False, self.s)
 
 
-async def _swaync_dnd(on: bool) -> None:
+async def _swaync_dnd(on: bool, services=None) -> None:
+    """Desktop Do Not Disturb: the session's backend (swaync on Hyprland, the notification
+    inhibit on KDE), or swaync-client directly when there's no backend."""
+    desktop = getattr(services, "desktop", None)
+    if desktop is not None and hasattr(desktop, "do_not_disturb"):
+        try:
+            await desktop.do_not_disturb(on)
+        except Exception:
+            pass
+        return
     if not shutil.which("swaync-client"):
         return
     try:

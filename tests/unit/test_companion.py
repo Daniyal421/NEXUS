@@ -477,7 +477,7 @@ def test_voice_routine_planner_resolves_each_step_then_asks_to_save(monkeypatch)
                              [ToolCall("media_control", {"action": "pause"})]])
     s = make_services(provider)
     reg = build_registry()
-    s.hyprland = types.SimpleNamespace(available=True)
+    s.desktop = types.SimpleNamespace(available=True, pointer_ready=lambda: (True, ""), input_ready=lambda: (True, ""), capture_ready=lambda: (True, ""))
     submitted = []
 
     class Exec:

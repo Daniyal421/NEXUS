@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from nexus.desktop.applications import ApplicationIndex
     from nexus.desktop.browser import Browser
     from nexus.desktop.hyprland import Hyprland
+    from nexus.desktop.kwin import KWin
     from nexus.memory.manager import MemoryManager
     from nexus.memory.store import Store
     from nexus.notifications.manager import NotificationManager
@@ -43,7 +44,7 @@ class Services:
     models: "ModelManager | None" = None
     tasks: "TaskManager | None" = None
     memory: "MemoryManager | None" = None
-    hyprland: "Hyprland | None" = None
+    desktop: "Hyprland | KWin | None" = None  # the compositor backend for this session
     apps: "ApplicationIndex | None" = None
     notifications: "NotificationManager | None" = None
     automation: "AutomationEngine | None" = None
@@ -51,3 +52,11 @@ class Services:
     stt: "WhisperSTT | None" = None
     browser: "Browser | None" = None
     extras: dict[str, Any] = field(default_factory=dict)
+
+    @property
+    def hyprland(self):  # older name, kept so plugins keep working
+        return self.desktop
+
+    @hyprland.setter
+    def hyprland(self, value) -> None:
+        self.desktop = value

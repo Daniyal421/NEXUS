@@ -187,7 +187,7 @@ class Orchestrator:
 
     async def _environment(self) -> dict[str, str]:
         env: dict[str, str] = {"Home directory": str(__import__("pathlib").Path.home())}
-        h = self.s.hyprland
+        h = self.s.desktop
         if h and h.available:
             try:
                 win = await asyncio.wait_for(h.active_window(), 1.0)

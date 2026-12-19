@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from nexus.desktop.hyprland import HyprlandError
+from nexus.desktop.base import DesktopError as HyprlandError
 from nexus.security.policy import Assessment, PermissionDenied, RiskLevel
 from nexus.tools.base import Tool, ToolArgs, ToolResult
 
@@ -144,18 +144,18 @@ class FindOnScreen(Tool):
             return ToolResult.failure(f"{args.text!r} is not visible on screen")
         # Coordinates are relative to the focused monitor; add its offset.
         ox = oy = 0
-        if s.hyprland and s.hyprland.available:
+        if s.desktop and s.desktop.available:
             try:
-                mon = next((m for m in await s.hyprland.monitors() if m.get("focused")), None)
+                mon = next((m for m in await s.desktop.monitors() if m.get("focused")), None)
                 if mon:
                     ox, oy = mon.get("x", 0), mon.get("y", 0)
             except Exception:
                 pass
         best = hits[0]
         cx, cy = ox + best["x"] + best["w"] // 2, oy + best["y"] + best["h"] // 2
-        if args.move_pointer and s.hyprland and s.hyprland.available:
+        if args.move_pointer and s.desktop and s.desktop.available:
             try:
-                await s.hyprland.move_cursor(cx, cy)
+                await s.desktop.move_cursor(cx, cy)
             except HyprlandError as exc:
                 return ToolResult.failure(str(exc))
         return ToolResult.success(f"found {best['text']!r} at {cx},{cy}" + (" (pointer moved; clicking is not supported without ydotool)" if args.move_pointer else ""), {"matches": [{**h, "center": [ox + h["x"] + h["w"] // 2, oy + h["y"] + h["h"] // 2]} for h in hits[:5]]})

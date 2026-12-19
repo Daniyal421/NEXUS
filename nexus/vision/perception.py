@@ -59,12 +59,12 @@ class Perception:
             return False, "vision is disabled in settings"
         if cfg.capture_permission == "deny":
             return False, "screen capture is denied in settings"
-        if not shutil.which("grim"):
-            return False, "grim is not installed"
-        return True, ""
+        if self.s.desktop is None:
+            return False, "no supported desktop is running"
+        return self.s.desktop.capture_ready()
 
     async def focused_title(self) -> str:
-        h = self.s.hyprland
+        h = self.s.desktop
         if h and h.available:
             try:
                 w = await h.active_window()
@@ -85,28 +85,14 @@ class Perception:
         fd, name = tempfile.mkstemp(prefix="cap-", suffix=".png", dir=tmpdir)
         __import__("os").close(fd)
         path = Path(name)
-        argv = ["grim"]
-        title = ""
-        h = self.s.hyprland
-        if target == "active_window" and h and h.available:
-            w = await h.active_window()
-            if w:
-                title = w.title
-                argv += ["-g", f"{w.at[0]},{w.at[1]} {w.size[0]}x{w.size[1]}"]
-        elif h and h.available:
-            # Capture only the focused monitor.
-            try:
-                mon = next((m for m in await h.monitors() if m.get("focused")), None)
-                if mon:
-                    argv += ["-o", mon["name"]]
-            except Exception:
-                pass
-            title = await self.focused_title()
-        argv.append(str(path))
-        r = await process.run(argv, timeout=10)
-        if not r.ok or not path.exists() or path.stat().st_size == 0:
+        try:
+            title = await self.s.desktop.capture(path, target)
+        except Exception as exc:
             path.unlink(missing_ok=True)
-            raise RuntimeError(f"screen capture failed: {r.stderr.strip()[:200]}")
+            raise RuntimeError(str(exc)) from exc
+        if not path.exists() or path.stat().st_size == 0:
+            path.unlink(missing_ok=True)
+            raise RuntimeError("screen capture failed: empty image")
         await self.s.bus.publish(Event("vision.captured", {"target": target, "window": title}, source="vision"))
         return Capture(path, target, title)
 

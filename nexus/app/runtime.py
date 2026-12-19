@@ -16,7 +16,7 @@ from nexus.core.orchestrator import Orchestrator
 from nexus.core.state import ComponentHealth, HealthStatus
 from nexus.core.tasks import TaskManager
 from nexus.desktop.applications import ApplicationIndex
-from nexus.desktop.hyprland import Hyprland
+from nexus.desktop.base import make_desktop
 from nexus.memory.manager import MemoryManager
 from nexus.memory.store import Store
 from nexus.security.approval import ApprovalBroker
@@ -46,7 +46,7 @@ class NexusRuntime:
             models=models,
             tasks=TaskManager(store, ctx.bus),
             memory=MemoryManager(store, cfg.memory, ctx.bus, models),
-            hyprland=Hyprland(),
+            desktop=make_desktop(cfg.ui.desktop),
             apps=ApplicationIndex(),
         )
         self.services.memory.follow_mode(self.services)  # cute and normal mode keep separate notes
@@ -70,7 +70,7 @@ class NexusRuntime:
         if s.config.browser.enabled:
             from nexus.desktop.browser import Browser
 
-            s.browser = Browser(s.config.browser, s.hyprland)
+            s.browser = Browser(s.config.browser, s.desktop)
 
     async def _wait_for_model(self, every: float = 5.0, give_up: float = 600.0) -> None:
         """Ollama wasn't there at start-up: when it appears, warm the model up and turn
@@ -131,8 +131,8 @@ class NexusRuntime:
         if interrupted:
             log.info("%d task(s) were interrupted by the last shutdown", len(interrupted))
 
-        if s.hyprland.available:
-            s.hyprland.watch_events(self._on_hyprland_event)
+        if s.desktop.available:
+            s.desktop.watch_events(self._on_hyprland_event)
 
         # "stop listening": the voice engine asks, the runtime shuts it down in its own
         # task (stopping it from inside its own handler would cancel the caller).
@@ -269,7 +269,7 @@ class NexusRuntime:
             self._mirror.stop()
         if s.automation:
             await s.automation.stop()
-        await s.hyprland.stop()
+        await s.desktop.stop()
         if s.browser:
             await s.browser.close()
         if s.stt:

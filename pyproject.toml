@@ -16,6 +16,7 @@ companion = ["icalendar>=6", "recurring-ical-events>=3"]
 ui = ["pyside6-essentials>=6.7"]
 vision = ["rapidocr-onnxruntime>=1.3"]
 dev = ["pytest>=8"]
+kde = ["dbus-fast>=2.21", "websockets>=12"]
 
 [project.scripts]
 nexus = "nexus.app.cli:main"

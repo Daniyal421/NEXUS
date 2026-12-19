@@ -48,6 +48,18 @@ async def run_daemon(ctx: AppContext, *, with_voice: bool = True, launch_shell: 
     shell = ShellServer(runtime)
     await control.start()
     await shell.start()
+    from nexus.desktop.base import session_desktop
+
+    kde = runtime.services.desktop is not None and runtime.services.desktop.name == "KDE Plasma"
+    bridge = None
+    if ctx.config.ui.websocket_bridge == "on" or (ctx.config.ui.websocket_bridge == "auto" and kde):
+        from nexus.ui.shell_server import socket_path as shell_socket_path
+        from nexus.ui.ws_bridge import WebSocketBridge
+
+        bridge = WebSocketBridge(shell_socket_path(), ctx.config.ui.websocket_port)
+        await bridge.start()
+    if kde or session_desktop() == "kde":
+        launch_shell = False  # the Plasma widget is the front end on KDE
     child: subprocess.Popen | None = None
     try:
         if with_voice and ctx.config.voice.enabled:
@@ -72,6 +84,8 @@ async def run_daemon(ctx: AppContext, *, with_voice: bool = True, launch_shell: 
                 child.wait(3)
             except subprocess.TimeoutExpired:
                 child.kill()
+        if bridge is not None:
+            await bridge.stop()
         await shell.stop()
         await control.stop()
         await runtime.stop()
