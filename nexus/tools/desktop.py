@@ -30,7 +30,7 @@ async def match_window(services, query: str) -> tuple[Window | None, list[Window
     scored = []
     for w in windows:
         cls, title = w.app_class.casefold(), w.title.casefold()
-        if q == cls or q == title:
+        if q in (cls, title, cls.rsplit(".", 1)[-1]):  # 'kate' == 'org.kde.kate'
             scored.append((3, w))
         elif q in cls:
             scored.append((2, w))

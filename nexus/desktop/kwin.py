@@ -61,7 +61,7 @@ function __nxWin(w, stackIndex) {
             minimized: w.minimized, fullscreen: w.fullScreen, above: w.keepAbove, skip: w.skipTaskbar,
             active: workspace.activeWindow === w, stack: stackIndex};
 }
-function __nxNormal(w) { return w.normalWindow && !w.deleted && w.managed !== false; }
+function __nxNormal(w) { return w.normalWindow && !w.deleted && w.managed !== false && String(w.resourceClass) !== "kwin_wayland"; }  // kwin_wayland = KWin's own surfaces
 function __nxFind(id) {
     var all = workspace.windowList();
     for (var i = 0; i < all.length; i++) { if (String(all[i].internalId) === id) return all[i]; }
@@ -154,28 +154,18 @@ class KWin:
         try:
             from dbus_fast import BusType
             from dbus_fast.aio import MessageBus
-            from dbus_fast.service import ServiceInterface, method
+
+            from nexus.desktop._kwin_bridge import Bridge
         except ImportError as exc:
             raise KWinError("the KDE backend needs dbus-fast (pip install 'nexus[kde]')") from exc
 
-        backend = self
-
-        class Bridge(ServiceInterface):
-            def __init__(self) -> None:
-                super().__init__(BRIDGE_IFACE)
-
-            @method()
-            def Result(self, token: "s", payload: "s") -> None:  # noqa: F821, N802
-                fut = backend._pending.pop(token, None)
-                if fut and not fut.done():
-                    fut.set_result(payload)
-
-            @method()
-            def Event(self, name: "s", data: "s") -> None:  # noqa: F821, N802
-                backend._dispatch_event(name, data)
+        def on_result(token: str, payload: str) -> None:
+            fut = self._pending.pop(token, None)
+            if fut and not fut.done():
+                fut.set_result(payload)
 
         bus = await MessageBus(bus_type=BusType.SESSION).connect()
-        bus.export(BRIDGE_PATH, Bridge())
+        bus.export(BRIDGE_PATH, Bridge(on_result, self._dispatch_event))
         await bus.request_name(self._bus_name)
         self._bus = bus
         rt = os.environ.get("XDG_RUNTIME_DIR")
