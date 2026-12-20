@@ -21,7 +21,7 @@ Every key below is read by the code; there are no placeholder settings.
 |---|---|---|
 | `assistant_name` | `NEXUS` | Name in the text-mode banner and persona |
 | `log_level` | `INFO` | File log level (restart) |
-| `personality` | `default` | `default`: a relaxed, plain-spoken, slightly cheeky companion that chats back instead of saying "done". `butler` (the earlier dry, formal one), `detailed` (your original long persona), `concise`, or `femboy` (cute, playful and cheeky, caring when you're down, still strictly honest about what it did) |
+| `personality` | `default` | `default`: a relaxed, plain-spoken, slightly cheeky companion that chats back instead of saying "done". `butler` (the earlier dry, formal one), `detailed` (your original long persona), `concise`, `femboy` (cute, playful and cheeky, caring when you're down, still strictly honest about what it did), `guy` (laid-back, dry humour) or `lively` (bright, curious and expressive; reacts differently each time, calm when you're down) |
 
 ## ai
 | Key | Default | Effect |
@@ -203,5 +203,5 @@ Two presets that switch the personality and the voice together. Switch by saying
 |---|---|---|
 | `current` | `""` | The active preset (`cute` or `normal`); set when you switch |
 | `cute.personality`, `cute.engine`, `cute.kitten_voice`, `cute.kokoro_voice`, `cute.speed` | `femboy`, `kitten`, `danny*0.5+serena*0.5`, `af_heart*0.6+af_bella*0.3+am_puck*0.1`, `1.05` | The cute preset (set `engine = "elevenlabs"` to use your ElevenLabs voice) |
-| `normal.personality`, `normal.engine`, `normal.kokoro_voice`, `normal.speed` | `guy`, `kokoro`, `af_heart`, `1.0` | The normal preset: Kokoro's natural voice, fully local |
+| `normal.personality`, `normal.engine`, `normal.kokoro_voice`, `normal.speed` | `lively`, `kokoro`, `af_heart`, `1.0` | The normal preset: an upbeat, expressive personality (`guy` is the old laid-back one) with Kokoro's natural voice, fully local |
 | `*.pitch`, `*.supertonic_voice` | `0`, `F2`/`F1` | Also per preset |

@@ -18,6 +18,8 @@ from nexus.ai.prompts import build_context_note, build_system_prompt
 from nexus.ai.provider import ChatMessage, ModelUnavailableError, ProviderError, ToolCall
 from nexus.app.services import Services
 from nexus.companion.tsundere import CuteTamer, Tsundere
+from nexus.companion import vibe as _vibe
+from nexus.companion.vibe import Vibe
 from nexus.core.conversation import Conversation
 from nexus.core.events import Event, EventType, current_trace, new_trace_id
 from nexus.core.state import AssistantState
@@ -108,6 +110,7 @@ class Orchestrator:
         self._background: set[asyncio.Task[Any]] = set()
         self._last_exchange: tuple[str, str] | None = None  # for learning from "no, I meant…"
         self._tsundere = Tsundere()  # cute mode: a different flustered reaction each compliment
+        self._vibe = Vibe()  # lively normal mode: a fresh way to react each turn
 
     # ── public API ───────────────────────────────────────────────────────
     @property
@@ -314,6 +317,8 @@ class Orchestrator:
         context += _habit_note(s.config.general.personality, history)
         if s.config.general.personality == "femboy":
             context += self._tsundere.note(text, history)
+        elif s.config.general.personality == "lively" and modality != "automation":
+            context += self._vibe.note(text, history)
         request = ChatMessage("user", text)
         messages = [
             ChatMessage("system", system),
@@ -333,6 +338,8 @@ class Orchestrator:
         from nexus.ui.selection import is_selection_request
 
         needs_live_data = bool(self.selector.categories_for(text, include_recent=False) & LIVE_DATA_CATEGORIES) and not text.rstrip().endswith("?!")
+        if needs_live_data and _vibe.moment(text) in ("win", "down", "praise", "greeting") and "?" not in text:
+            needs_live_data = False  # "I finally got my hyprlock looking good" is news, not a request
         if is_selection_request(text):  # SUPER+X: the highlighted text is the whole input
             needs_live_data, tools = False, []
         reply = ""

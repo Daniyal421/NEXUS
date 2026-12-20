@@ -545,7 +545,7 @@ def test_switching_mode_changes_personality_and_voice_together(tmp_path):
         return first
 
     first = asyncio.run(go())
-    assert first == ("guy", "danny", 0.0) and s.config.voice.tts.supertonic_voice == "F2"
+    assert first == ("lively", "danny", 0.0) and s.config.voice.tts.supertonic_voice == "F2"
     assert s.config.general.personality == "femboy" and s.config.voice.tts.pitch == 0.0
     assert s.config.voice.tts.engine == "kitten" and s.config.voice.tts.kitten_voice == "danny*0.5+serena*0.5"
     assert modes.current(s) == "cute" and seen == ["normal", "cute"]
@@ -792,3 +792,33 @@ def test_scrub_applies_to_streamed_replies_outside_cute_mode():
     assert "pookie" not in (reply + shown).lower() and "hehe" not in (reply + shown).lower()
     reply, _ = asyncio.run(go("femboy"))
     assert "pookie" in reply  # cute mode is left alone
+
+
+def test_lively_mode_varies_how_it_reacts():
+    import random
+    from types import SimpleNamespace as M
+
+    from nexus.ai.prompts import PERSONALITIES
+    from nexus.companion.vibe import Vibe, moment
+
+    assert "lively" in PERSONALITIES and "nya" in PERSONALITIES["lively"]  # (as a habit it must NOT have)
+    assert moment("I finally fixed it!") == "win" and moment("im so tired today") == "down"
+    assert moment("open steam") == "command" and moment("should I get a mac or a thinkpad") == "opinion"
+    v = Vibe(random.Random(1))
+    history = [M(role="user", content="hey"), M(role="assistant", content="Ooh, hey! What's up?"),
+               M(role="user", content="not much"), M(role="assistant", content="Nice. Wanna do something fun?")]
+    note = v.note("I finally got my rice working", history)
+    assert '"Ooh"' in note and '"Nice"' in note and 'not "Nice Wanna' in note
+    assert "question" in note  # ended the last two with a question
+    spins = {v.note("I finally got my rice working", []) for _ in range(4)}
+    assert len(spins) >= 3  # doesn't react the same way every time
+    down = v.note("I'm exhausted", [])
+    assert "no jokes" in down or "gentle" in down or "warm" in down
+
+
+def test_sharing_news_never_forces_a_tool():
+    from nexus.companion.vibe import moment
+
+    # these mention desktop things but are news or feelings, not requests
+    for said in ("I finally got my hyprlock looking good", "thanks for opening steam", "ugh my terminal broke and I'm so tired"):
+        assert moment(said) in ("win", "down", "praise", "greeting"), said
