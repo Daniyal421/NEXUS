@@ -333,8 +333,8 @@ class ModesConfig:
     current: str = ""  # cute | normal ("" = neither preset applied yet)
     cute: ModeConfig = field(default_factory=lambda: ModeConfig(
         "femboy", "kitten", "F2", "danny*0.5+serena*0.5", "af_heart*0.6+af_bella*0.3+am_puck*0.1", 0.0, 1.05))
-    # a laid-back guy with a local male voice (no cloud credits)
-    normal: ModeConfig = field(default_factory=lambda: ModeConfig("guy", "kitten", "F1", "danny", "am_michael", 0.0, 1.0))
+    # a laid-back guy; Kokoro's natural "af_heart" voice, local, no cloud credits (Kitten sounded robotic)
+    normal: ModeConfig = field(default_factory=lambda: ModeConfig("guy", "kokoro", "F1", "danny", "af_heart", 0.0, 1.0))
 
 
 @dataclass(slots=True)

@@ -45,6 +45,7 @@ Every key below is read by the code; there are no placeholder settings.
 | `ack` | `chime` | What you hear after a bare "Nexus": `chime` (instant, you can talk over it), `voice` (a spoken "Yeah?"; slower) or `none` |
 | `max_spoken_sentences` | 3 | Spoken replies stop after this many sentences (0 = no cap). Asking it to explain, list or tell you more lifts the cap |
 | `fix_mishearings` | true | Before answering a spoken request, the local model fixes misheard names ("under tail" → Undertale) in about 0.4 s. Nothing is sent anywhere. Corrected names are remembered and given to the speech recogniser |
+| `blocked_nose` | false | For a blocked or stuffy nose, which makes m sound like b and n like d ("lock by cobputer"). NEXUS repairs those words, gives commands a second try with the likely swaps, accepts "Dexus" as the wake word and tells the correction step about the pattern. A bigger Whisper model does not help here: it writes the swapped sounds down even more faithfully |
 | `barge_in` | `true` | Talking over NEXUS can interrupt it (you must be clearly louder than its own voice at the mic). `false`: the mic is muted while it speaks; use ■ or SUPER+Space |
 | `barge_in_any_speech` | `true` | While it speaks, any real sentence of yours (3+ words, not “mm”/“okay”, not its own echo) cuts it off and becomes the next request. `false`: only “Nexus …” or “stop” interrupts |
 | `wakeword.enabled` | `true` | `false` makes it push-to-talk only (orb, Ctrl+Space, `nexus --activate`) |
@@ -133,6 +134,7 @@ quiet hours and "be quiet for an hour", but never through mute.
 | `vram_warn_percent` | 95 | Warns when the GPU's memory stays this full, naming the biggest app that isn't NEXUS (its own models use ~70% of 4 GB) |
 | `reminders` | `true` | Speak reminders (not just a desktop notification) |
 | `welcome_back_minutes` | 20 | Away this long → welcome back and what you missed (needs the Quickshell front end: it reports idle via ext-idle-notify, which ignores time spent watching a video) |
+| `welcome_after_unlock_minutes` | 1 | When you unlock the screen after at least this long, NEXUS says how long you were away, what came in and what you were doing before you left (0 = off). Works with any locker (hyprlock, swaylock, gtklock, KDE). While locked it writes a one-line summary to `$XDG_RUNTIME_DIR/nexus/lockinfo` for the lock screen to show |
 | `morning_briefing` | `true` | The first time you're around each morning |
 | `login_hello` | `true` | Outside the morning: a short hello when NEXUS starts (at login), once a day: time, weather, todos, timers, anything missed |
 | `break_after_minutes` | 150 | One nudge per stretch without a 5-minute break |
@@ -200,5 +202,6 @@ Two presets that switch the personality and the voice together. Switch by saying
 | Key | Default | Meaning |
 |---|---|---|
 | `current` | `""` | The active preset (`cute` or `normal`); set when you switch |
-| `cute.personality`, `cute.kokoro_voice`, `cute.pitch`, `cute.speed` | `femboy`, `af_heart*0.6+af_bella*0.3+am_puck*0.1`, `2.5`, `1.05` | The cute preset |
-| `normal.personality`, `normal.kokoro_voice`, `normal.pitch`, `normal.speed` | `default`, `af_heart`, `0`, `1.0` | The normal preset |
+| `cute.personality`, `cute.engine`, `cute.kitten_voice`, `cute.kokoro_voice`, `cute.speed` | `femboy`, `kitten`, `danny*0.5+serena*0.5`, `af_heart*0.6+af_bella*0.3+am_puck*0.1`, `1.05` | The cute preset (set `engine = "elevenlabs"` to use your ElevenLabs voice) |
+| `normal.personality`, `normal.engine`, `normal.kokoro_voice`, `normal.speed` | `guy`, `kokoro`, `af_heart`, `1.0` | The normal preset: Kokoro's natural voice, fully local |
+| `*.pitch`, `*.supertonic_voice` | `0`, `F2`/`F1` | Also per preset |
