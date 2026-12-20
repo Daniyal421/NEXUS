@@ -89,6 +89,38 @@ async def check_piper(config: NexusConfig) -> CheckResult:
     return CheckResult("piper", HealthStatus.OK, path.name)
 
 
+async def check_voice(config: NexusConfig) -> CheckResult:
+    """Load the voice NEXUS will actually speak with and synthesize a word (locally; no cloud
+    credits spent). The first run may download Kitten's model (~90 MB)."""
+    from nexus.voice.tts import ElevenLabsTTS, load_resilient, make_tts
+
+    tts_cfg = config.voice.tts
+    if not tts_cfg.enabled:
+        return CheckResult("voice", HealthStatus.UNAVAILABLE, "speech output disabled (voice.tts.enabled)")
+    uses_cloud = "elevenlabs" in (tts_cfg.engine, config.modes.cute.engine, config.modes.normal.engine)
+    cloud_ok, cloud_why = ElevenLabsTTS(tts_cfg).available if uses_cloud else (False, "")
+    loaded = await load_resilient(make_tts(tts_cfg))
+    local = getattr(loaded, "local", loaded)
+    if isinstance(loaded, ElevenLabsTTS) and not loaded._local_ok:
+        return CheckResult("voice", HealthStatus.DEGRADED, "ElevenLabs ready, but no local backup voice could load")
+    audio = await local.synthesize("Testing.")
+    if not len(audio):
+        return CheckResult("voice", HealthStatus.UNAVAILABLE, f"{type(local).__name__} produced no audio")
+    name = type(loaded).__name__.removesuffix("TTS")
+    local_name = type(local).__name__.removesuffix("TTS")
+    wanted = tts_cfg.engine if tts_cfg.engine != "elevenlabs" else (tts_cfg.local_fallback or "kitten")
+    detail = f"speaking with {name}" + (f" (backup {local_name})" if local is not loaded else "")
+    status = HealthStatus.OK
+    if local_name.lower() != wanted.lower():
+        detail += f"; {wanted} didn't load, see the log"
+        status = HealthStatus.DEGRADED
+    if uses_cloud:
+        detail += "; ElevenLabs ready" if cloud_ok else f"; ElevenLabs off: {cloud_why}"
+        if not cloud_ok:
+            status = HealthStatus.DEGRADED
+    return CheckResult("voice", status, detail)
+
+
 async def check_audio(config: NexusConfig) -> CheckResult:
     if importlib.util.find_spec("sounddevice") is None:
         return CheckResult("audio", HealthStatus.UNAVAILABLE, "sounddevice not installed")
@@ -192,6 +224,7 @@ CHECKS: list[Callable[[NexusConfig], Awaitable[CheckResult]]] = [
     check_ollama,
     check_whisper,
     check_piper,
+    check_voice,
     check_audio,
     check_gpu,
     check_hyprland,
@@ -202,16 +235,22 @@ CHECKS: list[Callable[[NexusConfig], Awaitable[CheckResult]]] = [
 
 
 async def run_checks(config: NexusConfig, *, timeout: float = 8.0) -> list[CheckResult]:
+    from nexus.desktop.base import session_desktop
+
+    desktop = session_desktop()
+    skip = {"kde": {"check_hyprland", "check_qt"}, "hyprland": {"check_kde"}}.get(desktop, set())  # other desktop's parts
+
     async def timed(check: Callable[[NexusConfig], Awaitable[CheckResult]]) -> CheckResult:
         name = check.__name__.removeprefix("check_")
+        limit = max(timeout, 120.0) if name == "voice" else timeout  # may download the voice model first
         start = time.perf_counter()
         try:
-            result = await asyncio.wait_for(check(config), timeout)
+            result = await asyncio.wait_for(check(config), limit)
         except TimeoutError:
-            result = CheckResult(name, HealthStatus.UNAVAILABLE, f"check timed out after {timeout}s")
+            result = CheckResult(name, HealthStatus.UNAVAILABLE, f"check timed out after {limit}s")
         except Exception as exc:
             result = CheckResult(name, HealthStatus.UNKNOWN, f"check crashed: {exc!r}")
         elapsed = (time.perf_counter() - start) * 1000
         return CheckResult(result.name, result.status, result.detail, elapsed)
 
-    return list(await asyncio.gather(*(timed(c) for c in CHECKS)))
+    return list(await asyncio.gather(*(timed(c) for c in CHECKS if c.__name__ not in skip)))

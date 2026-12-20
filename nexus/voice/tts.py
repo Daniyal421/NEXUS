@@ -502,9 +502,9 @@ class ElevenLabsTTS:
         if not self.config.enabled:
             return False, "speech output disabled"
         if not self.config.elevenlabs_voice_id:
-            return False, "voice.tts.elevenlabs_voice_id not set"
+            return False, "no voice ID (elevenlabs_voice_id under [voice.tts] in config.toml)"
         if not elevenlabs_key():
-            return False, "no ElevenLabs API key in the keyring (secret-tool store … service nexus account elevenlabs)"
+            return False, "no API key (put it in ~/.config/nexus/secrets/elevenlabs.key)"
         return True, f"elevenlabs {self.config.elevenlabs_voice_id} (cloud)"
 
     async def load(self) -> None:
