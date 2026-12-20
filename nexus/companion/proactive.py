@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from nexus.ai.provider import ChatMessage, collect
-from nexus.companion import briefing
+from nexus.companion import briefing, lockscreen
 from nexus.companion import calendar as cal
 from nexus.core.events import Event
 from nexus.notifications.manager import in_quiet_hours
@@ -60,6 +60,7 @@ TEMPLATES = {
     "calendar": "{title} starts in {minutes} minutes.",
     "message": "{who}",  # e.g. "New messages: 2 on Discord from Sam, Aisha."
     "welcome": "Welcome back.",
+    "unlocked": "Welcome back. You were away {away_for}.",
     "break": "You've been at it for {hours} without a break. Maybe stretch for a minute?",
     "late": "It's {time}. Just saying.",
     "job": "{what}",
@@ -68,6 +69,7 @@ TEMPLATES = {
     "small_talk": "",
 }
 URGENT = {"battery_critical", "reminder", "calendar", "job"}
+BUDGET_FREE = {"unlocked"}  # asked for every time: not counted against max_per_hour
 # Exact wording matters more than personality here (and they're time-critical).
 VERBATIM = {"battery_critical", "reminder", "calendar", "job", "message"}
 PURPOSE = {
@@ -82,6 +84,7 @@ PURPOSE = {
     "briefing": "Give a quick briefing for the start of their day: weather in one sentence, then what's on today (calendar, reminders, mail, missed notifications), a low battery if listed, and a one-line pick-up-where-you-left-off from what they worked on yesterday or interrupted tasks. Skip empty or 'not set up' sections, except: if weather isn't set up, ask which city they're in.",
     "hello": "They just logged in. Say hi, then in one or two sentences: the time, the weather in a few words, and only what matters from the facts (open todos, timers, today's calendar or reminders, a low battery, missed notifications). Skip empty or 'not set up' sections. Keep it short.",
     "welcome": "They just came back to the computer. Welcome them back; mention what they missed only if there is something.",
+    "unlocked": "They just unlocked the computer. Welcome them back and say how long they were away (away_for). Then what they missed while away, only if there is something (notifications_while_away: who and which app; reminders or calendar items that came up). Then remind them what they were doing before they left (before_you_left) so they can pick it up. Skip empty sections. Say only what the facts say: no guessing why something happened or what a notification means. Two to four short sentences.",
     "small_talk": "Make one casual, friendly remark or offer about the given angle (what they're doing, the music, the weather or the time of day), using only the facts given. Trust part_of_day for how early or late it is. Don't assume food, drinks, feelings or how long they've worked. If nothing good, output SKIP.",
 }
 
@@ -158,6 +161,8 @@ class Proactive:
         self._tasks: list[asyncio.Task] = []
         self._recent_alerts: dict[str, float] = {}
         self._hot_streak = 0
+        self._unlocked_at = 0.0
+        self._away = None  # lockscreen.Away while the screen is locked
         self._lock = asyncio.Lock()
         self._state_file = services.config.paths.state_dir / "proactive.json"
         self._state = self._load_state()
@@ -209,6 +214,8 @@ class Proactive:
         bus.subscribe("desktop.notification", self._on_desktop_notification)
         bus.subscribe("user.active", self._on_user_active)
         self._tasks.append(asyncio.create_task(self._loop()))
+        if self.cfg.welcome_after_unlock_minutes:
+            self._tasks.append(asyncio.create_task(self._lock_loop()))
         if self.cfg.morning_briefing or self.cfg.login_hello:
             self._tasks.append(asyncio.create_task(self._startup_briefing()))
         log.info("Proactive engine on")
@@ -228,7 +235,7 @@ class Proactive:
             return "asked to be quiet"
         if not urgent and in_quiet_hours(n.quiet_hours_start, n.quiet_hours_end):
             return "quiet hours"
-        if not urgent:
+        if not urgent and kind not in BUDGET_FREE:
             hour_ago = time.time() - 3600
             if sum(1 for t in self._spoken if t > hour_ago) >= self.cfg.max_per_hour:
                 return "hourly budget used"
@@ -374,6 +381,8 @@ class Proactive:
             log.exception("Welcome back / briefing failed")
 
     async def _greet_return_inner(self, away: float) -> None:
+        if self.cfg.welcome_after_unlock_minutes and (lockscreen.locker_running() or time.time() - self._unlocked_at < 180):
+            return  # coming back through the lock screen: the unlock greeting covers it
         if self.cfg.morning_briefing and briefing.part_of_day() == "morning" and away >= 1800:
             if await self._briefing():
                 return
@@ -414,6 +423,47 @@ class Proactive:
                 pass
         facts.pop("yesterday", None)
         return await self.say("hello", facts, long=True) is not None
+
+    # ── lock screen ──────────────────────────────────────────────────────
+    async def _lock_loop(self) -> None:
+        """Watches for the lock screen (however it was started). While locked, keeps the line
+        under its clock current; on unlock, says how long you were away, what you missed and
+        what you were doing before."""
+        while True:
+            try:
+                await asyncio.sleep(2)
+                locked = lockscreen.locker_running()
+                if locked and self._away is None:
+                    self._away = await lockscreen.Away.begin(self.s, self.activity)
+                    await self._away.write_line(self.s, self.listener)
+                elif locked and self._away is not None:
+                    if time.time() - self._away.line_at >= 30:
+                        await self._away.write_line(self.s, self.listener)
+                elif not locked and self._away is not None:
+                    away, self._away = self._away, None
+                    lockscreen.clear_line()
+                    self._unlocked_at = time.time()
+                    task = asyncio.create_task(self._greet_unlock(away))
+                    self._tasks = [t for t in self._tasks if not t.done()] + [task]
+            except asyncio.CancelledError:
+                raise
+            except Exception:
+                log.exception("Lock screen watch failed")
+                await asyncio.sleep(10)
+
+    async def _greet_unlock(self, away: "lockscreen.Away") -> None:
+        try:
+            seconds = time.time() - away.since
+            if seconds < self.cfg.welcome_after_unlock_minutes * 60:
+                return
+            await asyncio.sleep(1.5)  # let the desktop come back first
+            facts = await briefing.gather(self.s, listener=self.listener, kind="welcome", away_seconds=seconds)
+            facts["away_for"] = lockscreen.duration(seconds)
+            if away.doing:
+                facts["before_you_left"] = away.doing
+            await self.say("unlocked", facts, long=True)
+        except Exception:
+            log.exception("Unlock greeting failed")
 
     # ── periodic sources ─────────────────────────────────────────────────
     async def _loop(self) -> None:

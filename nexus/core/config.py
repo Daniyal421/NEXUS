@@ -242,6 +242,9 @@ class ProactiveConfig:
     vram_warn_percent: int = 95  # warn when the GPU's memory stays this full (NEXUS's own models use ~70%)
     reminders: bool = True  # speak reminders, not just a desktop notification
     welcome_back_minutes: int = 20  # away this long → "welcome back" + what you missed (0 = off)
+    # When you unlock the screen after this long away: how long, what you missed and what you
+    # were doing before you left (0 = off). Also fills the line under the lock screen's clock.
+    welcome_after_unlock_minutes: float = 1.0
     morning_briefing: bool = True  # first time you're around each morning
     login_hello: bool = True  # a short hello (time, weather, todos, timers) when you log in, once a day outside the morning
     break_after_minutes: int = 150  # nudge after this long at the screen without a break (0 = off)
