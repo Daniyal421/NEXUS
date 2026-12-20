@@ -495,6 +495,7 @@ class ElevenLabsTTS:
         self._credits_at = 0.0
         self._warned_low = False
         self.local = make_tts(dataclasses.replace(config, engine=config.local_fallback or "kitten"))
+        self._local_ok = False
 
     @property
     def available(self) -> tuple[bool, str]:
@@ -515,7 +516,12 @@ class ElevenLabsTTS:
             self._client = httpx.AsyncClient(timeout=httpx.Timeout(20.0, connect=4.0),
                                              limits=httpx.Limits(keepalive_expiry=15.0))
             log.info("ElevenLabs cloud voice enabled (fallback: %s)", type(self.local).__name__)
-        await self.local.load()
+        if not self._local_ok:
+            try:
+                self.local = await load_resilient(self.local)
+                self._local_ok = True
+            except Exception as exc:  # the cloud voice still works; offline sentences stay silent
+                log.warning("No local fallback voice could load (%s); ElevenLabs only", exc)
 
     # ── credits ──────────────────────────────────────────────────────────
     @property
@@ -589,6 +595,8 @@ class ElevenLabsTTS:
         return low
 
     async def _local(self, text: str) -> np.ndarray:
+        if not self._local_ok:
+            return np.zeros(0, dtype=np.int16)
         audio = await self.local.synthesize(text)
         rate = self.local.sample_rate
         if rate != self.sample_rate and len(audio):  # keep one rate for the player
@@ -626,6 +634,32 @@ class ElevenLabsTTS:
         audio = np.frombuffer(r.content[: len(r.content) // 2 * 2], dtype="<i2").astype(np.int16)
         vol = max(0.0, min(2.0, self.config.volume))
         return audio if abs(vol - 1) < 1e-3 else np.clip(audio * vol, -32768, 32767).astype(np.int16)
+
+
+async def load_resilient(tts):
+    """Load `tts`; if it can't load (a model that wouldn't download, a missing package…), the
+    next local voice that does: Kokoro, then Piper. Returns the engine that loaded; raises the
+    first error when none can."""
+    try:
+        await tts.load()
+        return tts
+    except Exception as first:
+        log.warning("%s failed to load (%s); trying another local voice", type(tts).__name__, first)
+        for cls in (KokoroTTS, PiperTTS):
+            if isinstance(tts, cls):
+                continue
+            alt = cls(tts.config)
+            ok, why = alt.available
+            if not ok:
+                continue
+            try:
+                await alt.load()
+            except Exception as exc:
+                log.warning("%s failed to load too (%s)", cls.__name__, exc)
+                continue
+            log.info("Speaking with %s instead", cls.__name__)
+            return alt
+        raise first
 
 
 def make_tts(config: TTSConfig):

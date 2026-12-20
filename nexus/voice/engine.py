@@ -24,7 +24,7 @@ from nexus.core.events import Event, EventType
 from nexus.core.state import AssistantState, ComponentHealth, HealthStatus
 from nexus.voice.audio_io import FRAME, SAMPLE_RATE, AudioCapture, AudioPlayer
 from nexus.voice.echo import SOURCE_NODE, EchoCanceller, EchoGate, PlaybackTrace, looks_like_echo
-from nexus.voice.tts import SentenceBuffer, make_tts
+from nexus.voice.tts import SentenceBuffer, load_resilient, make_tts
 from nexus.voice.vad import Segmenter, make_vad
 from nexus.voice.wake_word import KeywordMatcher, OpenWakeWordDetector
 
@@ -120,7 +120,7 @@ class VoiceEngine:
         ok, why = self.tts.available
         if ok:
             try:
-                await self.tts.load()
+                self.tts = await load_resilient(self.tts)
                 self.tts_ok = True
             except Exception as exc:
                 why = str(exc)

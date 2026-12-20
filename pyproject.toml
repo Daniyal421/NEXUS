@@ -11,7 +11,8 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-voice = ["sounddevice>=0.5", "openwakeword>=0.4", "onnxruntime>=1.18", "piper-tts>=1.2", "kokoro-onnx>=0.4"]
+voice = ["sounddevice>=0.5", "openwakeword>=0.4", "onnxruntime>=1.18", "piper-tts>=1.2", "kokoro-onnx>=0.4",
+         "huggingface-hub>=0.20"]  # Kitten TTS fetches its model on first use
 companion = ["icalendar>=6", "recurring-ical-events>=3"]
 ui = ["pyside6-essentials>=6.7"]
 vision = ["rapidocr-onnxruntime>=1.3"]
