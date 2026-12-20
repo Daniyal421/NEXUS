@@ -230,10 +230,15 @@ class LockScreen(Tool):
     risk = RiskLevel.REVERSIBLE
 
     def available(self, services):
-        return (True, "") if any(shutil.which(l) for l in LOCKERS) else (False, f"no screen locker installed ({', '.join(LOCKERS)})")
+        if any(shutil.which(l) for l in LOCKERS) or shutil.which("loginctl"):
+            return True, ""
+        return False, f"no screen locker installed ({', '.join(LOCKERS)})"
 
     async def run(self, args, ctx):
-        locker = next(l for l in LOCKERS if shutil.which(l))
+        locker = next((l for l in LOCKERS if shutil.which(l)), None)
+        if locker is None:  # KDE, GNOME…: the session's own lock screen
+            r = await process.run(["loginctl", "lock-session"], timeout=10)
+            return ToolResult.success("Screen locked") if r.ok else ToolResult.failure(f"Couldn't lock: {r.stderr[-200:]}")
         argv = [locker]
         if locker == "hyprlock" and not (Path.home() / ".config/hypr/hyprlock.conf").is_file() \
                 and Path("/usr/share/hypr/hyprlock.conf").is_file():

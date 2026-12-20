@@ -279,6 +279,16 @@ def _launch(t: str) -> Intent | None:
     return Intent("open_application", {"application": app.name}) if app is not None and score >= 0.85 else None
 
 
+# "lock my computer", including how it gets misheard ("knock my computer", "clock the screen")
+_LOCK = re.compile(_POLITE + r"(?:lock|locked|lok|knock|knocked|clock|block|look|luck|log|lug)\s+(?:up\s+)?"
+                   r"(?:my|the|this|by|ma|me)?\s*(?:computer|cobputer|screen|laptop|pc|machine|desktop|system|device)"
+                   r"(?:\s+(?:now|please|for me))?[.!?]*$", re.I)
+
+
+def _lock(t: str) -> Intent | None:
+    return Intent("lock_screen", {}) if _LOCK.match(t) or re.match(_POLITE + r"lock\s+(?:it|up)[.!?]*$", t, re.I) else None
+
+
 _MUSIC_WORDS = r"(?:the |this |that )?(?:music|song|track|tune|video)"
 
 
@@ -358,7 +368,7 @@ def _dnd(t: str) -> Intent | None:
     return Intent("do_not_disturb", {"on": not off})
 
 
-PARSERS = (_timer, _focus, _todo, _convert, _maths, _mic, _credits, _music, _launch, _play, _search, _phone, _health, _screen, _dnd)
+PARSERS = (_lock, _timer, _focus, _todo, _convert, _maths, _mic, _credits, _music, _launch, _play, _search, _phone, _health, _screen, _dnd)
 
 
 def parse(text: str) -> Intent | None:

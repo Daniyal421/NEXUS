@@ -55,3 +55,13 @@ def test_open_app_fast_path(monkeypatch):
     assert F.parse("open the door") is None
     assert F.parse("open google.com") is None
     assert F.parse("open spotify") is None   # not installed: the model handles it
+
+
+def test_lock_my_computer_even_when_misheard():
+    from nexus.core import fast_intents as F
+
+    for said in ("lock my computer", "Knock my computer.", "clock the screen", "can you lock my pc", "Locked my computer."):
+        assert F.parse(said).tool == "lock_screen", said
+    for other in ("knock knock", "who is knocking on my door", "lock in", "look at my computer screen and tell me"):
+        hit = F.parse(other)
+        assert hit is None or hit.tool != "lock_screen", other
