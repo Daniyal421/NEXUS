@@ -119,3 +119,35 @@ class Vibe:
         if kind != "down" and text.rstrip().endswith("?"):
             lines.append("They asked something: answer it.")
         return "\n".join(lines)
+
+
+# ── sophisticated (butler) mode ──────────────────────────────────────────
+_BUTLER_CRUTCHES: dict[str, re.Pattern[str]] = {
+    "Splendid": re.compile(r"\bsplendid\b", re.I),
+    "Indeed": re.compile(r"\bindeed\b", re.I),
+    "Very good": re.compile(r"\bvery good\b", re.I),
+    "Right away": re.compile(r"\bright away\b", re.I),
+    "Of course": re.compile(r"\bof course\b", re.I),
+    "Certainly": re.compile(r"\bcertainly\b", re.I),
+    "I'm afraid": re.compile(r"\bi'?m afraid\b", re.I),
+    "As you wish": re.compile(r"\bas you wish\b", re.I),
+    "A bold": re.compile(r"\ba bold\b", re.I),
+    "Shall I": re.compile(r"\bshall i\b", re.I),
+}
+_SIR = re.compile(r"\bsir\b", re.I)
+
+
+def butler_note(text: str, history: Sequence[_Msg]) -> str:
+    """Keeps the butler from settling into one phrase, and "Sir" to about once a reply."""
+    replies = [m.content for m in history if m.role == "assistant" and m.content][-4:]
+    lines = ['\nSay it your own way (never an example line from your instructions); "Sir" once, placed naturally.']
+    used = [name for name, pat in _BUTLER_CRUTCHES.items() if any(pat.search(r) for r in replies)]
+    if used:
+        lines.append("You've said " + ", ".join(f'"{u}"' for u in used) + " recently; not those now.")
+    if replies and (start := _opener(replies[-1])):
+        lines.append(f'Start differently from last time (not "{start}…").')
+    if replies and replies[-1].rstrip().endswith("?"):
+        lines.append("You ended your last reply with a question; end this one without one.")
+    if moment(text) == "down":
+        lines.append("They sound low: no wit this time, just calm kindness and one considered offer.")
+    return "\n".join(lines)

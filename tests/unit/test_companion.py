@@ -545,7 +545,7 @@ def test_switching_mode_changes_personality_and_voice_together(tmp_path):
         return first
 
     first = asyncio.run(go())
-    assert first == ("lively", "danny", 0.0) and s.config.voice.tts.supertonic_voice == "F2"
+    assert first == ("sophisticated", "danny", 0.0) and s.config.voice.tts.supertonic_voice == "F2"
     assert s.config.general.personality == "femboy" and s.config.voice.tts.pitch == 0.0
     assert s.config.voice.tts.engine == "kitten" and s.config.voice.tts.kitten_voice == "danny*0.5+serena*0.5"
     assert modes.current(s) == "cute" and seen == ["normal", "cute"]
@@ -822,3 +822,25 @@ def test_sharing_news_never_forces_a_tool():
     # these mention desktop things but are news or feelings, not requests
     for said in ("I finally got my hyprlock looking good", "thanks for opening steam", "ugh my terminal broke and I'm so tired"):
         assert moment(said) in ("win", "down", "praise", "greeting"), said
+
+
+def test_each_mode_can_have_its_own_elevenlabs_voice():
+    from nexus.companion import modes
+    from nexus.companion.vibe import butler_note
+    from types import SimpleNamespace as M
+
+    s = make_services()
+    s.config.voice.tts.elevenlabs_voice_id = "shared"
+    s.config.modes.normal.engine = s.config.modes.cute.engine = "elevenlabs"
+    s.config.modes.normal.elevenlabs_voice_id = "butler-voice"
+    s.config.modes.cute.elevenlabs_voice_id = "cute-voice"
+    asyncio.run(modes.switch(s, "normal"))
+    assert s.config.voice.tts.elevenlabs_voice_id == "butler-voice" and s.config.general.personality == "sophisticated"
+    asyncio.run(modes.switch(s, "cute"))
+    assert s.config.voice.tts.elevenlabs_voice_id == "cute-voice"
+    s.config.modes.normal.elevenlabs_voice_id = ""  # not set: keeps whatever [voice.tts] has
+    asyncio.run(modes.switch(s, "normal"))
+    assert s.config.voice.tts.elevenlabs_voice_id == "cute-voice"
+
+    note = butler_note("open steam", [M(role="assistant", content="Splendid, Sir. Steam is open.")])
+    assert '"Splendid"' in note and 'not "Splendid Sir' in note

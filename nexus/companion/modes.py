@@ -52,12 +52,15 @@ async def switch(s: "Services", name: str) -> str:
     engine_changed = tts.engine != preset.engine
     tts.engine, tts.supertonic_voice, tts.kitten_voice = preset.engine, preset.supertonic_voice, preset.kitten_voice
     tts.kokoro_voice, tts.pitch, tts.speed = preset.kokoro_voice, preset.pitch, preset.speed
+    if preset.elevenlabs_voice_id:  # each mode can have its own ElevenLabs voice (read per sentence)
+        tts.elevenlabs_voice_id = preset.elevenlabs_voice_id
     s.config.modes.current = name
     try:
         await asyncio.to_thread(save_user_settings, {
             "general": {"personality": preset.personality},
             "voice": {"tts": {"engine": preset.engine, "supertonic_voice": preset.supertonic_voice, "kitten_voice": preset.kitten_voice,
-                              "kokoro_voice": preset.kokoro_voice, "pitch": preset.pitch, "speed": preset.speed}},
+                              "kokoro_voice": preset.kokoro_voice, "pitch": preset.pitch, "speed": preset.speed,
+                              **({"elevenlabs_voice_id": preset.elevenlabs_voice_id} if preset.elevenlabs_voice_id else {})}},
             "modes": {"current": name},
         }, s.config.paths.config_file)
     except Exception as exc:  # still switched for this session

@@ -326,6 +326,7 @@ class ModeConfig:
     kokoro_voice: str = "af_heart"  # used when engine = "kokoro"
     pitch: float = 0.0
     speed: float = 1.0
+    elevenlabs_voice_id: str = ""  # used when engine = "elevenlabs"; "" = keep [voice.tts]'s
 
 
 @dataclass(slots=True)
@@ -333,8 +334,9 @@ class ModesConfig:
     current: str = ""  # cute | normal ("" = neither preset applied yet)
     cute: ModeConfig = field(default_factory=lambda: ModeConfig(
         "femboy", "kitten", "F2", "danny*0.5+serena*0.5", "af_heart*0.6+af_bella*0.3+am_puck*0.1", 0.0, 1.05))
-    # lively and expressive; Kokoro's natural "af_heart" voice, local, no cloud credits
-    normal: ModeConfig = field(default_factory=lambda: ModeConfig("lively", "kokoro", "F1", "danny", "af_heart", 0.0, 1.0))
+    # a refined, dry-witted British AI butler who calls you "Sir"; Kokoro's natural voice locally,
+    # or set engine = "elevenlabs" + elevenlabs_voice_id for a cloud voice
+    normal: ModeConfig = field(default_factory=lambda: ModeConfig("sophisticated", "kokoro", "F1", "danny", "af_heart", 0.0, 1.0))
 
 
 @dataclass(slots=True)

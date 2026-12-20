@@ -319,6 +319,8 @@ class Orchestrator:
             context += self._tsundere.note(text, history)
         elif s.config.general.personality == "lively" and modality != "automation":
             context += self._vibe.note(text, history)
+        elif s.config.general.personality == "sophisticated" and modality != "automation":
+            context += _vibe.butler_note(text, history)
         request = ChatMessage("user", text)
         messages = [
             ChatMessage("system", system),
