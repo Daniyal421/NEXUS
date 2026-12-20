@@ -12,6 +12,7 @@ import difflib
 import os
 import re
 import shlex
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -81,9 +82,12 @@ def _parse(path: Path) -> Application | None:
 
 
 class ApplicationIndex:
+    STALE_AFTER = 60.0  # seconds: an app installed since then is picked up on the next miss
+
     def __init__(self, directories: list[Path] | None = None) -> None:
         self.directories = directories or _data_dirs()
         self._apps: dict[str, Application] = {}
+        self._refreshed = 0.0
 
     def refresh(self) -> int:
         apps: dict[str, Application] = {}
@@ -96,6 +100,7 @@ class ApplicationIndex:
                 if app and app.id not in apps:  # earlier dirs take precedence
                     apps[app.id] = app
         self._apps = apps
+        self._refreshed = time.monotonic()
         return len(apps)
 
     def all(self) -> list[Application]:
@@ -104,8 +109,23 @@ class ApplicationIndex:
         return sorted(self._apps.values(), key=lambda a: a.name.casefold())
 
     def find(self, query: str, limit: int = 5) -> list[Application]:
+        found = [a for a, _ in self.ranked(query, limit)]
+        if not found and time.monotonic() - self._refreshed > self.STALE_AFTER:
+            self.refresh()  # installed just now?
+            found = [a for a, _ in self.ranked(query, limit)]
+        return found
+
+    def best(self, query: str) -> tuple[Application | None, float]:
+        """The best match and how sure (1.0 = exact name)."""
+        top = self.ranked(query, 1)
+        if not top and time.monotonic() - self._refreshed > self.STALE_AFTER:
+            self.refresh()
+            top = self.ranked(query, 1)
+        return top[0] if top else (None, 0.0)
+
+    def ranked(self, query: str, limit: int = 5) -> list[tuple[Application, float]]:
         apps = self.all()
-        q = query.casefold().strip()
+        q = query.casefold().strip().rstrip(".!?")
         if not q:
             return []
         for word in ("the ", "my ", "app ", "application "):
@@ -123,6 +143,8 @@ class ApplicationIndex:
                 best = 0.8
             elif q in app.generic_name.casefold() or q in app.keywords.casefold():
                 best = 0.6
+            elif " " not in q and any(len(w) >= 4 and q.startswith(w) for w in name.split()):
+                best = 0.85  # a word misheard longer: "sobering" for Sober
             ratio = difflib.SequenceMatcher(None, q, name).ratio()
             return max(best, ratio * 0.75)
 
@@ -139,4 +161,4 @@ class ApplicationIndex:
                 candidates[app.id] = max(candidates[app.id], bonus - 0.01 * rank)
         ranked = sorted((s, a) for a, s in candidates.items() if s >= 0.5)
         ranked.reverse()
-        return [self._apps[a] for _, a in ranked[:limit]]
+        return [(self._apps[a], s) for s, a in ranked[:limit]]

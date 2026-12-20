@@ -218,12 +218,20 @@ Sentence: {text}
 Fixed:"""
 
 
+def _tidy_prompt(heard: str, blocked_nose: bool) -> str:
+    if not blocked_nose:
+        return TIDY_PROMPT.format(text=heard)
+    from nexus.voice.nasal import HINT
+
+    return TIDY_PROMPT.replace("Sentence:", HINT + " Fix those words too.\nSentence:").format(text=heard)
+
+
 def _tidy_ok(fixed: str, heard: str) -> bool:
     a, b = _compact(fixed), _compact(heard)
     return bool(a) and abs(len(a) - len(b)) <= max(4, len(b) // 5) and difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
 
 
-async def tidy(s, heard: str) -> str:
+async def tidy(s, heard: str, *, blocked_nose: bool = False) -> str:
     """Fix misheard names in a spoken request, locally (no network). Returns the request
     unchanged if the model is slow, unsure or rewrites more than a word or two."""
     if len(heard.split()) < 3 or len(heard) > 300:
@@ -232,7 +240,7 @@ async def tidy(s, heard: str) -> str:
         from nexus.ai.provider import ChatMessage, collect
 
         out = await asyncio.wait_for(collect(s.models.provider.stream_chat(
-            s.models.active, [ChatMessage("user", TIDY_PROMPT.format(text=heard))],
+            s.models.active, [ChatMessage("user", _tidy_prompt(heard, blocked_nose))],
             options=s.models.options(temperature=0.0, max_output_tokens=80, think=False))), 3)
     except Exception as exc:
         log.debug("tidy skipped: %s", exc)
@@ -323,7 +331,9 @@ async def find_video(s, heard: str) -> tuple[Resolution, Video | None]:
 # ── vocabulary for the speech recogniser ─────────────────────────────────
 
 DEFAULT_WORDS = ("NEXUS", "Hyprland", "Arch Linux")
-MAX_WORDS = 30
+MAX_WORDS = 48  # whisper reads up to ~220 tokens of prompt
+_UTILITY = re.compile(r"\b(?:about|settings|preferences|rename|manager|monitor|viewer|editor|terminal|files|store|"
+                      r"cmake|htop|gtk|qt|xfce|cosmic|connect|effects|wine|uninstall|config|panel|tweaks)\b", re.I)
 
 
 def _vocab_file(s) -> Path:
@@ -358,5 +368,14 @@ def learn(s, heard: str, meant: str) -> None:
 
 def stt_prompt(s) -> str:
     """A short hint for whisper: names it should spell this way."""
-    words = list(dict.fromkeys([*vocabulary(s), *DEFAULT_WORDS]))[:MAX_WORDS]
+    # learned names, minus filler a correction once picked up ("No", "about")
+    learned = [w for w in vocabulary(s) if len(w) >= 4 and w[:1].isupper()]
+    apps: list[str] = []
+    if getattr(s, "apps", None) is not None:  # "Sober", "Prism Launcher": spelled right when said
+        try:
+            apps = [a.name for a in s.apps.all() if len(a.name) <= 16 and len(a.name.split()) <= 2
+                    and a.name.replace(" ", "").isalpha() and not _UTILITY.search(a.name)]
+        except Exception:
+            apps = []
+    words = list(dict.fromkeys([*learned, *DEFAULT_WORDS, *apps]))[:MAX_WORDS]
     return ", ".join(words) + "."

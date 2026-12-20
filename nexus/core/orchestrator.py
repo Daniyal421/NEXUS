@@ -68,6 +68,23 @@ _CORRECTION = (
 )
 
 
+def _known_names(s) -> set[str]:
+    """Installed apps and learned names, so "Prisb" can become Prism."""
+    names: set[str] = set()
+    try:
+        from nexus.companion.resolve import vocabulary
+
+        names.update(w for v in vocabulary(s) for w in v.split())
+    except Exception:
+        pass
+    if s.apps is not None:
+        try:
+            names.update(w for a in s.apps.all() for w in a.name.split() if len(w) >= 3)
+        except Exception:
+            pass
+    return names
+
+
 @dataclass(slots=True)
 class TurnResult:
     text: str
@@ -239,7 +256,21 @@ class Orchestrator:
         # Obvious single-step requests (timers, to-dos, maths, units, mic, credits) skip tool choosing.
         from nexus.core import fast_intents as _fast
 
+        _fast._APPS = s.apps
+        blocked = voice and s.config.voice.blocked_nose
+        if blocked:  # "lock by cobputer" → "lock by computer" (only non-words change here)
+            from nexus.voice import nasal
+
+            fixed = nasal.repair(text, _known_names(s))
+            if fixed != text:
+                log.info("Heard %r as %r (blocked nose)", text, fixed)
+                text = fixed
         intent = _fast.parse(text) if modality != "automation" else None
+        if intent is None and blocked:  # commands get a second try: "by" → "my", "dot" → "not"
+            swapped = nasal.command_swap(text)
+            if swapped != text and (intent := _fast.parse(swapped)):
+                log.info("Heard %r as %r (blocked nose, command)", text, swapped)
+                text = swapped
         if intent and intent.tool in {t.name for t in self.registry.available(s, set(s.config.tools.disabled))}:
             return await self._fast_turn(text, intent, modality, task_id)
 
@@ -247,7 +278,7 @@ class Orchestrator:
         if voice and s.config.voice.fix_mishearings:
             from nexus.companion.resolve import tidy
 
-            text = await tidy(s, text)
+            text = await tidy(s, text, blocked_nose=s.config.voice.blocked_nose)
 
         memories: list[str] = []
         if s.memory:

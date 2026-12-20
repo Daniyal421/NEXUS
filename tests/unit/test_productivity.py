@@ -252,6 +252,7 @@ def test_announcements_return_nexus_to_idle():
             busy = False
 
         e.s, e.player, e.orch, e.mode, e._speech_queue = s, Player(), Orch(), "sleep", asyncio.Queue()
+        e._synthesizing = False
         await s.state.set_state(AssistantState.SPEAKING)
         await e._settle_after_speech()
         settled = s.state.state
@@ -289,3 +290,58 @@ def test_realtime_threads_are_dropped(monkeypatch):
     monkeypatch.setattr(os, "sched_getscheduler", lambda tid: policies[str(tid)])
     monkeypatch.setattr(os, "sched_setscheduler", lambda tid, pol, param: changed.append((tid, pol)))
     assert audio_io.drop_realtime() == 1 and changed == [(11, os.SCHED_OTHER | os.SCHED_RESET_ON_FORK)]
+
+
+def _bare_engine(s, mode="sleep"):
+    from nexus.voice.engine import VoiceEngine
+
+    e = object.__new__(VoiceEngine)
+
+    class Player:
+        playing = False
+
+    class Orch:
+        busy = False
+
+    e.s, e.player, e.orch, e.mode, e._speech_queue = s, Player(), Orch(), mode, asyncio.Queue()
+    e._synthesizing, e._quiet_since = False, None
+    return e
+
+
+def test_waits_for_the_sentence_still_being_made():
+    """The player goes quiet between sentences while the next is synthesized; that gap must
+    not count as 'done speaking' (it flipped NEXUS to follow-up mid-reply)."""
+    import time
+
+    async def go():
+        e = _bare_engine(make_services(FakeProvider([])))
+        e._synthesizing = True
+
+        async def finish_later():
+            await asyncio.sleep(0.4)
+            e._synthesizing = False
+        asyncio.get_running_loop().create_task(finish_later())
+        t = time.monotonic()
+        await e._wait_speech_done(5)
+        return time.monotonic() - t
+
+    assert asyncio.run(go()) >= 0.4
+
+
+def test_safety_net_settles_a_forgotten_speaking_state():
+    from nexus.core.state import AssistantState
+
+    async def go():
+        s = make_services(FakeProvider([]))
+        out = []
+        for mode, want in (("sleep", AssistantState.IDLE), ("followup", AssistantState.LISTENING)):
+            e = _bare_engine(s, mode)
+            await s.state.set_state(AssistantState.SPEAKING)
+            await e._settle_if_done(100.0)
+            still = s.state.state          # not yet: only just went quiet
+            await e._settle_if_done(102.5)
+            out.append((still, s.state.state, want))
+        return out
+
+    for still, got, want in asyncio.run(go()):
+        assert still == AssistantState.SPEAKING and got == want

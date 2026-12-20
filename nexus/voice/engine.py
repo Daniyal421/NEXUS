@@ -91,7 +91,12 @@ class VoiceEngine:
         self.player.volume = cfg.tts.volume
         self.tts = make_tts(cfg.tts)
         self.segmenter = Segmenter(make_vad(), cfg.audio.vad_sensitivity, cfg.audio.end_silence_seconds, cfg.audio.max_utterance_seconds)
-        self.matcher = KeywordMatcher(cfg.wakeword.keyword, cfg.wakeword.aliases)
+        aliases = list(cfg.wakeword.aliases)
+        if cfg.blocked_nose:
+            from nexus.voice.nasal import wake_aliases
+
+            aliases += wake_aliases([cfg.wakeword.keyword, *aliases])
+        self.matcher = KeywordMatcher(cfg.wakeword.keyword, aliases)
         self.oww: OpenWakeWordDetector | None = None
         self.mode = "sleep"
         self._mode_since = time.monotonic()
@@ -108,6 +113,8 @@ class VoiceEngine:
         self._unsubs: list[Any] = []
         self.tts_ok = False
         self._streamed_any = False
+        self._synthesizing = False        # a sentence is being turned into audio right now
+        self._quiet_since: float | None = None  # "speaking" with nothing left to say, since when
 
     # ── lifecycle ────────────────────────────────────────────────────────
     async def start(self) -> None:
@@ -158,6 +165,10 @@ class VoiceEngine:
         await self.capture.stop()
         self.player.close()
         await self.aec.stop()
+        # stopped mid-sentence (mode switch, voice off, "stop"): don't leave the island
+        # (and everything else) thinking NEXUS is still talking or listening
+        if self.s.state.state in (AssistantState.SPEAKING, AssistantState.LISTENING):
+            await self.s.state.set_state(AssistantState.IDLE)
         if os.environ.get("PULSE_SOURCE") == SOURCE_NODE:
             del os.environ["PULSE_SOURCE"]
         await self.s.state.set_health(ComponentHealth("voice", HealthStatus.DISABLED, "stopped"))
@@ -226,6 +237,7 @@ class VoiceEngine:
         while True:
             frame = await self.capture.read()
             now = time.monotonic()
+            await self._settle_if_done(now)
             # The UI only shows the mic level while capturing a request; streaming room noise
             # the rest of the time kept both shells redrawing ~20×/s for nothing.
             if self.mode != "sleep" and now - self._last_level_pub > 0.05:
@@ -406,7 +418,7 @@ class VoiceEngine:
             self._own_turn = False
             self._streamed_any = False
         await self._speech_queue.put(None)  # end-of-turn marker
-        await self.player.wait_idle(60)
+        await self._wait_speech_done(90)
         await self._set_mode("followup")
 
     async def _on_chunk(self, e: Event) -> None:
@@ -436,11 +448,14 @@ class VoiceEngine:
                 continue
             if not self.tts_ok:
                 continue
+            self._synthesizing = True
             try:
                 audio = await self.tts.synthesize(sentence)
             except Exception:
                 log.exception("TTS failed")
                 continue
+            finally:
+                self._synthesizing = False
             if audio.size:
                 self._spoken_recently.append((time.monotonic(), sentence))
                 if not self.player.playing:
@@ -453,11 +468,48 @@ class VoiceEngine:
         Replies to a request are settled by the listen/follow-up logic; these had nothing,
         so NEXUS (and the island) stayed "speaking" forever."""
         await asyncio.sleep(0.05)
-        await self.player.wait_idle(60)
+        await self._wait_speech_done(60)
         if (self.player.playing or not self._speech_queue.empty() or self.orch.busy or self.mode != "sleep"
                 or self.s.state.state != AssistantState.SPEAKING):
             return
         await self.s.state.set_state(AssistantState.IDLE)
+
+    def _speech_pending(self) -> bool:
+        return self.player.playing or self._synthesizing or not self._speech_queue.empty()
+
+    async def _wait_speech_done(self, timeout: float) -> None:
+        """Until everything queued has been spoken. The player alone goes quiet between
+        sentences while the next one is still being made (slow with ElevenLabs or a long
+        reply); waiting on it switched to follow-up mid-reply, and the late sentence then
+        left NEXUS "speaking" for good."""
+        end = time.monotonic() + timeout
+        quiet_since: float | None = None
+        while time.monotonic() < end:
+            if self._speech_pending():
+                quiet_since = None
+            elif quiet_since is None:
+                quiet_since = time.monotonic()
+            elif time.monotonic() - quiet_since > 0.3:
+                return
+            await asyncio.sleep(0.05)
+
+    async def _settle_if_done(self, now: float) -> None:
+        """Safety net: "speaking" with nothing playing, queued or being made for 2 s means
+        a path forgot to settle; go back to listening (follow-up) or idle."""
+        if self.s.state.state != AssistantState.SPEAKING or self._speech_pending() or self.orch.busy:
+            self._quiet_since = None
+            return
+        if self._quiet_since is None:
+            self._quiet_since = now
+            return
+        if now - self._quiet_since < 2.0:
+            return
+        self._quiet_since = None
+        if self.mode in ("listen", "followup"):
+            await self.s.state.set_state(AssistantState.LISTENING, "follow-up" if self.mode == "followup" else "")
+        else:
+            await self.s.state.set_state(AssistantState.IDLE)
+        log.info("Speech had ended; state settled (%s)", self.mode)
 
     async def say(self, text: str, *, wait: bool = False) -> None:
         if not self.tts_ok or not text.strip():

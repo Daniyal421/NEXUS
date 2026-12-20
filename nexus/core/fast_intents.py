@@ -253,15 +253,30 @@ def _game(what: str) -> str | None:
     return best.name if best is not None and score >= 0.9 else None
 
 
-_LAUNCH = re.compile(_POLITE + r"(?:launch|start|boot up|boot|fire up|load up|open)\s+(?:up\s+)?(?:the game\s+)?(.+?)[.!?]*$", re.I)
+_LAUNCH = re.compile(_POLITE + r"(?:launch|lunch|start|boot up|boot|fire up|load up|open|run)\s+(?:up\s+)?(?:the game\s+)?(.+?)[.!?]*$", re.I)
+_NOT_AN_APP = re.compile(r"[./:]|\b(?:file|folder|tab|link|page|website|site|door|window|timer|youtube|google)\b", re.I)
+_APPS = None  # set by the orchestrator: the installed-application index
 
 
 def _launch(t: str) -> Intent | None:
     m = _LAUNCH.match(t)
     if not m:
         return None
+    # an installed app, when it's clearly one ("open sober", "launch steam", "open prism launcher")
+    what = re.sub(r"^(?:the|my|app|application)\s+", "", m.group(1).strip(), flags=re.I)
+    what = re.sub(r"\s+(?:app|application)$", "", what, flags=re.I)
+    app, score = None, 0.0
+    if _APPS is not None and what and len(what.split()) <= 4 and not _NOT_AN_APP.search(what):
+        try:
+            app, score = _APPS.best(what)
+        except Exception:
+            app = None
+    if app is not None and score >= 0.95:  # its exact name beats a game that runs inside it
+        return Intent("open_application", {"application": app.name})
     game = _game(m.group(1))
-    return Intent("launch_game", {"game": game}) if game else None
+    if game:
+        return Intent("launch_game", {"game": game})
+    return Intent("open_application", {"application": app.name}) if app is not None and score >= 0.85 else None
 
 
 _MUSIC_WORDS = r"(?:the |this |that )?(?:music|song|track|tune|video)"

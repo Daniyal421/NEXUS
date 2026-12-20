@@ -139,6 +139,9 @@ class VoiceConfig:
     # Before answering a spoken request, the local model fixes misheard names ("under tail" →
     # Undertale). Runs on this machine, about 0.4 s; nothing is sent anywhere.
     fix_mishearings: bool = True
+    # Speech through a blocked nose: m sounds like b, n like d ("lock by cobputer"). NEXUS swaps
+    # them back, accepts "Dexus" as the wake word and tells the model (voice/nasal.py).
+    blocked_nose: bool = False
     ack: str = "chime"  # after a bare "Nexus": chime (instant) | voice (a short spoken "Yeah?") | none
     barge_in: bool = True
     # While it's talking, any clear sentence of yours (3+ words, not its own echo)
