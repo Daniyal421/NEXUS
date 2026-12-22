@@ -188,6 +188,9 @@ def _play(t: str) -> Intent | None:
     yt = re.search(r"\s+(?:on|from) youtube$", what, re.I)
     what = re.sub(r"\s+(?:on|from) youtube$", "", what, flags=re.I).strip()
     what = _MISHEARD_LOOP.sub(" on loop", what)
+    # "for 2 hours" / "for the next 30 minutes": keep it going, i.e. on repeat
+    what = re.sub(r"[\s,]+for (?:the next |about |like )?(?:\d+|an?|one|two|three|four|five|ten|half an?)\s*"
+                  r"(?:hours?|hrs?|h|minutes?|mins?)(?: straight)?$", " on loop", what, flags=re.I)
     once = re.search(r"\b(?:just )?once\b|\bno loop\b|\bwithout (?:a )?loop(?:ing)?\b|\bnot looped\b", what, re.I)
     looped = re.search(r"\b(?:on (?:a )?loop|looped|on repeat|(?:an? )?(?:extended|1 hour|one hour) (?:version|loop))\b", what, re.I)
     what = re.sub(r"\b(?:just once|once|no loop|without (?:a )?loop(?:ing)?|not looped|on (?:a )?loop|looped|on repeat|"

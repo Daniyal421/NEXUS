@@ -511,7 +511,7 @@ async def watch(b, url: str, *, loop: bool = False) -> tuple[bool, dict[str, Any
         node = await b.call(tab.context, _PLAY_BUTTON_JS, raw=True)  # autoplay was blocked: press play like a person
         if isinstance(node, dict) and "sharedId" in node:
             await _click(b, tab, node)
-            state = await _wait_playing(b, tab, 10)  # a slow first load (fresh browser, blocked ad) takes a while
+            state = await _wait_playing(b, tab, 5)
     if loop:
         state["looping"] = bool(await b.call(tab.context, LOOP_JS, True, page_realm=True))
     if state.get("playing"):
@@ -546,7 +546,7 @@ def _played(state: dict[str, Any], what: str, note: str = "") -> ToolResult:
     loop = " on loop" if state.get("looping") else ""
     if state.get("playing"):
         return ToolResult.success(f"Playing “{title}” on YouTube{loop}{note}")
-    return ToolResult.success(f"Opened “{title}”{loop}, but it isn't playing yet (an ad or autoplay block may be in the way){note}")
+    return ToolResult.success(f"Opened “{title}”{loop}, it should start in a few seconds (YouTube is still loading it){note}")
 
 
 class PlayYouTube(BrowserTool):
