@@ -303,6 +303,7 @@ class ShellServer:
             "voiceRunning": rt.voice is not None,
             "island": bool(self._islands),
             "mode": modes.current(s),
+            "cuteEnabled": s.config.modes.cute_enabled,
             "timers": self._timer_items(),
             "micMuted": bool(getattr(s.extras.get("mic"), "muted", False)),
             "islandEnabled": ui.island,
@@ -426,8 +427,12 @@ class ShellServer:
         elif cmd == "mode":
             from nexus.companion import modes
 
-            name = await modes.switch(s, str(msg.get("name", "toggle")))
-            await self._send(writer, {"t": "toast", "kind": "info", "text": modes.CONFIRM[name]})
+            try:
+                name = await modes.switch(s, str(msg.get("name", "toggle")))
+            except ValueError as exc:
+                await self._send(writer, {"t": "toast", "kind": "warning", "text": f"Can't switch: {exc}"})
+            else:
+                await self._send(writer, {"t": "toast", "kind": "info", "text": modes.CONFIRM[name]})
         elif cmd == "panel":
             await self.broadcast({"t": "control", "command": "show" if msg.get("open", True) else "hide", "page": ""})
         elif cmd == "submit":

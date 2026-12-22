@@ -25,6 +25,8 @@ MODE_SWITCH = re.compile(
 
 
 def current(s: "Services") -> str:
+    if not s.config.modes.cute_enabled:
+        return "normal"
     m = s.config.modes.current
     if m in MODES:
         return m
@@ -46,6 +48,8 @@ async def switch(s: "Services", name: str) -> str:
         name = "normal" if current(s) == "cute" else "cute"
     if name not in MODES:
         raise ValueError(f"unknown mode {name!r} (cute or normal)")
+    if name == "cute" and not s.config.modes.cute_enabled:
+        raise ValueError("cute mode is turned off (modes.cute_enabled = false in config.toml)")
     preset = getattr(s.config.modes, name)
     s.config.general.personality = preset.personality
     tts = s.config.voice.tts

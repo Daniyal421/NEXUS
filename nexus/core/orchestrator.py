@@ -237,6 +237,10 @@ class Orchestrator:
         from nexus.companion import modes as _modes
 
         wanted = _modes.parse(text) if modality != "automation" else None
+        if wanted == "cute" and not s.config.modes.cute_enabled:
+            reply = "Cute mode is switched off in my settings (modes.cute_enabled in config.toml)."
+            await s.store.call(self.conversation.record_turn, text, reply, [])
+            return TurnResult(reply, task_id, ok=True)
         if wanted and self.registry.get("set_assistant_mode"):
             ctx = ToolContext(services=s, cancel=self._cancel, trace_id=current_trace.get() or "", task_id=task_id)
             res = await self.executor.execute(ToolCall("set_assistant_mode", {"mode": wanted}), ctx)

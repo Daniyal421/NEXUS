@@ -26,6 +26,7 @@ Singleton {
     property string accent: ""
     property bool adaptiveColors: true
     property bool islandPresent: false
+    property bool cuteEnabled: true        // false: cute mode is switched off in settings
     property string mode: ""               // cute | normal (personality + voice preset)     // tide-island is showing NEXUS; the corner capsule hides
     property bool reduceMotion: false
     property string position: "top-right"
@@ -153,6 +154,7 @@ Singleton {
             adaptiveColors = m.adaptiveColors !== false;
             islandPresent = !!m.island;
             mode = m.mode || "";
+            cuteEnabled = m.cuteEnabled !== false;
             timers = m.timers || [];
             micMuted = m.micMuted === true;
             reduceMotion = !!m.reduceMotion;

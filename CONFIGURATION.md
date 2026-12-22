@@ -202,6 +202,7 @@ Two presets that switch the personality and the voice together. Switch by saying
 | Key | Default | Meaning |
 |---|---|---|
 | `current` | `""` | The active preset (`cute` or `normal`); set when you switch |
+| `cute_enabled` | `true` | `false` turns cute mode off entirely: NEXUS stays in normal mode, won't switch when asked, and the panels hide the mode button |
 | `cute.personality`, `cute.engine`, `cute.kitten_voice`, `cute.kokoro_voice`, `cute.speed` | `femboy`, `kitten`, `danny*0.5+serena*0.5`, `af_heart*0.6+af_bella*0.3+am_puck*0.1`, `1.05` | The cute preset (set `engine = "elevenlabs"` to use your ElevenLabs voice) |
 | `normal.personality`, `normal.engine`, `normal.kokoro_voice`, `normal.speed` | `sophisticated`, `kokoro`, `af_heart`, `1.0` | The normal preset: the refined butler who calls you "Sir", with Kokoro's natural voice, fully local |
 | `cute.elevenlabs_voice_id`, `normal.elevenlabs_voice_id` | `""` | Each mode's own ElevenLabs voice when its `engine = "elevenlabs"` (empty = `[voice.tts] elevenlabs_voice_id`). E.g. `onwK4e9ZLuTAKqWW03F9` (Daniel, British) for normal mode |

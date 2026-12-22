@@ -844,3 +844,18 @@ def test_each_mode_can_have_its_own_elevenlabs_voice():
 
     note = butler_note("open steam", [M(role="assistant", content="Splendid, Sir. Steam is open.")])
     assert '"Splendid"' in note and 'not "Splendid Sir' in note
+
+
+def test_cute_mode_can_be_switched_off():
+    import pytest
+
+    from nexus.companion import modes
+
+    s = make_services()
+    s.config.modes.cute_enabled = False
+    s.config.modes.current = "cute"  # an old setting doesn't bring it back
+    assert modes.current(s) == "normal"
+    for name in ("cute", "toggle"):
+        with pytest.raises(ValueError, match="turned off"):
+            asyncio.run(modes.switch(s, name))
+    assert asyncio.run(modes.switch(s, "normal")) == "normal"

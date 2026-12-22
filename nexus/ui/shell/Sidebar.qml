@@ -146,6 +146,7 @@ PanelWindow {
                 }
                 IconButton {
                     // cute ⇄ normal: personality and voice together
+                    visible: Backend.cuteEnabled
                     icon: Backend.mode === "normal" ? Theme.iUser : Theme.iHeart
                     visible: Backend.online
                     tint: Backend.mode === "normal" ? Theme.textPrimary : Theme.accent
