@@ -584,6 +584,7 @@ class PlaySong(BrowserTool):
     class Args(ToolArgs):
         song: str = Field(min_length=1, max_length=200)
         loop: bool = Field(True, description="prefer a looped/extended version and repeat it")
+        minutes: float = Field(0, ge=0, le=24 * 60, description="stop after this many minutes ('for 2 hours' = 120); 0 = until stopped")
 
     def describe(self, args):
         return f"play {args.song!r} on YouTube" + (" (looped)" if args.loop else "")
@@ -604,14 +605,13 @@ class PlaySong(BrowserTool):
                     return state
                 return _played(state, res.query, res.note())
             # even a 1-hour loop video ends after its hour, so it's repeated too
-            ok, state, err = await watch(b, video.url, loop=args.loop)
-            music = music_for(ctx.services)
-            if ok and args.loop:
-                music.repeat(video.url)
-            else:
-                music.stop_repeating()
+            ok, state, err = await music_for(ctx.services).play(video.url, video.title, loop=args.loop, minutes=args.minutes)
         except BrowserError as exc:
             return _fail(exc)
+        if ok and args.minutes:
+            m = int(args.minutes)
+            note = f" for {m // 60} h{f' {m % 60} min' if m % 60 else ''}" if m >= 60 else f" for {m} min"
+            return _played(state, video.title, note + res.note())
         return _played(state, video.title, res.note()) if ok else ToolResult.failure(err)
 
 

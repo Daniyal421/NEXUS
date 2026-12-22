@@ -98,7 +98,8 @@ def test_nothing_is_sent_when_web_access_is_off_or_it_looks_secret(monkeypatch):
     ("play sweden just once", "play_song", {"song": "sweden", "loop": False}),
     # as speech-to-text heard "play I'm still standing by Elton John on loop"
     ("Play, I'm still standing by Ayrton, John or Noop.", "play_song", {"song": "I'm still standing by Ayrton, John", "loop": True}),
-    ("play i'm still standing by elton john for 2 hours", "play_song", {"song": "i'm still standing by elton john", "loop": True}),
+    ("play i'm still standing by elton john for 2 hours", "play_song", {"song": "i'm still standing by elton john", "loop": True, "minutes": 120.0}),
+    ("play megalovania for half an hour", "play_song", {"song": "megalovania", "loop": True, "minutes": 30.0}),
     ("Play, I am still standing on NUP.", "play_song", {"song": "I am still standing", "loop": True}),
     ("put on hollow knight silksong", "play_song", {"song": "hollow knight silksong", "loop": True}),
     ("play how to cook rice", "play_youtube", {"query": "how to cook rice"}),

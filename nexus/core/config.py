@@ -209,6 +209,9 @@ class BrowserConfig:
     window_class: str = "nexus-browser"
     hidden: bool = True  # its window lives on the hidden workspace "special:nexus" (SUPER+SHIFT+B peeks)
     adblock: bool = True  # uBlock Origin in NEXUS's own profile, so songs don't start with an unskippable ad
+    # songs: "auto" = mpv + yt-dlp when both are installed (YouTube cuts a remote-controlled browser
+    # off after ~30 s), else the browser; "mpv" or "browser" to force one
+    music_player: str = "auto"
     # {query} is replaced by the URL-encoded search terms.
     search_url: str = "https://www.google.com/search?q={query}"
     email_service: str = "gmail"

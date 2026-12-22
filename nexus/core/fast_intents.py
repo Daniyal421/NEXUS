@@ -188,9 +188,15 @@ def _play(t: str) -> Intent | None:
     yt = re.search(r"\s+(?:on|from) youtube$", what, re.I)
     what = re.sub(r"\s+(?:on|from) youtube$", "", what, flags=re.I).strip()
     what = _MISHEARD_LOOP.sub(" on loop", what)
-    # "for 2 hours" / "for the next 30 minutes": keep it going, i.e. on repeat
-    what = re.sub(r"[\s,]+for (?:the next |about |like )?(?:\d+|an?|one|two|three|four|five|ten|half an?)\s*"
-                  r"(?:hours?|hrs?|h|minutes?|mins?)(?: straight)?$", " on loop", what, flags=re.I)
+    # "for 2 hours" / "for the next 30 minutes": on repeat, and stop after that long
+    minutes = 0.0
+    span = re.search(r"[\s,]+for (?:the next |about |like )?(\d+(?:\.\d+)?|an?|one|two|three|four|five|six|ten|half an?)\s*"
+                     r"(hours?|hrs?|h|minutes?|mins?)(?: straight)?$", what, re.I)
+    if span:
+        n = span.group(1).lower()
+        value = 0.5 if n.startswith("half") else float(_NUM_WORDS.get(n, n) if not n[0].isdigit() else n)
+        minutes = value * (60 if span.group(2).lower().startswith("h") else 1)
+        what = what[:span.start()] + " on loop"
     once = re.search(r"\b(?:just )?once\b|\bno loop\b|\bwithout (?:a )?loop(?:ing)?\b|\bnot looped\b", what, re.I)
     looped = re.search(r"\b(?:on (?:a )?loop|looped|on repeat|(?:an? )?(?:extended|1 hour|one hour) (?:version|loop))\b", what, re.I)
     what = re.sub(r"\b(?:just once|once|no loop|without (?:a )?loop(?:ing)?|not looped|on (?:a )?loop|looped|on repeat|"
@@ -209,6 +215,8 @@ def _play(t: str) -> Intent | None:
         return Intent("play_youtube", {"query": what})
     if yt and not looped and re.search(r"\b(video|clip)\b", what, re.I):
         return Intent("play_youtube", {"query": what})
+    if minutes:
+        return Intent("play_song", {"song": what, "loop": True, "minutes": minutes})
     return Intent("play_song", {"song": what, "loop": not once})
 
 

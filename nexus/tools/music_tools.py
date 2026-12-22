@@ -54,9 +54,7 @@ class QueueSong(BrowserTool):
         try:
             pos, st = await m.add(QueuedSong(video.title, video.url, args.song))
             if pos == 0:
-                ok, state, err = await watch(s.browser, video.url, loop=True)
-                if ok:
-                    m.repeat(video.url)
+                ok, state, err = await m.play(video.url, video.title, loop=True)
                 return _played(state, video.title, res.note()) if ok else ToolResult.failure(err)
         except BrowserError as exc:
             return _fail(exc)

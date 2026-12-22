@@ -108,6 +108,7 @@ Every key below is read by the code; there are no placeholder settings.
 | `window_class` | `nexus-browser` | Its window class, for the Hyprland rule that hides it |
 | `hidden` | `true` | Never bring its window forward (it lives on `special:nexus`; SUPER+SHIFT+B peeks) |
 | `adblock` | `true` | Install uBlock Origin (from addons.mozilla.org, once) into NEXUS's own profile so songs don't start with ads |
+| `music_player` | `"auto"` | How songs play: `"auto"` uses mpv + yt-dlp when both are installed (YouTube cuts a remote-controlled browser off after ~30 s, so this is what keeps a song on repeat), otherwise the browser; `"mpv"` or `"browser"` forces one. YouTube mixes ("play songs like this") always use the browser. "for 2 hours" stops the song after that long. |
 | `executable` | `zen-browser` | Started with the port when a task needs the browser and Zen is closed |
 | `launch_if_closed` | `true` | Allow NEXUS to start Zen |
 | `search_url` | Google | Web search URL; `{query}` is replaced by the search terms |

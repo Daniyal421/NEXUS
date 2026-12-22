@@ -1,6 +1,8 @@
-"""Music in NEXUS's own (hidden) browser: a queue, skip, "more like this", pause/resume.
+"""NEXUS's music: a queue, skip, "more like this", pause/resume, play for a while.
 
-Songs play in a YouTube tab of NEXUS's browser. The queue lives in memory: when the
+Songs play through mpv + yt-dlp when both are installed (nexus.companion.mpv): YouTube cuts a
+remote-controlled browser off after ~30 s, so that's the only way a song reliably stays on
+repeat. Otherwise, and for YouTube mixes ("similar"), they play in a YouTube tab of NEXUS's browser. The queue lives in memory: when the
 current video ends, the next queued song starts. "Similar" switches the tab to YouTube's
 Mix (radio) for the current song, which keeps going on its own. Nothing here touches the
 user's everyday browser or other media players, except reading what's playing.
@@ -85,6 +87,46 @@ class Music:
         self._lock = asyncio.Lock()
         self._repeat: str | None = None  # the song NEXUS is keeping on repeat
         self._guard: asyncio.Task[None] | None = None
+        from nexus.companion.mpv import Mpv
+
+        self.mpv = Mpv()
+        self._timer: asyncio.Task[None] | None = None
+
+    def use_mpv(self) -> bool:
+        from nexus.companion import mpv
+
+        cfg = getattr(getattr(self.s, "config", None), "browser", None)
+        return getattr(cfg, "music_player", "auto") in ("auto", "mpv") and mpv.available()
+
+    async def play(self, url: str, title: str, *, loop: bool, minutes: float = 0) -> tuple[bool, dict[str, Any], str]:
+        """Play a song (mpv if possible, else the browser). `minutes` > 0 stops it after that long."""
+        if self._timer and not self._timer.done():
+            self._timer.cancel()
+        self.stop_repeating()
+        if self.use_mpv():
+            browser_st = await self._browser_state()
+            if browser_st and browser_st.get("playing"):
+                await self.browser.call(browser_st["context"], STOP_JS)  # one song at a time
+            st = await self.mpv.play(url, title, loop=loop)
+            ok, err = True, ""
+        else:
+            await self.mpv.stop()
+            from nexus.tools.browser import watch
+
+            ok, st, err = await watch(self.browser, url, loop=loop)
+            if ok and loop:
+                self.repeat(url)
+        if ok and minutes > 0:
+            self._timer = asyncio.create_task(self._stop_after(url, minutes * 60), name="music-timer")
+            st["stops_in_minutes"] = minutes
+        return ok, st, err
+
+    async def _stop_after(self, url: str, seconds: float) -> None:
+        await asyncio.sleep(seconds)
+        st = await self.state()
+        if st and video_id(st.get("url", "")) == video_id(url):
+            log.info("Played %s for the asked %d min; stopping", st.get("title"), seconds // 60)
+            await self.stop()
 
     # ── repeat guard ─────────────────────────────────────────────────────
     # The page's keeper (nexus.tools.browser.LOOP_JS) restarts a song when it ends, but YouTube's player
@@ -159,6 +201,14 @@ class Music:
         return videos[0]
 
     async def state(self, tab=None) -> dict[str, Any] | None:
+        """What's playing: the mpv song if there is one, else NEXUS's YouTube tab."""
+        if tab is None:
+            st = await self.mpv.state()
+            if st:
+                return st
+        return await self._browser_state(tab)
+
+    async def _browser_state(self, tab=None) -> dict[str, Any] | None:
         tab = tab or await self.tab()
         if tab is None:
             return None
@@ -182,7 +232,10 @@ class Music:
         self.stop_repeating()
         if st.get("loop"):
             # a repeating song never "ends", so let this play-through be the last
-            await self.browser.call(st["context"], NO_LOOP_JS)
+            if st.get("mpv"):
+                await self.mpv.set_loop(False)
+            else:
+                await self.browser.call(st["context"], NO_LOOP_JS)
         self._ensure_watcher()
         return pos, st
 
@@ -218,20 +271,11 @@ class Music:
             if not self.queue:
                 return None
             song = self.queue.pop(0)
-        from nexus.tools.browser import watch
-
-        ok, state, err = await watch(self.browser, song.url, loop=False)
+        # the last queued song repeats, like a normal "play" would
+        ok, state, err = await self.play(song.url, song.title, loop=not self.queue)
         if not ok:
             log.warning("Queued song %r didn't start: %s", song.title, err)
             return None
-        if not self.queue:
-            # the last queued song repeats, like a normal "play" would
-            st = await self.state()
-            if st:
-                from nexus.tools.browser import LOOP_JS
-
-                await self.browser.call(st["context"], LOOP_JS, True, page_realm=True)
-                self.repeat(song.url)
         log.info("Queue: now playing %s", state.get("title") or song.title)
         return {**state, "title": state.get("title") or song.title}
 
@@ -255,6 +299,14 @@ class Music:
             return False, "Couldn't tell which video is playing."
         self.stop_repeating()
         b = self.browser
+        if st.get("mpv"):  # mixes are YouTube's own playlists, so they play in the browser
+            await self.mpv.stop()
+            from nexus.tools.browser import watch
+
+            await watch(b, mix_url(vid))
+            st = await self._browser_state()
+            if st is None:
+                return False, "YouTube's mix didn't open."
         ctx = st["context"]
         if "list=RD" not in st["url"]:
             await b.navigate(ctx, mix_url(vid))
@@ -295,6 +347,9 @@ class Music:
         st = await self.state()
         if st is None:
             return False, "Nothing is playing in NEXUS's browser."
+        if st.get("mpv"):
+            await self.mpv.pause(True)
+            return True, f"Paused “{st['title']}”."
         await self.browser.call(st["context"], PAUSE_JS)
         return True, f"Paused “{st['title']}”."
 
@@ -302,6 +357,9 @@ class Music:
         st = await self.state()
         if st is None:
             return False, "There's no song in NEXUS's browser to resume."
+        if st.get("mpv"):
+            await self.mpv.pause(False)
+            return True, f"Resumed “{st['title']}”."
         await self.browser.call(st["context"], RESUME_JS)
         await asyncio.sleep(1.0)
         st2 = await self.state()
@@ -319,14 +377,19 @@ class Music:
         dropped = self.clear()
         if st is None:
             return (True, f"Cleared {dropped} queued song(s).") if dropped else (False, "Nothing is playing in NEXUS's browser.")
-        await self.browser.call(st["context"], STOP_JS)
+        if self._timer and not self._timer.done() and self._timer is not asyncio.current_task():
+            self._timer.cancel()
+        if st.get("mpv"):
+            await self.mpv.stop()
+        else:
+            await self.browser.call(st["context"], STOP_JS)
         return True, f"Stopped “{st['title']}”" + (f" and cleared {dropped} queued song(s)." if dropped else ".")
 
     async def now_playing(self) -> dict[str, Any]:
         """What's playing: NEXUS's own song first, else any other media player."""
         st = await self.state()
         if st:
-            info: dict[str, Any] = {"source": "NEXUS's browser (YouTube)", "title": st["title"], "channel": st.get("channel", ""),
+            info: dict[str, Any] = {"source": "NEXUS (mpv, from YouTube)" if st.get("mpv") else "NEXUS's browser (YouTube)", "title": st["title"], "channel": st.get("channel", ""),
                                     "status": "playing" if st.get("playing") else ("ended" if st.get("ended") else "paused"),
                                     "position": f"{fmt_time(st.get('time', 0))} / {fmt_time(st.get('duration', 0))}",
                                     "repeating": bool(st.get("loop")), "mix": "list=RD" in st.get("url", "")}
