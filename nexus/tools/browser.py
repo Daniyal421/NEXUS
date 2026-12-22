@@ -441,8 +441,33 @@ _PLAY_BUTTON_JS = r"""
   if (b) b.scrollIntoView({block: 'center'}); return b || null; }
 """
 
-_LOOP_JS = r"""
-(on) => { const v = document.querySelector('video'); if (!v) return false; v.loop = !!on; return v.loop; }
+# Repeat the open video. The <video> element's own loop flag isn't reliable on YouTube: it's lost when YouTube
+# swaps the media in (after an ad, or a slow first load), and on a long video the jump back to 0:00 stalls
+# because YouTube has dropped the start from its buffer, so the song plays once and stops. Instead a small
+# keeper watches YouTube's player and, when the video ends, seeks back with YouTube's own controls (which
+# refetch properly) before autoplay can move on. It runs in the page because those controls live there.
+# It stops by itself once another video is opened, and STOP_JS/NO_LOOP_JS (nexus.companion.music) switch it
+# off by removing the data-nexus-repeat marker, which both NEXUS's sandbox and the page can see.
+LOOP_JS = r"""
+(on) => { const root = document.documentElement; const vid = () => new URLSearchParams(location.search).get('v');
+  const v = document.querySelector('video'); if (v) v.loop = false;
+  if (!on) { delete root.dataset.nexusRepeat; return false; }
+  const id = vid(); if (!id) return false;
+  root.dataset.nexusRepeat = id;
+  if (window.__nexusRepeat) return true;
+  let stuck = 0;
+  const restart = () => { const p = document.getElementById('movie_player');
+    if (p && p.seekTo) { p.seekTo(0, true); p.playVideo(); } else { const v = document.querySelector('video'); if (v) { v.currentTime = 0; v.play(); } } };
+  const keep = () => {
+    if (!root.dataset.nexusRepeat || root.dataset.nexusRepeat !== vid()) {
+      clearInterval(window.__nexusRepeat); window.__nexusRepeat = 0; delete root.dataset.nexusRepeat; return; }
+    const p = document.getElementById('movie_player'); const v = document.querySelector('video');
+    if (!v || document.querySelector('.ad-showing')) return;
+    const state = p && p.getPlayerState ? p.getPlayerState() : -1;
+    const atEnd = isFinite(v.duration) && v.duration > 0 && v.currentTime >= v.duration - 0.5;
+    stuck = atEnd && (v.paused || state === 3) ? stuck + 1 : 0;
+    if (state === 0 || v.ended || stuck >= 6) { stuck = 0; restart(); } };
+  window.__nexusRepeat = setInterval(keep, 500); return true; }
 """
 
 
@@ -486,9 +511,9 @@ async def watch(b, url: str, *, loop: bool = False) -> tuple[bool, dict[str, Any
         node = await b.call(tab.context, _PLAY_BUTTON_JS, raw=True)  # autoplay was blocked: press play like a person
         if isinstance(node, dict) and "sharedId" in node:
             await _click(b, tab, node)
-            state = await _wait_playing(b, tab, 5)
+            state = await _wait_playing(b, tab, 10)  # a slow first load (fresh browser, blocked ad) takes a while
     if loop:
-        state["looping"] = bool(await b.call(tab.context, _LOOP_JS.replace("(on)", "(on = true)")))
+        state["looping"] = bool(await b.call(tab.context, LOOP_JS, True, page_realm=True))
     if state.get("playing"):
         from nexus.companion.music import fix_media_title
 
@@ -578,10 +603,13 @@ class PlaySong(BrowserTool):
                 if isinstance(state, ToolResult):
                     return state
                 return _played(state, res.query, res.note())
-            # a 1-hour loop video already loops; a normal song gets repeated in the player
-            ok, state, err = await watch(b, video.url, loop=args.loop and not resolve.is_loop_video(video))
-            if ok and args.loop and resolve.is_loop_video(video):
-                state["looping"] = True
+            # even a 1-hour loop video ends after its hour, so it's repeated too
+            ok, state, err = await watch(b, video.url, loop=args.loop)
+            music = music_for(ctx.services)
+            if ok and args.loop:
+                music.repeat(video.url)
+            else:
+                music.stop_repeating()
         except BrowserError as exc:
             return _fail(exc)
         return _played(state, video.title, res.note()) if ok else ToolResult.failure(err)

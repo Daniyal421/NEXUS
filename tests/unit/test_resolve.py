@@ -96,6 +96,9 @@ def test_nothing_is_sent_when_web_access_is_off_or_it_looks_secret(monkeypatch):
     ("nexus, can you play blinding lights by the weekend", "play_song", {"song": "blinding lights by the weekend", "loop": True}),
     ("play bohemian rhapsody on repeat", "play_song", {"song": "bohemian rhapsody", "loop": True}),
     ("play sweden just once", "play_song", {"song": "sweden", "loop": False}),
+    # as speech-to-text heard "play I'm still standing by Elton John on loop"
+    ("Play, I'm still standing by Ayrton, John or Noop.", "play_song", {"song": "I'm still standing by Ayrton, John", "loop": True}),
+    ("Play, I am still standing on NUP.", "play_song", {"song": "I am still standing", "loop": True}),
     ("put on hollow knight silksong", "play_song", {"song": "hollow knight silksong", "loop": True}),
     ("play how to cook rice", "play_youtube", {"query": "how to cook rice"}),
     ("google how to cook rice", "browser_search", {"query": "how to cook rice", "site": "web"}),
@@ -117,6 +120,25 @@ def test_not_play_or_search(text):
     assert hit is None or hit.tool not in {"play_song", "play_youtube", "browser_search"}
 
 
+def test_loop_picks_skip_uploads_that_lie_about_their_length():
+    videos = [V("snip", "Elton John - I'm Still Standing [Best Part Looped]", 200, 35_000),
+              V("fake", "Elton John - I'm Still Standing (Lyrics) | 1 Hour Best Songs Lyrics", 1635, 4_000),
+              V("real", "[ 1 HOUR ] Elton John - I'm Still Standing (Lyrics)", 3601, 170_000)]
+    for order in (videos, videos[::-1], videos[1:] + videos[:1]):
+        assert pick(order, "I'm Still Standing Elton John", loop=True).id == "real"
+
+
+def test_repeat_is_kept_up_and_can_be_turned_off():
+    """Repeat must survive YouTube swapping the media in (after an ad or a slow load), and
+    stopping or queueing must switch that keeper off, or the song would never end."""
+    from nexus.companion import music
+    from nexus.tools import browser
+
+    assert "setInterval" in browser.LOOP_JS and "seekTo(0" in browser.LOOP_JS
+    for js in (music.STOP_JS, music.NO_LOOP_JS):
+        assert "delete document.documentElement.dataset.nexusRepeat" in js
+
+
 def test_new_tools_registered():
     s = make_services(FakeProvider([]))
     from nexus.tools.builtin import build_registry
@@ -130,3 +152,38 @@ def test_spoken_requests_are_tidied_locally():
     assert asyncio.run(resolve.tidy(s, "who made the game under tail")) == "who made the game Undertale"
     assert asyncio.run(resolve.tidy(s, "set a timer for ten minutes")) == "set a timer for ten minutes"  # rewrote too much
     assert asyncio.run(resolve.tidy(s, "hi there")) == "hi there"  # too short to bother
+
+
+def test_repeat_guard_reopens_a_song_youtube_dropped(monkeypatch):
+    """YouTube's player can die at the end of a long video ("Something went wrong"); NEXUS reopens
+    the song. A paused song is left alone, and opening another video ends the guard."""
+    from nexus.companion import music
+    from nexus.tools import browser
+
+    url = "https://www.youtube.com/watch?v=abc123"
+    states = iter([
+        {"url": url, "playing": True, "time": 30},
+        {"url": url, "paused": True, "time": 31},               # the user paused: fine
+        {"url": url, "error": True},                            # YouTube fell over → reopen
+        {"url": url, "playing": True, "time": 5},
+        {"url": "https://www.youtube.com/watch?v=other1"},      # the user moved on → guard stops
+    ])
+    reopened = []
+
+    async def fake_watch(b, u, *, loop=False):
+        reopened.append((u, loop))
+        return True, {}, ""
+
+    async def go():
+        m = music.Music(make_services(FakeProvider([])))
+        m.GUARD_POLL = 0
+        async def state(tab=None):
+            return next(states)
+        m.state = state
+        monkeypatch.setattr(browser, "watch", fake_watch)
+        m.repeat(url)
+        await asyncio.wait_for(m._guard, 2)
+        return m
+
+    m = asyncio.run(go())
+    assert reopened == [(url, True)] and m._repeat is None

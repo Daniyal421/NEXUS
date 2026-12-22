@@ -24,13 +24,17 @@ STATE_JS = r"""
   const ch = (document.querySelector('ytd-watch-metadata ytd-channel-name a, #owner ytd-channel-name a') || {}).innerText || '';
   return JSON.stringify({ url: location.href, title: (t || '').trim().replace(/ - YouTube$/, ''), channel: ch.trim(),
     hasVideo: !!v, playing: !!(v && !v.paused && v.readyState > 2), paused: !!(v && v.paused), ended: !!(v && v.ended),
-    loop: !!(v && v.loop), time: v ? Math.round(v.currentTime) : 0, duration: v && isFinite(v.duration) ? Math.round(v.duration) : 0,
-    ad: !!document.querySelector('.ad-showing') }); }
+    loop: !!(v && v.loop) || (!!document.documentElement.dataset.nexusRepeat
+      && document.documentElement.dataset.nexusRepeat === new URLSearchParams(location.search).get('v')), time: v ? Math.round(v.currentTime) : 0, duration: v && isFinite(v.duration) ? Math.round(v.duration) : 0,
+    ad: !!document.querySelector('.ad-showing'),
+    error: [...document.querySelectorAll('.ytp-error')].some(e => e.getBoundingClientRect().width > 2) }); }
 """
 PAUSE_JS = "() => { const v = document.querySelector('video'); if (!v) return false; v.pause(); return true; }"
 RESUME_JS = "() => { const v = document.querySelector('video'); if (!v) return false; v.play(); return true; }"
-STOP_JS = "() => { const v = document.querySelector('video'); if (!v) return false; v.pause(); v.loop = false; v.currentTime = 0; return true; }"
-NO_LOOP_JS = "() => { const v = document.querySelector('video'); if (!v) return false; v.loop = false; return true; }"
+# both also switch off the repeat keeper (see nexus.tools.browser.LOOP_JS), or it would restart the song
+_NO_REPEAT = "delete document.documentElement.dataset.nexusRepeat; const v = document.querySelector('video');"
+STOP_JS = "() => { " + _NO_REPEAT + " if (!v) return false; v.pause(); v.loop = false; v.currentTime = 0; return true; }"
+NO_LOOP_JS = "() => { " + _NO_REPEAT + " if (!v) return false; v.loop = false; return true; }"
 NEXT_BUTTON_JS = r"""
 () => { const b = [...document.querySelectorAll('.ytp-next-button')].find(e => e.getBoundingClientRect().width > 2
   && e.getAttribute('aria-disabled') !== 'true'); return b || null; }
@@ -72,12 +76,67 @@ def fmt_time(seconds: int) -> str:
 
 class Music:
     POLL = 2.0
+    GUARD_POLL = 3.0
 
     def __init__(self, services: "Services") -> None:
         self.s = services
         self.queue: list[QueuedSong] = []
         self._watcher: asyncio.Task[None] | None = None
         self._lock = asyncio.Lock()
+        self._repeat: str | None = None  # the song NEXUS is keeping on repeat
+        self._guard: asyncio.Task[None] | None = None
+
+    # ── repeat guard ─────────────────────────────────────────────────────
+    # The page's keeper (nexus.tools.browser.LOOP_JS) restarts a song when it ends, but YouTube's player
+    # sometimes falls over ("Something went wrong. Refresh or try again later.") at the end of a long
+    # video or after a network hiccup, and nothing in the page can bring it back. So while a song is on
+    # repeat, NEXUS checks on it and reopens it if it died or ended anyway. Pausing is left alone, and
+    # the guard steps aside once another video is opened or repeat is switched off.
+    def repeat(self, url: str) -> None:
+        self._repeat = url
+        if self._guard is None or self._guard.done():
+            self._guard = asyncio.create_task(self._keep_repeating(), name="music-repeat")
+
+    def stop_repeating(self) -> None:
+        self._repeat = None
+
+    async def _keep_repeating(self) -> None:
+        from nexus.tools.browser import watch
+
+        misses = bad = reopened = 0
+        while self._repeat:
+            await asyncio.sleep(self.GUARD_POLL)
+            url = self._repeat
+            if not url:
+                return
+            st = await self.state()
+            if st is None:
+                misses += 1
+                if misses >= 10:  # the tab was closed or left YouTube for ~30 s
+                    log.info("Music tab gone; no longer repeating")
+                    self._repeat = None
+                continue
+            misses = 0
+            if video_id(st.get("url", "")) != video_id(url):
+                self._repeat = None  # something else was opened: that's the user's call
+                return
+            # an ended song gets a few seconds for the page's keeper to restart it first
+            bad = bad + 1 if st.get("error") or st.get("ended") else 0
+            if st.get("playing") and st.get("time", 0) > 60:
+                reopened = 0
+            if bad < (1 if st.get("error") else 2):
+                continue
+            bad = 0
+            if reopened >= 3:
+                log.warning("YouTube keeps failing on %s; giving up on repeat", url)
+                self._repeat = None
+                return
+            reopened += 1
+            log.info("Repeat: YouTube %s, reopening the song", "showed an error" if st.get("error") else "stopped at the end")
+            try:
+                await watch(self.browser, url, loop=True)
+            except Exception as exc:
+                log.warning("Couldn't reopen the repeating song: %s", exc)
 
     @property
     def browser(self):
@@ -120,6 +179,7 @@ class Music:
         async with self._lock:
             self.queue.append(song)
             pos = len(self.queue)
+        self.stop_repeating()
         if st.get("loop"):
             # a repeating song never "ends", so let this play-through be the last
             await self.browser.call(st["context"], NO_LOOP_JS)
@@ -168,7 +228,10 @@ class Music:
             # the last queued song repeats, like a normal "play" would
             st = await self.state()
             if st:
-                await self.browser.call(st["context"], "() => { const v = document.querySelector('video'); if (v) v.loop = true; return true; }")
+                from nexus.tools.browser import LOOP_JS
+
+                await self.browser.call(st["context"], LOOP_JS, True, page_realm=True)
+                self.repeat(song.url)
         log.info("Queue: now playing %s", state.get("title") or song.title)
         return {**state, "title": state.get("title") or song.title}
 
@@ -190,6 +253,7 @@ class Music:
         vid = video_id(st["url"])
         if not vid:
             return False, "Couldn't tell which video is playing."
+        self.stop_repeating()
         b = self.browser
         ctx = st["context"]
         if "list=RD" not in st["url"]:
@@ -250,6 +314,7 @@ class Music:
         return True, f"Resumed “{st['title']}”."
 
     async def stop(self) -> tuple[bool, str]:
+        self.stop_repeating()
         st = await self.state()
         dropped = self.clear()
         if st is None:

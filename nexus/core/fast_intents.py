@@ -26,7 +26,8 @@ _NUM_WORDS = {"a": 1, "an": 1, "one": 1, "two": 2, "three": 3, "four": 4, "five"
               "nine": 9, "ten": 10, "eleven": 11, "twelve": 12, "fifteen": 15, "twenty": 20, "thirty": 30,
               "forty": 40, "forty-five": 45, "fifty": 50, "sixty": 60, "ninety": 90, "half an": 0.5, "half a": 0.5}
 _UNIT = r"(?:h|hr|hrs|hours?|m|min|mins|minutes?|s|sec|secs|seconds?)"
-_DUR = re.compile(rf"(\d+(?:\.\d+)?|{'|'.join(sorted(map(re.escape, _NUM_WORDS), key=len, reverse=True))})[\s-]*({_UNIT})\b", re.I)
+# a word number needs a space before its unit, so "I am" isn't "a m" (one minute)
+_DUR = re.compile(rf"(\d+(?:\.\d+)?[\s-]*|\b(?:{'|'.join(sorted(map(re.escape, _NUM_WORDS), key=len, reverse=True))})[\s-]+)({_UNIT})\b", re.I)
 _FILLER = {"set", "start", "make", "me", "a", "an", "the", "for", "of", "please", "can", "you", "could", "nexus", "timer",
            "countdown", "hey", "put", "on", "up", "quick", "new", "and"}
 
@@ -38,7 +39,7 @@ def _durations(text: str) -> tuple[str, str] | None:
         return None
     parts = []
     for m in found:
-        n = m.group(1).lower()
+        n = m.group(1).strip(" -").lower()
         value = _NUM_WORDS.get(n, None)
         parts.append(f"{value if value is not None else n} {m.group(2)}")
     return " ".join(parts), _DUR.sub(" ", text)
@@ -166,7 +167,9 @@ def _credits(t: str) -> Intent | None:
 
 
 _POLITE = r"^(?:(?:hey |ok |okay )?nexus[, ]+)?(?:(?:can|could|would) you |will you |please |pls |go |just |now )*"
-_PLAY = re.compile(_POLITE + r"(?:play|put on|blast|queue up|throw on)\s+(?:me\s+)?(.+?)[.!?]*$", re.I)
+_PLAY = re.compile(_POLITE + r"(?:play|put on|blast|queue up|throw on)[,:]?\s+(?:me\s+)?(.+?)[.!?]*$", re.I)
+# "on loop" as speech-to-text hears it at the end of a request: "or Noop", "on NUP", "in a loup"
+_MISHEARD_LOOP = re.compile(r"[\s,]+(?:on|or|in|an|and)\s+(?:a\s+)?(?:noop|nup|nupe|loup|loupe|lupe?|lube|loo|lewp|loops)$", re.I)
 _NOT_A_TITLE = re.compile(
     r"^(?:it|that|this|them|again|music|some music|something(?: .*)?|anything|a song|some songs?|songs?|the music|my music|"
     r"my playlist|(?:the )?(?:next|previous|last)(?: .*)?|back|on|pause|resume|along|around|a game|games?)$", re.I)
@@ -184,6 +187,7 @@ def _play(t: str) -> Intent | None:
         return None
     yt = re.search(r"\s+(?:on|from) youtube$", what, re.I)
     what = re.sub(r"\s+(?:on|from) youtube$", "", what, flags=re.I).strip()
+    what = _MISHEARD_LOOP.sub(" on loop", what)
     once = re.search(r"\b(?:just )?once\b|\bno loop\b|\bwithout (?:a )?loop(?:ing)?\b|\bnot looped\b", what, re.I)
     looped = re.search(r"\b(?:on (?:a )?loop|looped|on repeat|(?:an? )?(?:extended|1 hour|one hour) (?:version|loop))\b", what, re.I)
     what = re.sub(r"\b(?:just once|once|no loop|without (?:a )?loop(?:ing)?|not looped|on (?:a )?loop|looped|on repeat|"

@@ -261,7 +261,17 @@ _LOOPY = re.compile(r"\b(loop(?:ed)?|extended|1\s*hour|one hour|\d+\s*hours?|\d+
 _OFFICIAL = re.compile(r"\b(official|audio|ost|soundtrack|music video|topic)\b", re.I)
 _UNWANTED = ("reaction", "reacts", "cover", "remix", "nightcore", "slowed", "sped up", "speed up", "reverb", "8d",
              "tutorial", "piano", "karaoke", "instrumental", "live", "meme", "but ", "kid", "parody", "lesson",
-             "guitar", "drum", "bass boosted", "shorts", "ringtone", "explained", "analysis", "ranking")
+             "guitar", "drum", "bass boosted", "shorts", "ringtone", "explained", "analysis", "ranking", "best part")
+# "1 Hour", "10 hours", "15 Min" in a title: how long the upload says it is
+_CLAIMED = re.compile(r"\b(\d+|one|ten)\s*(hours?|hrs?|h|min(?:ute)?s?)\b", re.I)
+
+
+def _claimed_seconds(title: str) -> int:
+    m = _CLAIMED.search(title)
+    if not m:
+        return 0
+    n = {"one": 1, "ten": 10}.get(m.group(1).lower()) or int(m.group(1))
+    return n * (60 if m.group(2).lower().startswith("m") else 3600)
 _STOP = {"the", "a", "an", "by", "of", "song", "music", "on", "youtube", "play", "to", "and", "&", "ft", "feat"}
 
 
@@ -286,6 +296,9 @@ def score(video: Video, want: str, *, loop: bool, music: bool = True, rank: int 
             if bad in title and bad.strip() not in want.casefold():
                 sc -= 4
         is_loop = bool(_LOOPY.search(title)) or (video.seconds or 0) >= 20 * 60
+        claimed = _claimed_seconds(video.title)
+        if claimed and video.seconds and video.seconds < 0.8 * claimed:
+            sc -= 3  # "1 Hour" on a 27-minute upload: usually a medley of other songs, not this one looped
         if loop:
             sc += 4 if is_loop else 0
             if video.seconds and video.seconds > 4 * 3600:
