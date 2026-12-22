@@ -9,4 +9,9 @@ def isolated_xdg(tmp_path, monkeypatch):
     for name in list(__import__("os").environ):
         if name.startswith("NEXUS__"):
             monkeypatch.delenv(name)
+    # nor reach (or start) the user's real mpv song: its control socket lives in the runtime dir
+    from nexus.companion import mpv
+
+    monkeypatch.setattr(mpv, "socket_path", lambda: tmp_path / "mpv.sock")
+    monkeypatch.setattr(mpv, "available", lambda: False)
     return tmp_path
