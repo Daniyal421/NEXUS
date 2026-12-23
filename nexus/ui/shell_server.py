@@ -138,6 +138,7 @@ STEP_LABELS: dict[str, str] = {
     "wifi_networks": "Scanning Wi-Fi",
     "wifi_connect": "Switching Wi-Fi",
     "lock_screen": "Locking the screen",
+    "sync_boot_theme": "Syncing the boot menu and login screen",
     "power_action": "Power: {0}",
     "phone": "Phone: {0}",
     "smart_home": "Smart home",

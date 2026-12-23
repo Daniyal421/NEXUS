@@ -65,3 +65,15 @@ def test_lock_my_computer_even_when_misheard():
     for other in ("knock knock", "who is knocking on my door", "lock in", "look at my computer screen and tell me"):
         hit = F.parse(other)
         assert hit is None or hit.tool != "lock_screen", other
+
+
+def test_sync_boot_theme_phrases():
+    from nexus.core import fast_intents as F
+
+    for said in ("sync my login screen", "Nexus, update the boot menu and login screen.", "match the grub theme to my wallpaper",
+                 "can you recolor the login screen", "refresh the sddm theme please", "sync the boot menu with my new wallpaper"):
+        hit = F.parse(said)
+        assert hit is not None and hit.tool == "sync_boot_theme", said
+    for other in ("update my system", "sync my files", "what does the login screen look like", "lock the screen"):
+        hit = F.parse(other)
+        assert hit is None or hit.tool != "sync_boot_theme", other

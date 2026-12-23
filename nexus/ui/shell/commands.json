@@ -858,6 +858,14 @@
      "asks": ""
     },
     {
+     "say": "sync my login screen  /  match the boot menu to my wallpaper",
+     "does": "Re-colours GRUB and SDDM (Nimbus) to the current wallpaper.",
+     "tools": [
+      "sync_boot_theme"
+     ],
+     "asks": "You type your password in the terminal it opens"
+    },
+    {
      "say": "suspend  /  restart  /  shut down",
      "does": "Power actions.",
      "tools": [

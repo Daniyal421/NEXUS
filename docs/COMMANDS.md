@@ -178,6 +178,7 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 | what's connected over Bluetooth?  /  turn Bluetooth off | Lists devices or switches the radio. |
 | what Wi-Fi networks are around?  /  switch to 2ND FLOOR _5G | Lists networks; joins saved ones. *Asks: Asks before switching networks.* |
 | lock the screen | Needs hyprlock, swaylock or gtklock. |
+| sync my login screen  /  match the boot menu to my wallpaper | Re-colours GRUB and SDDM (Nimbus) to the current wallpaper. *You type your password in the terminal it opens.* |
 | suspend  /  restart  /  shut down | Power actions. *Asks: Always asks.* |
 | ring my phone  /  send this to my phone  /  text Mum I'm late | Your phone over KDE Connect (pair it in the KDE Connect app first). “This” = your clipboard. *Asks: Asks for sharing and texts.* |
 | read my last text  /  is my phone charging? | Messages your phone mirrors to the laptop, and its battery. |

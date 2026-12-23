@@ -247,6 +247,33 @@ class LockScreen(Tool):
         return ToolResult.success("Screen locked")
 
 
+# ── boot menu + login screen (Nimbus, from the hyprland-ecosystem repo) ──
+NIMBUS_SYNC = Path.home() / ".local/share/nimbus-boot/sync.sh"
+
+
+class SyncBootTheme(Tool):
+    name = "sync_boot_theme"
+    description = ("Re-colour the GRUB boot menu and the SDDM login screen to match the current wallpaper. "
+                   "Opens a terminal where the user types their sudo password.")
+    category = "system"
+    risk = RiskLevel.REVERSIBLE
+
+    def available(self, services):
+        if not NIMBUS_SYNC.is_file():
+            return False, "the Nimbus boot theme isn't installed (~/.local/share/nimbus-boot)"
+        if not shutil.which("kitty"):
+            return False, "needs the kitty terminal"
+        return True, ""
+
+    def describe(self, args):
+        return "sync the boot menu and login screen to your wallpaper"
+
+    async def run(self, args, ctx):
+        process.spawn_detached([str(NIMBUS_SYNC)])
+        return ToolResult.success("Opened a terminal to re-colour the boot menu and login screen; "
+                                  "the user types their password there and gets a notification when it's done")
+
+
 class PowerAction(Tool):
     name = "power_action"
     description = "Suspend, hibernate, reboot or shut down the computer. Always confirmed with the user."

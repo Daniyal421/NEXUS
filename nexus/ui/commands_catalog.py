@@ -197,6 +197,7 @@ CATALOG: list[dict] = [
             ("what's connected over Bluetooth?  /  turn Bluetooth off", "Lists devices or switches the radio.", ["bluetooth_devices", "bluetooth_power"], ""),
             ("what Wi-Fi networks are around?  /  switch to 2ND FLOOR _5G", "Lists networks; joins saved ones.", ["wifi_networks", "wifi_connect"], "Asks before switching networks"),
             ("lock the screen", "Needs hyprlock, swaylock or gtklock.", ["lock_screen"], ""),
+            ("sync my login screen  /  match the boot menu to my wallpaper", "Re-colours GRUB and SDDM (Nimbus) to the current wallpaper.", ["sync_boot_theme"], "You type your password in the terminal it opens"),
             ("suspend  /  restart  /  shut down", "Power actions.", ["power_action"], "Always asks"),
             ("ring my phone  /  send this to my phone  /  text Mum I'm late", "Your phone over KDE Connect (pair it in the KDE Connect app first). “This” = your clipboard.", ["phone"], "Asks for sharing and texts"),
             ("read my last text  /  is my phone charging?", "Messages your phone mirrors to the laptop, and its battery.", ["phone_messages", "phone_status"], ""),
