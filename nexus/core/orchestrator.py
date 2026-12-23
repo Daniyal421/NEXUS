@@ -41,7 +41,9 @@ _ACTION_CLAIM = re.compile(
     r"\bi(?:'ve| have)? (?:got|put|lined) (?:\w+ ){0,5}(?:queued|playing|lined up|on)\b|"
     r"\b(?:queued|lined) up\b|\b(?:now playing|is playing|are playing)\b|"
     r"\b(?:script|file|app|program|code|folder|project)(?:'s| is| has been)? (?:made|ready|written|created|done|set up|finished)\b|"
-    r"^done[.!]|it(?:'s| is) (?:now )?(?:open|closed|running|created|deleted))",
+    r"^done[.!]|it(?:'s| is) (?:now )?(?:open|closed|running|created|deleted)|"
+    r"\bi(?:'ve| have)? (?:stopped|paused|halted|silenced|resumed|skipped)\b|"
+    r"\b(?:playback|music|song|track|playlist|loop|soundtrack|audio|it)(?:'s| is| has been| was)? (?:now )?(?:stopped|paused|halted|silenced|silent|resumed)\b)",
     re.IGNORECASE,
 )
 

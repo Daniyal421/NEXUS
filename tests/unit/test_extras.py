@@ -81,6 +81,11 @@ def test_songs_dont_match_games(tmp_path, monkeypatch):
     ("play something like this", "music", {"action": "similar"}),
     ("pause the music", "music", {"action": "pause"}),
     ("stop the music", "music", {"action": "stop"}),
+    ("stop playing", "music", {"action": "stop"}),
+    ("its still playing stop playing it", "music", {"action": "stop"}),
+    ("turn the music off", "music", {"action": "stop"}),
+    ("pause it", "music", {"action": "pause"}),
+    ("keep playing", "music", {"action": "resume"}),
     ("what's in the queue", "music", {"action": "show_queue"}),
     ("what song is this?", "now_playing", {}),
     ("queue megalovania", "queue_song", {"song": "megalovania"}),
@@ -99,13 +104,23 @@ def test_new_phrases(text, tool, args):
     assert hit is not None and hit.tool == tool and hit.args == args
 
 
+def test_made_up_playback_claims_are_caught():
+    from nexus.core.orchestrator import _ACTION_CLAIM
+    for claim in ["Playback stopped, Sir.", "The playlist is paused, Sir.", "The audio is now silent, as requested.",
+                  "I've paused it for you."]:
+        assert _ACTION_CLAIM.search(claim), claim
+    for fine in ["It's 11:35 p.m., Sir.", "I can't stop it, Sir."]:
+        assert not _ACTION_CLAIM.search(fine), fine
+
+
 def test_screen_phrases_pick_the_window_or_the_screen():
     assert parse("what's this error?").args["target"] == "active_window"
     assert parse("what's on my screen").args["target"] == "screen"
 
 
 @pytest.mark.parametrize("text", ["add milk to my todo list", "explain this concept", "play it again", "what's the weather",
-                                  "open firefox", "add bad apple"])
+                                  "open firefox", "add bad apple", "don't stop playing", "stop playing games",
+                                  "turn it off", "stop talking"])
 def test_new_parsers_leave_other_things_alone(text):
     hit = parse(text)
     assert hit is None or hit.tool not in {"music", "queue_song", "launch_game", "analyse_screen", "phone"}

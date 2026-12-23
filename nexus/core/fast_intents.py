@@ -332,6 +332,16 @@ def _music(t: str) -> Intent | None:
         return Intent("music", {"action": "resume"})
     if re.fullmatch(rf"(?:stop|kill|turn off) {_MUSIC_WORDS}", low):
         return Intent("music", {"action": "stop"})
+    # Looser wording, as people actually say it: "stop playing", "it's still playing, stop playing it",
+    # "turn the music off", "pause it" (but never "don't stop playing").
+    if len(low) <= 70 and not re.search(r"\b(?:don'?t|do not|never|no need to)\b", low):
+        if re.search(rf"\b(?:stop|kill|end|cut|shut off) (?:playing(?: (?:it|that|this|the music|music|the song|that song|this song))?(?: now| please)?$|{_MUSIC_WORDS}\b)"
+                     rf"|\bturn {_MUSIC_WORDS} off\b|\bshut {_MUSIC_WORDS} off\b", low):
+            return Intent("music", {"action": "stop"})
+        if re.fullmatch(rf"pause(?: (?:it|that|this|playing|playback|for a (?:sec|second|bit|moment)))?|pause the (?:music|song|video|playback)", low):
+            return Intent("music", {"action": "pause"})
+        if re.fullmatch(r"(?:resume|unpause)(?: (?:it|that|playing|playback|the music|the song))?|(?:keep|continue) playing", low):
+            return Intent("music", {"action": "resume"})
     if re.fullmatch(r"(?:what(?:'s| is) (?:in |on )?(?:the |my )?queue|show (?:me )?(?:the |my )?queue|what(?:'s| is| comes) (?:up )?next)", low):
         return Intent("music", {"action": "show_queue"})
     if re.fullmatch(r"(?:clear|empty) (?:the |my )?queue", low):
