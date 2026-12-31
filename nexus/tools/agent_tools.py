@@ -129,3 +129,72 @@ class ScheduleAgent(Tool):
         except (ValueError, RuntimeError) as exc:
             return ToolResult.failure(str(exc))
         return ToolResult.success(f"Scheduled ({sch.id}): {sch.describe()}. It's on the Agent page, where you can remove it.")
+
+
+class Skills(Tool):
+    name = "skills"
+    description = ("Agent skills (reusable how-tos in SKILL.md format): 'save' the last successful agent run as a skill "
+                   "(name it), 'list', 'run' one by name (starts an agent with its steps), 'delete', or 'import' a "
+                   "SKILL.md file or folder the user points to (they approve it after seeing it).")
+    category = "planning"
+    risk = RiskLevel.REVERSIBLE
+    keywords = ("skill", "skills")
+
+    class Args(ToolArgs):
+        action: Literal["list", "save", "run", "delete", "import"] = "list"
+        name: str = Field("", max_length=64)
+        path: str = Field("", max_length=400, description="import: the SKILL.md file or its folder")
+        goal: str = Field("", max_length=600, description="run: extra details for this run")
+
+    def available(self, s):
+        return (_engine(s) is not None, "agent mode isn't running")
+
+    def assess(self, args, s):
+        if args.action == "import":
+            s.policy.guard.resolve(args.path)
+            return Assessment(RiskLevel.SENSITIVE, "adds an outside skill the agent's planner will read")
+        if args.action == "delete":
+            return Assessment(RiskLevel.SENSITIVE, "deletes a saved skill")
+        return Assessment(RiskLevel.REVERSIBLE if args.action != "list" else RiskLevel.READ_ONLY, f"skills: {args.action}")
+
+    def preview(self, args, s):
+        if args.action != "import":
+            return ""
+        from pathlib import Path
+
+        p = s.policy.guard.resolve(args.path)
+        p = p / "SKILL.md" if p.is_dir() else p
+        try:
+            return p.read_text(encoding="utf-8", errors="replace")[:4000]
+        except OSError:
+            return ""
+
+    async def run(self, args, ctx):
+        eng = _engine(ctx.services)
+        store = eng.skills
+        if args.action == "list":
+            items = store.all()
+            return ToolResult.success("; ".join(f"{k.name} ({k.source}): {k.description}" for k in items) or "No skills saved yet")
+        if args.action == "save":
+            run = next((r for r in eng.list() if r.state == "done"), None)
+            if run is None:
+                return ToolResult.failure("no successful agent run to save yet")
+            sk = store.learn(args.name or run.goal[:40], run.goal, [st.text for st in run.steps])
+            return ToolResult.success(f"Saved skill “{sk.name}” ({len(run.steps)} steps)")
+        if args.action == "delete":
+            return ToolResult.success("Deleted") if store.delete(args.name) else ToolResult.failure(f"no skill called {args.name!r}")
+        if args.action == "import":
+            try:
+                sk = store.import_file(ctx.services.policy.guard.resolve(args.path))
+            except (OSError, ValueError) as exc:
+                return ToolResult.failure(f"couldn't import it: {exc}")
+            return ToolResult.success(f"Imported skill “{sk.name}”: {sk.description} (only its text is used; no scripts run)")
+        sk = store.get(args.name) or store.match(args.name, 1)
+        if sk is None:
+            return ToolResult.failure(f"no skill called {args.name!r}")
+        goal = sk.description + (f". {args.goal}" if args.goal else "")
+        try:
+            run = await eng.start(goal, source=f"skill:{sk.name}", skill_hint=f"Skill “{sk.name}”: {sk.description}\n{sk.body}")
+        except RuntimeError as exc:
+            return ToolResult.failure(str(exc))
+        return ToolResult.success(f"Running skill “{sk.name}” as agent run {run.id}")

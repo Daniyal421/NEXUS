@@ -218,6 +218,7 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 | give your voice a radio effect  /  use the jarvis effect  /  no voice effect | An effect on NEXUS's voice for the current mode: radio, reverb, jarvis or helmet. |
 | work on this in the background: research budget mechanical keyboards and save a comparison to my notes | Agent mode: plans the goal and works through it with tools while you carry on; plan, live steps and the action log are on the Agent page. |
 | every weekday at 9, have the agent check the news and save a summary to my notes | Scheduled agent goals (once, daily, weekdays, weekly, hourly). Always asks first; listed on the Agent page with a remove button. *asks.* |
+| save that as a skill called invoice check  /  run the invoice check skill  /  import the skill in ~/skills/pdf | Reusable agent skills (SKILL.md): save a successful run, run one, or import one (you see it first; only its text is used). |
 | how is the agent doing?  /  pause the agent  /  stop that task | Checks, pauses, resumes or stops agent runs. |
 | compare these three laptops in a table  /  chart my week  /  quiz me on capitals | Shows a table, a bar or line chart, or a quiz you can retry, in the panel's chat. |
 | work out the compound interest on 5000 at 4% for 10 years with python | Runs a Python script in a sandbox with no internet and no access to your files; files it makes go to ~/Documents/NEXUS/python. |

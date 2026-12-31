@@ -1113,6 +1113,14 @@
      "asks": "asks"
     },
     {
+     "say": "save that as a skill called invoice check  /  run the invoice check skill  /  import the skill in ~/skills/pdf",
+     "does": "Reusable agent skills (SKILL.md): save a successful run, run one, or import one (you see it first; only its text is used).",
+     "tools": [
+      "skills"
+     ],
+     "asks": ""
+    },
+    {
      "say": "how is the agent doing?  /  pause the agent  /  stop that task",
      "does": "Checks, pauses, resumes or stops agent runs.",
      "tools": [
