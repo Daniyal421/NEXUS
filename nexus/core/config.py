@@ -267,6 +267,10 @@ class ProactiveConfig:
     message_apps: list[str] = field(default_factory=lambda: [
         "discord", "vesktop", "telegram", "whatsapp", "signal", "slack", "element", "thunderbird", "kdeconnect", "teams",
     ])
+    # RSS/Atom feeds whose headlines go in the briefing, e.g. ["https://feeds.bbci.co.uk/news/rss.xml"].
+    # Empty = no news (nothing is fetched).
+    news_feeds: list[str] = field(default_factory=list)
+    news_headlines: int = 5
 
 
 @dataclass(slots=True)

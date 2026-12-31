@@ -45,7 +45,7 @@ CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
                 ".com", ".org", ".net", ".io", ".co", "http", "reddit", "github", "wikipedia", "amazon", "netflix", "spotify",
                 "play ", "song", "music", "article", "read this", "this page", "summarise", "summarize",
                 "queue", "skip", "pause", "resume", "playing", "next song", "like this", "similar"),
-    "companion": ("brief", "briefing", "morning", "my day", "catch me up", "what did i miss", "missed", "weather", "rain",
+    "companion": ("brief", "briefing", "morning", "news", "headline", "headlines", "my day", "catch me up", "what did i miss", "missed", "weather", "rain",
                   "temperature", "forecast", "cold", "hot outside", "umbrella", "calendar", "meeting", "schedule", "agenda",
                   "today", "tomorrow", "notification", "messages", "message", "anyone", "did i do", "worked on", "how long",
                   "tell me when", "let me know when", "when it's done", "when its done", "finishes", "finished", "download",

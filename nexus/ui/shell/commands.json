@@ -71,6 +71,14 @@
      "asks": ""
     },
     {
+     "say": "what's the news?  /  any headlines?",
+     "does": "Headlines from the news feeds you chose (proactive.news_feeds); they're also in the morning briefing.",
+     "tools": [
+      "news_headlines"
+     ],
+     "asks": ""
+    },
+    {
      "say": "what's the weather?  /  will it rain tomorrow?",
      "does": "Open-Meteo forecast for your saved city (no account).",
      "tools": [

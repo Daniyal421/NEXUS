@@ -35,6 +35,7 @@ CATALOG: list[dict] = [
         "icon": "\uf185",
         "items": [
             ("morning  /  brief me  /  catch me up", "Weather, calendar, reminders, unread Gmail, missed notifications, unfinished tasks.", ["daily_briefing"], ""),
+            ("what's the news?  /  any headlines?", "Headlines from the news feeds you chose (proactive.news_feeds); they're also in the morning briefing.", ["news_headlines"], ""),
             ("what's the weather?  /  will it rain tomorrow?", "Open-Meteo forecast for your saved city (no account).", ["get_weather"], "Asks first for a city that isn't your saved one"),
             ("I live in Pune", "Saves your city for weather and briefings.", ["set_location"], ""),
             ("what's on my calendar tomorrow?", "Reads your calendar (set up an iCal link first, see CONFIGURATION.md).", ["get_calendar"], ""),

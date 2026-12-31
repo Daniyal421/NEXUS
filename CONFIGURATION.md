@@ -185,6 +185,7 @@ quiet hours and "be quiet for an hour", but never through mute.
 | `small_talk_hours` | `10:00-23:00` | When small talk is allowed; may wrap midnight, e.g. `09:00-02:00` |
 | `announce_messages`, `announce_message_text` | `true`, `false` | Say who messaged you in a chat app (not while you're looking at that app). The text itself only if you turn it on |
 | `message_apps` | Discord, Vesktop, Telegram, WhatsApp, Signal, Slack, Element, Thunderbird, KDE Connect, Teams | Which notifications count as messages |
+| `news_feeds`, `news_headlines` | `[]`, 5 | RSS/Atom feeds whose headlines go in the briefing and answer "what's the news?". Only these feeds are fetched, at most every 30 min |
 
 ## companion
 | Key | Default | Effect |
