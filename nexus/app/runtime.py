@@ -176,6 +176,12 @@ class NexusRuntime:
             except Exception:
                 log.exception("MCP servers failed to start")
 
+        if s.config.companion.discord_client_id.strip().isdigit():
+            from nexus.companion.discord_presence import DiscordPresence
+
+            s.extras["discord"] = DiscordPresence(s, s.config.companion.discord_client_id.strip())
+            await s.extras["discord"].start()
+
         if s.config.general.check_for_updates:
             from nexus.companion.updates import UpdateChecker
 
@@ -287,7 +293,7 @@ class NexusRuntime:
         await s.bus.publish(Event(EventType.APP_STOPPING))
         await self.orchestrator.cancel("shutting down")
         await self.stop_voice()
-        for key in ("proactive", "listener", "activity", "timers", "mic", "updates"):
+        for key in ("proactive", "listener", "activity", "timers", "mic", "updates", "discord"):
             part = s.extras.pop(key, None)
             if part is not None:
                 try:

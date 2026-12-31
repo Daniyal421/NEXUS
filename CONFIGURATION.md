@@ -203,6 +203,7 @@ quiet hours and "be quiet for an hour", but never through mute.
 | `listen_to_notifications`, `notification_memory` | `true`, 200 | Hear desktop notifications for "what did I miss?". Memory only, never written to disk; codes and secrets are hidden |
 | `activity_log`, `activity_retention_days` | `true`, 14 | Which app and window you used when, for "what did I do today?". Local SQLite; private windows and password managers are logged as the app only |
 | `home_assistant_url`, `home_assistant_token_file` | `""`, `~/.config/nexus/hass-token` | Home Assistant. The long-lived token goes in that file (or `NEXUS_HASS_TOKEN`), never in the config |
+| `discord_client_id` | `""` | Discord Rich Presence: "Using NEXUS · Thinking". Off until set. Create a free application at discord.com/developers (its name is what friends see), copy its Application ID here. Only NEXUS's state is shown, never what you said |
 
 ## coding
 | Key | Default | Effect |

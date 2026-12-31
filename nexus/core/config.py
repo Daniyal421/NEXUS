@@ -297,6 +297,9 @@ class CompanionConfig:
     activity_retention_days: int = 14
     home_assistant_url: str = ""  # e.g. http://homeassistant.local:8123 ; token from NEXUS_HASS_TOKEN or the file below
     home_assistant_token_file: str = "~/.config/nexus/hass-token"
+    # Discord Rich Presence ("Using NEXUS · Thinking"; never message text). Off until you paste an
+    # application ID from discord.com/developers (New Application → copy "Application ID").
+    discord_client_id: str = ""
 
 
 @dataclass(slots=True)
