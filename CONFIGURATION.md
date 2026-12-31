@@ -212,6 +212,9 @@ quiet hours and "be quiet for an hour", but never through mute.
 | `local_max_lines` | 400 | Bigger existing files go to Claude Code instead |
 | `claude_enabled` | `true` | Allow handing projects to Claude Code (`code_with_claude`). Always asks first: your request goes to Anthropic and uses your Claude plan |
 | `claude_command`, `terminal` | `claude`, `kitty` | What is launched, in which terminal (`kitty`, `foot`, `alacritty`, `ghostty`, `wezterm`, `konsole`). Claude Code keeps its own permission prompts for every edit and command |
+| `project_commands` | `{}` | Build/test commands you trust per project, e.g. `{"~/code/site" = ["npm test", "npm run build"]}`; they run there without asking. Never applies to sudo, shells or anything destructive |
+
+File edits and new files show a colour diff in the approval card before anything is written.
 
 ## ui
 | Key | Default | Effect |

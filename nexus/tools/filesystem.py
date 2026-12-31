@@ -221,6 +221,9 @@ class CreateFile(Tool):
     def describe(self, args):
         return f"create {args.path} ({len(args.content)} characters)"
 
+    def preview(self, args, s):
+        return unified_diff("", args.content, Path(args.path).name)
+
     async def run(self, args, ctx):
         path = _write_target(ctx.services, args.path)
         if path.exists():
@@ -230,6 +233,13 @@ class CreateFile(Tool):
             f.write(args.content)
         return ToolResult.success(f"Created {path}")
 
+
+
+def unified_diff(old: str, new: str, name: str, context: int = 3) -> str:
+    import difflib
+
+    return "".join(difflib.unified_diff(old.splitlines(keepends=True), new.splitlines(keepends=True),
+                                        f"a/{name}", f"b/{name}", n=context))
 
 class EditFile(Tool):
     name = "edit_file"
@@ -247,6 +257,15 @@ class EditFile(Tool):
 
     def describe(self, args):
         return f"edit {args.path}: replace {args.old_text[:60]!r} → {args.new_text[:60]!r}"
+
+    def preview(self, args, s):
+        path = _write_target(s, args.path)
+        if not path.is_file():
+            return ""
+        text = path.read_text(encoding="utf-8", errors="replace")
+        if text.count(args.old_text) != 1:
+            return ""
+        return unified_diff(text, text.replace(args.old_text, args.new_text, 1), path.name)
 
     async def run(self, args, ctx):
         path = _write_target(ctx.services, args.path)

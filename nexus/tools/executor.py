@@ -95,9 +95,13 @@ class ToolExecutor:
                 s.audit.record(event="denied", tool=call.name, args=arguments, level=int(decision.level), reason="needs approval; no user present")
                 return ToolResult.failure("This action needs the user's approval and none can be requested here.")
             else:
+                try:
+                    preview = tool.preview(args, s)[:6000]
+                except Exception:
+                    preview = ""
                 request = ApprovalRequest(
                     tool=call.name, summary=summary, level=int(decision.level),
-                    reason=decision.reason, arguments=arguments, model_reason=model_reason,
+                    reason=decision.reason, arguments=arguments, model_reason=model_reason, preview=preview,
                 )
                 previous_state = s.state.state
                 await s.state.set_state(AssistantState.AWAITING_APPROVAL, summary)

@@ -93,6 +93,10 @@ class Tool(ABC):
         """
         return assessment
 
+    def preview(self, args: BaseModel, services: "Services") -> str:
+        """What will change, shown in the approval prompt (a unified diff for file edits). "" = none."""
+        return ""
+
     def describe(self, args: BaseModel) -> str:
         """One human-readable line for approval prompts and the task log."""
         fields = args.model_dump(exclude_none=True)

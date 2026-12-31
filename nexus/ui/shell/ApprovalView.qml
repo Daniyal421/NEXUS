@@ -65,6 +65,41 @@ Rectangle {
             font.pixelSize: 11
         }
 
+        // What will change (a diff for file edits), coloured like git
+        Rectangle {
+            visible: view.req && (view.req.preview || "") !== ""
+            width: parent.width
+            height: Math.min(diffCol.implicitHeight + 12, 220)
+            radius: 10
+            color: "#22000000"
+            clip: true
+            Flickable {
+                anchors.fill: parent
+                anchors.margins: 6
+                contentHeight: diffCol.implicitHeight
+                boundsBehavior: Flickable.StopAtBounds
+                Column {
+                    id: diffCol
+                    width: parent.width
+                    Repeater {
+                        model: view.req ? String(view.req.preview || "").split("\n").slice(0, 160) : []
+                        Text {
+                            required property string modelData
+                            width: diffCol.width
+                            text: modelData
+                            wrapMode: Text.WrapAnywhere
+                            font.family: "monospace"
+                            font.pixelSize: 10
+                            color: modelData.startsWith("+++") || modelData.startsWith("---") ? Theme.textTertiary
+                                 : modelData.startsWith("+") ? "#7ee787"
+                                 : modelData.startsWith("-") ? "#ff7b72"
+                                 : modelData.startsWith("@@") ? "#79c0ff" : Theme.textSecondary
+                        }
+                    }
+                }
+            }
+        }
+
         Text {
             text: (view.showDetails ? "Hide details" : "Show details") + "  " + (view.req ? view.req.tool : "")
             color: Theme.textTertiary

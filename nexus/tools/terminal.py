@@ -90,6 +90,19 @@ def classify(argv: list[str]) -> Assessment:
     return Assessment(RiskLevel.SENSITIVE, "modifies state or runs a program")
 
 
+
+def project_approved(argv: list[str], cwd: Path, approved: dict[str, list[str]]) -> bool:
+    """argv starts with one of the commands listed for a project that contains cwd."""
+    for root, commands in (approved or {}).items():
+        base = Path(os.path.expanduser(root)).resolve()
+        if cwd != base and base not in cwd.parents:
+            continue
+        for cmd in commands:
+            want = shlex.split(cmd)
+            if want and argv[: len(want)] == want:
+                return True
+    return False
+
 def parse_command(command: str) -> list[str]:
     """Split into argv; refuse unquoted shell operators and substitutions.
 
@@ -131,8 +144,11 @@ class RunCommand(Tool):
         argv = parse_command(args.command)
         if not shutil.which(argv[0]) and not os.path.isfile(os.path.expanduser(argv[0])):
             raise PermissionDenied(f"program not found: {argv[0]}")
-        s.policy.guard.resolve(args.cwd)
-        return classify(argv)
+        cwd = s.policy.guard.resolve(args.cwd)
+        verdict = classify(argv)
+        if verdict.level == RiskLevel.SENSITIVE and project_approved(argv, cwd, s.config.coding.project_commands):
+            return Assessment(RiskLevel.REVERSIBLE, "a build/test command you approved for this project")
+        return verdict
 
     def describe(self, args):
         return f"$ {args.command}   (in {args.cwd})"

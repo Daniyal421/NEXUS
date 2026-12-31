@@ -312,6 +312,9 @@ class CodingConfig:
     claude_enabled: bool = True
     claude_command: str = "claude"
     terminal: str = "kitty"
+    # Build/test commands you trust per project; they run without asking there (never sudo,
+    # shells or anything the policy calls destructive). {"~/code/site" = ["npm test", "npm run build"]}
+    project_commands: dict[str, list[str]] = field(default_factory=dict)
 
 
 @dataclass(slots=True)

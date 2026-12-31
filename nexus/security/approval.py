@@ -28,6 +28,7 @@ class ApprovalRequest:
     reason: str
     arguments: dict[str, Any]
     model_reason: str = ""
+    preview: str = ""  # e.g. a diff of the change
     id: str = field(default_factory=lambda: uuid4().hex[:12])
     created: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
@@ -40,6 +41,7 @@ class ApprovalRequest:
             "reason": self.reason,
             "arguments": self.arguments,
             "model_reason": self.model_reason,
+            "preview": self.preview,
         }
 
 
