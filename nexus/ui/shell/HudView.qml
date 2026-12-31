@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Shapes
+import QtQuick.Effects
 
 // The fullscreen HUD. Left: system and the conversation. Centre: the core, what NEXUS is doing,
 // timers and controls. Right: agents, memory, phone, commands, activity and settings.
@@ -42,16 +43,55 @@ Item {
                                            speaking: "Speaking", approval: "Needs your approval",
                                            error: "Something went wrong", offline: "Not running" })[reactor.st]
 
-    // ── backdrop: dark glass with a faint light behind the core ─────────────
-    Rectangle { anchors.fill: parent; color: Theme.hudBg }
-    Shape {
+    // ── backdrop: the wallpaper, frosted ────────────────────────────────────
+    Item {
+        id: scene                                // what the glass refracts; drawn only through `frost`
+        anchors.fill: parent
+        visible: false
+        Rectangle { anchors.fill: parent; color: "#0b0c10" }
+        Rectangle {                              // without a wallpaper: soft colour to frost
+            visible: wall.status !== Image.Ready
+            x: parent.width * 0.1; y: parent.height * 0.15
+            width: parent.width * 0.45; height: width; radius: width / 2
+            color: Theme.alpha(Theme.accent, 0.5)
+        }
+        Rectangle {
+            visible: wall.status !== Image.Ready
+            x: parent.width * 0.55; y: parent.height * 0.4
+            width: parent.width * 0.4; height: width; radius: width / 2
+            color: Theme.alpha(Qt.darker(Theme.accent, 1.8), 0.6)
+        }
+        Image {
+            id: wall
+            anchors.fill: parent
+            source: Theme.wallpaper
+            sourceSize: Qt.size(hud.width / 2, hud.height / 2)   // it's blurred anyway
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            cache: false
+        }
+    }
+    MultiEffect {
+        id: frost
+        anchors.fill: parent
+        source: scene
+        autoPaddingEnabled: false
+        blurEnabled: true
+        blur: 1
+        blurMax: 64
+        blurMultiplier: 0.6
+        saturation: 0.35
+        brightness: -0.05
+    }
+    Rectangle { anchors.fill: parent; color: Qt.rgba(0.02, 0.02, 0.04, 0.42) }   // dim it so text reads
+    Shape {                                      // the core's light on the glass behind it
         anchors.fill: parent
         ShapePath {
             strokeColor: "transparent"
             fillGradient: RadialGradient {
-                centerX: hud.width / 2; centerY: centre.y + reactor.y + reactor.height / 2; centerRadius: hud.height * 0.6
+                centerX: hud.width / 2; centerY: centre.y + reactor.y + reactor.height / 2; centerRadius: hud.height * 0.45
                 focalX: centerX; focalY: centerY
-                GradientStop { position: 0; color: Theme.alpha(reactor.tint, 0.07) }
+                GradientStop { position: 0; color: Theme.alpha(reactor.tint, 0.16) }
                 GradientStop { position: 1; color: "transparent" }
             }
             startX: 0; startY: 0
@@ -137,56 +177,71 @@ Item {
         opacity: hud.boot
 
         HudFrame {
+            backdrop: frost
             title: "System"
             tag: hud.uptime(hud.sys.uptime_s) ? "up " + hud.uptime(hud.sys.uptime_s) : ""
             Layout.fillWidth: true
-            Layout.preferredHeight: headerH + 8 + 4 * 52 + 4 * 8 + 24 + 16
+            Layout.preferredHeight: headerH + 8 + 116 + 14 + 30 + 18
             Column {
                 anchors.fill: parent
-                spacing: 8
-                Meter {
+                spacing: 14
+                Row {
+                    id: rings
                     width: parent.width
-                    label: "Processor"
-                    value: (hud.sys.cpu || 0) / 100
-                    text: hud.sys.cpu !== undefined && hud.sys.cpu !== null ? Math.round(hud.sys.cpu) + "%" : "–"
-                    detail: [hud.sys.temp ? Math.round(hud.sys.temp) + " °C" : "", hud.sys.load !== undefined ? "load " + hud.sys.load : ""].filter(x => x).join("  ·  ")
+                    readonly property real cell: width / 4
+                    Ring {
+                        width: rings.cell
+                        size: Math.min(76, rings.cell - 12)
+                        label: "Processor"
+                        value: (hud.sys.cpu || 0) / 100
+                        text: hud.sys.cpu !== undefined && hud.sys.cpu !== null ? Math.round(hud.sys.cpu) + "%" : "–"
+                        detail: hud.sys.temp ? Math.round(hud.sys.temp) + " °C" : ""
+                    }
+                    Ring {
+                        readonly property var mem: hud.sys.mem || null
+                        width: rings.cell
+                        size: Math.min(76, rings.cell - 12)
+                        label: "Memory"
+                        value: mem ? mem.pct / 100 : 0
+                        text: mem ? Math.round(mem.pct) + "%" : "–"
+                        detail: mem ? mem.used_gb + " / " + mem.total_gb + " GB" : ""
+                    }
+                    Ring {
+                        readonly property var gpu: hud.sys.gpu || null
+                        width: rings.cell
+                        size: Math.min(76, rings.cell - 12)
+                        label: "Graphics"
+                        value: gpu && !gpu.asleep ? gpu.pct / 100 : -1
+                        text: !gpu ? "–" : gpu.asleep ? "Off" : Math.round(gpu.pct) + "%"
+                        detail: gpu && !gpu.asleep ? gpu.vram_gb + " / " + gpu.vram_total_gb + " GB" : gpu ? "asleep" : ""
+                    }
+                    Ring {
+                        readonly property var bat: hud.sys.bat || null
+                        width: rings.cell
+                        size: Math.min(76, rings.cell - 12)
+                        label: "Battery"
+                        value: bat ? bat.pct / 100 : -1
+                        tint: !bat ? Theme.accent : bat.pct <= 15 ? Theme.red : bat.pct <= 30 ? Theme.amber : Theme.green
+                        text: bat ? bat.pct + "%" : "AC"
+                        detail: bat ? (bat.charging ? "charging" : bat.watts ? bat.watts + " W" : "on battery") : "plugged in"
+                    }
                 }
-                Meter {
-                    readonly property var mem: hud.sys.mem || null
-                    width: parent.width
-                    label: "Memory"
-                    value: mem ? mem.pct / 100 : 0
-                    text: mem ? Math.round(mem.pct) + "%" : "–"
-                    detail: mem ? mem.used_gb + " of " + mem.total_gb + " GB" : ""
-                }
-                Meter {
-                    readonly property var gpu: hud.sys.gpu || null
-                    width: parent.width
-                    label: "Graphics"
-                    value: gpu && !gpu.asleep ? gpu.pct / 100 : 0
-                    text: !gpu ? "–" : gpu.asleep ? "Asleep" : Math.round(gpu.pct) + "%"
-                    detail: gpu && !gpu.asleep ? gpu.vram_gb + " of " + gpu.vram_total_gb + " GB" + (gpu.temp ? "  ·  " + Math.round(gpu.temp) + " °C" : "")
-                          : gpu ? "powered down to save battery" : ""
-                }
-                Meter {
-                    readonly property var bat: hud.sys.bat || null
-                    width: parent.width
-                    label: "Battery"
-                    value: bat ? bat.pct / 100 : -1
-                    tint: !bat ? Theme.accent : bat.pct <= 15 ? Theme.red : bat.pct <= 30 ? Theme.amber : Theme.green
-                    text: bat ? bat.pct + "%" : "On power"
-                    detail: bat ? (bat.charging ? "charging" : "on battery") + (bat.watts ? "  ·  " + bat.watts + " W" : "") : ""
-                }
-                Item {
-                    width: parent.width; height: 24
+                Rectangle {                      // network, in a small glass pill
+                    width: parent.width; height: 30
+                    radius: 15
+                    color: Qt.rgba(1, 1, 1, 0.05)
+                    border.width: 1
+                    border.color: Qt.rgba(1, 1, 1, 0.08)
                     Text {
-                        anchors.left: parent.left; anchors.bottom: parent.bottom
+                        anchors.left: parent.left; anchors.leftMargin: 14
+                        anchors.verticalCenter: parent.verticalCenter
                         text: "Network"
-                        color: Theme.textSecondary
+                        color: Qt.rgba(1, 1, 1, 0.6)
                         font.family: Theme.font; font.pixelSize: 12
                     }
                     Text {
-                        anchors.right: parent.right; anchors.bottom: parent.bottom
+                        anchors.right: parent.right; anchors.rightMargin: 14
+                        anchors.verticalCenter: parent.verticalCenter
                         text: hud.sys.net ? "↓ " + hud.rate(hud.sys.net.down_kbs) + "    ↑ " + hud.rate(hud.sys.net.up_kbs) : "–"
                         color: Theme.textPrimary
                         font.family: Theme.font; font.pixelSize: 12
@@ -197,6 +252,7 @@ Item {
         }
 
         HudFrame {
+            backdrop: frost
             title: "Conversation"
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -211,6 +267,7 @@ Item {
     // ── right: panels ──────────────────────────────────────────────────────
     HudFrame {
         id: rightCol
+        backdrop: frost
         x: hud.width - hud.m - width
         y: leftCol.y
         width: hud.colW
@@ -223,9 +280,11 @@ Item {
             spacing: 12
             Rectangle {                          // a segmented control
                 Layout.fillWidth: true
-                Layout.preferredHeight: 32
-                radius: Theme.rS + 2
-                color: Theme.alpha(Theme.textPrimary, 0.05)
+                Layout.preferredHeight: 34
+                radius: height / 2
+                color: Qt.rgba(1, 1, 1, 0.06)
+                border.width: 1
+                border.color: Qt.rgba(1, 1, 1, 0.08)
                 Row {
                     id: seg
                     anchors.fill: parent
@@ -238,8 +297,10 @@ Item {
                             readonly property bool current: hud.page === index
                             width: seg.width / hud.tabs.length
                             height: seg.height
-                            radius: Theme.rS
-                            color: current ? Theme.alpha(Theme.textPrimary, 0.12) : tabMouse.containsMouse ? Theme.alpha(Theme.textPrimary, 0.05) : "transparent"
+                            radius: height / 2
+                            color: current ? Qt.rgba(1, 1, 1, 0.16) : tabMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.06) : "transparent"
+                            border.width: current ? 1 : 0
+                            border.color: Qt.rgba(1, 1, 1, 0.22)
                             Text {
                                 anchors.centerIn: parent
                                 width: parent.width - 4
@@ -337,7 +398,9 @@ Item {
                         width: timerRow.implicitWidth + 24
                         height: 30
                         radius: 15
-                        color: Theme.alpha(Theme.textPrimary, 0.06)
+                        color: Qt.rgba(1, 1, 1, 0.08)
+                        border.width: 1
+                        border.color: Qt.rgba(1, 1, 1, 0.14)
                         Row {
                             id: timerRow
                             anchors.centerIn: parent
@@ -384,15 +447,11 @@ Item {
 
     // ── approval: over the core ────────────────────────────────────────────
     readonly property Item approvalCard: approvalFrame
-    Rectangle {                                  // solid backing so the core doesn't show through
-        visible: approvalFrame.visible
-        x: approvalFrame.x; y: approvalFrame.y; width: approvalFrame.width; height: approvalFrame.height
-        radius: Theme.rL
-        color: "#f5101114"
-        z: 9
-    }
     HudFrame {
         id: approvalFrame
+        backdrop: frost
+        tint: 0.08
+        smoke: 0.72
         visible: Backend.approval !== null
         title: "Approval needed"
         line: Theme.alpha(Theme.amber, 0.45)
@@ -413,9 +472,9 @@ Item {
         width: Math.min(620, toastText.implicitWidth + 36)
         height: toastText.implicitHeight + 20
         radius: height / 2
-        color: "#f2161719"
+        color: Qt.rgba(0.14, 0.14, 0.16, 0.85)
         border.width: 1
-        border.color: Backend.toastKind === "error" ? Theme.alpha(Theme.red, 0.5) : Theme.alpha(Theme.textPrimary, 0.08)
+        border.color: Backend.toastKind === "error" ? Theme.alpha(Theme.red, 0.5) : Qt.rgba(1, 1, 1, 0.16)
         z: 11
         Text {
             id: toastText
@@ -428,30 +487,50 @@ Item {
         }
     }
 
-    component CircleButton: Rectangle {
+    component CircleButton: Item {
         id: btn
         property string icon: ""
         property string tip: ""
         property bool lit: false
         property bool danger: false
         signal clicked()
-        readonly property color c: danger ? Theme.red : Theme.textPrimary
-        width: 40; height: 40; radius: 20
-        color: mouse.pressed ? Theme.alpha(c, 0.2) : mouse.containsMouse ? Theme.alpha(c, 0.12)
-             : lit ? Theme.alpha(Theme.accent, 0.18) : Theme.alpha(c, 0.06)
+        width: 44; height: 44
+        scale: mouse.pressed ? 0.94 : 1
+        Behavior on scale { NumberAnimation { duration: 90 } }
+        Rectangle {
+            anchors.fill: parent
+            radius: width / 2
+            gradient: Gradient {
+                GradientStop { position: 0; color: btn.lit ? Theme.alpha(Theme.accent, 0.42) : btn.danger ? Theme.alpha(Theme.red, 0.3) : Qt.rgba(1, 1, 1, mouse.containsMouse ? 0.2 : 0.13) }
+                GradientStop { position: 1; color: btn.lit ? Theme.alpha(Theme.accent, 0.2) : btn.danger ? Theme.alpha(Theme.red, 0.14) : Qt.rgba(1, 1, 1, mouse.containsMouse ? 0.09 : 0.04) }
+            }
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.22)
+        }
+        Rectangle {                              // top sheen
+            x: parent.width * 0.22; y: 2
+            width: parent.width * 0.56; height: parent.height * 0.36
+            radius: height / 2
+            gradient: Gradient {
+                GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0.3) }
+                GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 0) }
+            }
+        }
         Text {
             anchors.centerIn: parent
             text: btn.icon
-            color: btn.danger ? Theme.red : btn.lit ? Theme.accent : Theme.textPrimary
-            font.family: Theme.mono; font.pixelSize: 15
+            color: btn.danger ? Theme.redSoft : Theme.textPrimary
+            font.family: Theme.mono; font.pixelSize: 16
         }
         Rectangle {                              // tooltip
             visible: mouse.containsMouse && btn.tip !== ""
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: parent.bottom
             anchors.topMargin: 8
-            width: tipText.implicitWidth + 16; height: 24; radius: 6
-            color: "#f2202124"
+            width: tipText.implicitWidth + 18; height: 26; radius: 13
+            color: Qt.rgba(0.12, 0.12, 0.14, 0.92)
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.12)
             z: 20
             Text { id: tipText; anchors.centerIn: parent; text: btn.tip; color: Theme.textPrimary; font.family: Theme.font; font.pixelSize: 11 }
         }

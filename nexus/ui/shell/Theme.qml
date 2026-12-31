@@ -13,6 +13,7 @@ Singleton {
     // ── adaptive palette ──
     readonly property bool adaptive: Backend.adaptiveColors && pal.ok === true
     property var pal: ({ ok: false })
+    readonly property string wallpaper: pal.path ? "file://" + pal.path : ""   // the HUD frosts it
     readonly property string _script: Qt.resolvedUrl("palette.py").toString().replace("file://", "")
     Process {
         id: probe
@@ -22,7 +23,7 @@ Singleton {
             onStreamFinished: {
                 try {
                     const v = JSON.parse(text);
-                    if (v.ok !== theme.pal.ok || v.accent !== theme.pal.accent || v.mode !== theme.pal.mode)
+                    if (v.ok !== theme.pal.ok || v.accent !== theme.pal.accent || v.mode !== theme.pal.mode || v.path !== theme.pal.path)
                         theme.pal = v;
                 } catch (e) {}
             }
@@ -62,8 +63,8 @@ Singleton {
     readonly property int rS: 7             // chips and small rows
     readonly property int gap: 12
     readonly property color textPrimary: "#f5f5f7"
-    readonly property color textSecondary: "#9da0a8"
-    readonly property color textTertiary: "#63656c"
+    readonly property color textSecondary: "#b3ffffff"
+    readonly property color textTertiary: "#80ffffff"
     readonly property color accent: adaptive ? pal.accent : (Backend.accent !== "" ? Backend.accent : "#0a84ff")
     readonly property color accent2: adaptive ? pal.accent2 : "#bf5af2"
     readonly property color accentSoft: adaptive ? pal.accent3 : "#73d4ff"
@@ -85,8 +86,12 @@ Singleton {
     readonly property string mono: "JetBrainsMono Nerd Font"      // code and icons
 
     // ── HUD ──
-    readonly property color hudBg: "#eb08090b"                      // behind everything, over the desktop
+    readonly property color hudBg: "#eb08090b"                      // behind everything when there's no wallpaper
     readonly property color hudPanel: Qt.rgba(1, 1, 1, 0.035)
+    // liquid glass
+    readonly property color glassFill: Qt.rgba(1, 1, 1, 0.07)
+    readonly property color glassEdge: Qt.rgba(1, 1, 1, 0.16)
+    readonly property color glassShine: Qt.rgba(1, 1, 1, 0.55)
     readonly property color hudLine: alpha(accent, 0.55)            // frames and ticks
     readonly property color hudLineSoft: alpha(accent, 0.2)
     readonly property color hudText: Qt.tint("#eaf6ff", alpha(accent, 0.18))

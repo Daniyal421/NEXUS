@@ -1,8 +1,8 @@
 import QtQuick
 import QtQuick.Shapes
 
-// The HUD's core. Deliberately quiet: a hairline ring with one slow arc (faster while thinking),
-// a ring of short marks that only grow with sound (a dotted circle when silent), and a soft centre.
+// The HUD's core: a glass orb inside concentric rings. One slow arc travels the outer ring
+// (faster while thinking) and the rings ripple outward with the voice.
 Item {
     id: core
 
@@ -56,17 +56,13 @@ Item {
         }
     }
 
-    // ── hairline ring + one travelling arc ─────────────────────────────────
-    Shape {
+    // ── outer ring + one travelling arc ────────────────────────────────────
+    Rectangle {
         anchors.fill: parent
-        opacity: core.boot
-        preferredRendererType: Shape.CurveRenderer
-        ShapePath {
-            strokeColor: Theme.alpha(Theme.textPrimary, 0.10)
-            strokeWidth: 1
-            fillColor: "transparent"
-            PathAngleArc { centerX: core.rad; centerY: core.rad; radiusX: core.rad - 1; radiusY: core.rad - 1; startAngle: 0; sweepAngle: 360 }
-        }
+        radius: width / 2
+        color: "transparent"
+        border.width: 1
+        border.color: Qt.rgba(1, 1, 1, 0.14 * core.boot)
     }
     Shape {
         anchors.fill: parent
@@ -75,52 +71,81 @@ Item {
         preferredRendererType: Shape.CurveRenderer
         ShapePath {
             strokeColor: core.tint
-            strokeWidth: 2
+            strokeWidth: 2.5
             fillColor: "transparent"
             capStyle: ShapePath.RoundCap
-            PathAngleArc { centerX: core.rad; centerY: core.rad; radiusX: core.rad - 1; radiusY: core.rad - 1; startAngle: -90; sweepAngle: 64 * core.boot }
+            PathAngleArc { centerX: core.rad; centerY: core.rad; radiusX: core.rad - 1; radiusY: core.rad - 1; startAngle: -90; sweepAngle: 70 * core.boot }
         }
     }
 
-    // ── the voice ring: marks that grow with sound ─────────────────────────
+    // ── concentric rings that ripple with the voice ────────────────────────
+    Repeater {
+        model: 3
+        Rectangle {
+            required property int index
+            readonly property real base: 0.86 - index * 0.1
+            readonly property real swell: core.waveLevel * (0.05 + index * 0.025)
+                * (0.6 + 0.4 * Math.sin(core.wave * 0.05 - index * 1.3))
+            anchors.centerIn: parent
+            width: core.rad * 2 * (base + swell + 0.008 * core.breath)
+            height: width
+            radius: width / 2
+            color: "transparent"
+            border.width: 1
+            border.color: index === 0 ? Qt.rgba(1, 1, 1, 0.10 + 0.25 * core.waveLevel) : Theme.alpha(core.tint, 0.16 + 0.4 * core.waveLevel - index * 0.03)
+            opacity: core.boot
+        }
+    }
+
+    // ── the glass orb ──────────────────────────────────────────────────────
     Item {
-        anchors.fill: parent
-        opacity: core.boot
-        Repeater {
-            model: 64
-            Rectangle {
-                required property int index
-                readonly property real wob: Math.abs(Math.sin(index * 0.93 + core.wave * 0.11)) * 0.65
-                                           + Math.abs(Math.sin(index * 0.37 - core.wave * 0.07)) * 0.35
-                width: 2
-                height: 2 + core.rad * 0.16 * core.waveLevel * wob
-                radius: 1
-                x: core.rad - 1
-                y: core.rad * 0.22 - height
-                color: core.tint
-                opacity: 0.28 + 0.6 * core.waveLevel * wob
-                transform: Rotation { origin.x: 1; origin.y: core.rad * 0.78 + height; angle: index * 5.625 }
-            }
-        }
-    }
-
-    // ── centre ─────────────────────────────────────────────────────────────
-    Shape {
+        id: orb
         anchors.centerIn: parent
         width: core.rad * 1.1; height: width
         opacity: core.boot
-        scale: 0.94 + 0.03 * core.breath + 0.08 * core.level
-        ShapePath {
-            strokeColor: Theme.alpha(core.tint, 0.35)
-            strokeWidth: 1
-            fillGradient: RadialGradient {
-                centerX: core.rad * 0.55; centerY: core.rad * 0.55; centerRadius: core.rad * 0.55
-                focalX: centerX; focalY: centerY
-                GradientStop { position: 0; color: Theme.alpha(core.tint, 0.42) }
-                GradientStop { position: 0.6; color: Theme.alpha(core.tint, 0.12) }
-                GradientStop { position: 1; color: Theme.alpha(core.tint, 0.02) }
+        scale: 0.95 + 0.025 * core.breath + 0.07 * core.level
+        readonly property real o: width / 2
+
+        Shape {                                  // body: accent light pooled at the bottom
+            anchors.fill: parent
+            ShapePath {
+                strokeColor: "transparent"
+                fillGradient: RadialGradient {
+                    centerX: orb.o; centerY: orb.o * 1.35; centerRadius: orb.o * 1.15
+                    focalX: orb.o; focalY: orb.o * 1.5
+                    GradientStop { position: 0; color: Theme.alpha(Qt.lighter(core.tint, 1.3), 0.75) }
+                    GradientStop { position: 0.55; color: Theme.alpha(core.tint, 0.32) }
+                    GradientStop { position: 1; color: Theme.alpha(core.tint, 0.08) }
+                }
+                PathAngleArc { centerX: orb.o; centerY: orb.o; radiusX: orb.o; radiusY: orb.o; startAngle: 0; sweepAngle: 360 }
             }
-            PathAngleArc { centerX: core.rad * 0.55; centerY: core.rad * 0.55; radiusX: core.rad * 0.55 - 1; radiusY: core.rad * 0.55 - 1; startAngle: 0; sweepAngle: 360 }
+        }
+        Rectangle {                              // rim
+            anchors.fill: parent
+            radius: width / 2
+            color: "transparent"
+            border.width: 1
+            border.color: Qt.rgba(1, 1, 1, 0.32)
+        }
+        Shape {                                  // specular highlight: a soft crescent of light at the top
+            anchors.fill: parent
+            ShapePath {
+                strokeColor: "transparent"
+                fillGradient: LinearGradient {
+                    x1: 0; y1: orb.o * 0.06; x2: 0; y2: orb.o * 0.62
+                    GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0.34) }
+                    GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 0) }
+                }
+                PathAngleArc { centerX: orb.o; centerY: orb.o * 0.42; radiusX: orb.o * 0.66; radiusY: orb.o * 0.36; startAngle: 0; sweepAngle: 360 }
+            }
+        }
+        Rectangle {                              // inner rim light on the lower edge
+            anchors.fill: parent
+            anchors.margins: 3
+            radius: width / 2
+            color: "transparent"
+            border.width: 1.5
+            border.color: Theme.alpha(Qt.lighter(core.tint, 1.5), 0.25)
         }
     }
 }
