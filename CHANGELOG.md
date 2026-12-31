@@ -11,6 +11,10 @@
   the screen" while away (restored afterwards). The Away screen stays visible until 30 s without
   input, then the screen goes off. A new **Right now** section shows agent goals, background jobs,
   timers and what's playing.
+- **WhatsApp setup in one command**: `nexus --setup-whatsapp` asks for the token and app secret
+  (hidden) and finds the app, WhatsApp account and number from the token. NEXUS now also links your
+  WhatsApp account to the app on start (`whatsapp.business_account_id`); without that link, Meta
+  doesn't deliver messages. The guide covers Meta's new use-case dashboard.
 - **Pomodoro**: "start a pomodoro" runs rounds of focus (Do Not Disturb on) with 5-minute breaks and
   a 15-minute break every 4th round, announcing each change. Custom lengths ("pomodoro 50/10, 3
   rounds"), "skip the break", "how's my pomodoro", "stop the pomodoro". Survives a restart.

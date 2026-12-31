@@ -19,6 +19,19 @@ Meta's API.
 - Replies that look like they contain a password or key are not sent.
 - Voice notes are transcribed on your PC with Whisper.
 
+## Quick setup
+
+Create the app (step 1 below), send yourself the test message (step 2), and make the system-user
+token (step 3). Then run:
+
+```bash
+nexus --setup-whatsapp
+```
+
+Paste the token and the App secret (**App settings → Basic**) when asked; nothing is shown or
+printed. It finds the app, your WhatsApp account and the phone number from the token, saves
+everything, and turns the bot on. The manual steps below do the same by hand.
+
 ## One-time setup (about 15 minutes)
 
 Meta's dashboard as of 2027: apps are built around **use cases**, and the WhatsApp pages live

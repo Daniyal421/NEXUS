@@ -124,3 +124,36 @@ def test_webhook_registration_links_the_whatsapp_account(monkeypatch):
     assert asyncio.run(bot._register_webhook()) == "webhook registered, WhatsApp account linked"
     assert calls[-1] == ("/v21.0/3333/subscribed_apps", "Bearer tok") or calls[-1][0].endswith("/3333/subscribed_apps")
     assert calls[-1][1] == "Bearer tok"
+
+
+def _meta(scopes, numbers, valid=True):
+    def handler(r):
+        if r.url.path.endswith("/debug_token"):
+            return httpx.Response(200, json={"data": {"is_valid": valid, "app_id": "2222", "expires_at": 0,
+                                                      "granular_scopes": scopes}})
+        return httpx.Response(200, json={"data": numbers})
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def test_setup_finds_app_account_and_number_from_the_token():
+    from nexus.remote.setup import discover_whatsapp
+
+    scopes = [{"scope": "whatsapp_business_messaging", "target_ids": ["3333"]},
+              {"scope": "whatsapp_business_management", "target_ids": ["3333"]}]
+    found = discover_whatsapp("tok", _meta(scopes, [{"id": "1111", "display_phone_number": "+1 555 0100"}]))
+    assert found["app_id"] == "2222"
+    assert found["accounts"] == [{"id": "3333", "numbers": [{"id": "1111", "number": "+1 555 0100", "name": ""}]}]
+
+
+def test_setup_explains_bad_tokens():
+    import pytest
+
+    from nexus.remote.setup import discover_whatsapp
+
+    with pytest.raises(ValueError, match="isn't valid"):
+        discover_whatsapp("tok", _meta([], [], valid=False))
+    with pytest.raises(ValueError, match="missing permission"):
+        discover_whatsapp("tok", _meta([{"scope": "business_management"}], []))
+    with pytest.raises(ValueError, match="can't see any WhatsApp account"):
+        discover_whatsapp("tok", _meta([{"scope": "whatsapp_business_messaging"},
+                                         {"scope": "whatsapp_business_management", "target_ids": []}], []))

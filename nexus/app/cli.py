@@ -33,6 +33,7 @@ def _parser() -> argparse.ArgumentParser:
     mode.add_argument("--away", metavar="on|off", help="Away mode: low power, screen off; NEXUS and agents keep running")
     mode.add_argument("--setup-phone", action="store_true", help="set up the phone app (Tailscale, or --lan ADDRESS; asks first)")
     mode.add_argument("--rename", metavar="NAME", help="give the assistant a new name (and wake word); --also adds more names")
+    mode.add_argument("--setup-whatsapp", action="store_true", help="connect the WhatsApp bot: paste a token, the rest is found for you")
     mode.add_argument("--setup-phonon", action="store_true", help="install Phonon 2.5 speech recognition (asks first)")
     mode.add_argument("--version", action="version", version=f"NEXUS {__version__}")
     p.add_argument("--log-level", help="console log level (default: WARNING)")
@@ -83,6 +84,10 @@ def main(argv: list[str] | None = None) -> int:
         from nexus.remote import setup
 
         return setup.rename(args.rename, [a for a in args.also.split(",") if a.strip()])
+    if args.setup_whatsapp:
+        from nexus.remote import setup
+
+        return setup.setup_whatsapp(assume_yes=args.yes)
     if args.pair or args.away or args.setup_phone or args.setup_phonon:
         from nexus.remote import setup
 

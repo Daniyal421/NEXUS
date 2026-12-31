@@ -7,6 +7,7 @@ and edits config.toml line by line so your comments stay.
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import socket
@@ -185,6 +186,102 @@ def rename(name: str, also: list[str]) -> int:
     if cfg.voice.wakeword.engine == "openwakeword":
         print("Note: voice.wakeword.engine is openwakeword, whose model has a fixed word; set engine = \"keyword\" to wake on the new name.")
     print("Applied now." if live else "Saved; it takes effect the next time NEXUS starts.")
+    return 0
+
+
+def discover_whatsapp(token: str, http=None) -> dict[str, Any]:
+    """From a system-user token: the app, the WhatsApp Business Accounts it may manage, and their numbers."""
+    import httpx
+
+    from nexus.channels.whatsapp import GRAPH
+
+    client = http or httpx.Client(timeout=20)
+    r = client.get(f"{GRAPH}/debug_token", params={"input_token": token, "access_token": token})
+    data = r.json().get("data", {}) if r.status_code == 200 else {}
+    if not data.get("is_valid"):
+        msg = data.get("error", {}).get("message") or r.text[:200]
+        raise ValueError(f"Meta says the token isn't valid: {msg}")
+    scopes = {g.get("scope"): g.get("target_ids") or [] for g in data.get("granular_scopes", [])}
+    missing = [x for x in ("whatsapp_business_messaging", "whatsapp_business_management") if x not in scopes]
+    if missing:
+        raise ValueError(f"The token is missing permission(s): {', '.join(missing)}. Generate it again with them ticked.")
+    accounts = []
+    for waba in scopes.get("whatsapp_business_management", []):
+        n = client.get(f"{GRAPH}/{waba}/phone_numbers", headers={"Authorization": f"Bearer {token}"},
+                       params={"fields": "id,display_phone_number,verified_name"})
+        nums = n.json().get("data", []) if n.status_code == 200 else []
+        accounts.append({"id": str(waba), "numbers": [{"id": str(x.get("id")), "number": x.get("display_phone_number", ""),
+                                                       "name": x.get("verified_name", "")} for x in nums]})
+    if not accounts:
+        raise ValueError("The token can't see any WhatsApp account. In System users → Assign assets, give it your "
+                         "WhatsApp account (Full control), then generate the token again.")
+    return {"app_id": str(data.get("app_id", "")), "expires": int(data.get("expires_at") or 0), "accounts": accounts}
+
+
+def _save_secret(name: str, value: str) -> None:
+    from nexus.security import keys
+
+    f = keys.key_file(name)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.parent.chmod(0o700)
+    fd = os.open(f, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as out:
+        out.write(value.strip())
+    f.chmod(0o600)
+
+
+def setup_whatsapp(assume_yes: bool = False) -> int:
+    """Paste the token and app secret (hidden); everything else is read from Meta."""
+    import getpass
+    import time
+
+    from nexus.core.config import load_config
+    from nexus.security import keys
+
+    cfg = load_config()
+    print("NEXUS WhatsApp setup (docs/WHATSAPP.md)\n"
+          "You need: a system-user token and the app secret (App settings → Basic). Both are stored only in\n"
+          f"{keys.key_file('x').parent} (readable by you only) and never printed.\n")
+    token = keys.read_key("whatsapp_token")
+    if token and not _ask("A token is already saved. Keep it?", assume_yes):
+        token = ""
+    if not token:
+        token = getpass.getpass("Paste the system-user token (hidden): ").strip()
+    try:
+        found = discover_whatsapp(token)
+    except Exception as exc:
+        print(f"\n{exc}", file=sys.stderr)
+        return 1
+    _save_secret("whatsapp_token", token)
+    if not keys.read_key("whatsapp_app_secret"):
+        secret = getpass.getpass("Paste the App secret (hidden): ").strip()
+        if not secret:
+            print("No app secret given; NEXUS needs it to check that messages really come from Meta.", file=sys.stderr)
+            return 1
+        _save_secret("whatsapp_app_secret", secret)
+    numbers = [(a["id"], n) for a in found["accounts"] for n in a["numbers"]]
+    if not numbers:
+        print("Your WhatsApp account has no phone number yet (API Setup → From adds the free test number).", file=sys.stderr)
+        return 1
+    pick = 0
+    if len(numbers) > 1:
+        for i, (_, n) in enumerate(numbers, 1):
+            print(f"  {i}. {n['number']}  {n['name']}")
+        choice = input(f"Which number should NEXUS use? [1-{len(numbers)}] ").strip() or "1"
+        pick = max(0, min(len(numbers) - 1, int(choice) - 1)) if choice.isdigit() else 0
+    waba, num = numbers[pick]
+    path = cfg.paths.config_file
+    for key, value in (("phone_number_id", num["id"]), ("business_account_id", waba), ("app_id", found["app_id"])):
+        set_toml_key(path, "whatsapp", key, value)
+    print(f"\nFound: number {num['number']} (ID {num['id']}), WhatsApp account {waba}, app {found['app_id']}.")
+    if found["expires"]:
+        days = max(0, int((found["expires"] - time.time()) / 86400))
+        print(f"The token expires in {days} days; run this again with a new one before then.")
+    if not cfg.whatsapp.owner_number:
+        print("Set whatsapp.owner_number (your own number) in config.toml; nobody else is answered.")
+    if _ask("Turn the WhatsApp bot on now (and whenever NEXUS starts)?", assume_yes):
+        set_toml_key(path, "whatsapp", "enabled", True)
+        print("On. Restart NEXUS, then message the test number from your phone.")
     return 0
 
 
