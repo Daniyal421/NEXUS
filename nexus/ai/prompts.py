@@ -390,6 +390,9 @@ def build_system_prompt(
     if tools_available:
         parts.append(TOOL_GUIDANCE.strip())
         parts.append(BROWSER_GUIDANCE.strip())
+        from nexus.security.untrusted import RULE
+
+        parts.append(RULE)
     if voice:
         parts.append(VOICE_GUIDANCE.strip())
     if extra.strip():

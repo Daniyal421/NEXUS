@@ -168,6 +168,7 @@ TERMINALS = {
 
 class CodeWithClaude(Tool):
     name = "code_with_claude"
+    sends_out = True
     description = (
         "Hand a real coding job to Claude Code: building a project or app, changes across several files, "
         "debugging or refactoring an existing project, or whenever the user says 'use Claude'. Opens it in a "

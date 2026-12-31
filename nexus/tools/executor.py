@@ -76,6 +76,9 @@ class ToolExecutor:
             refined = assessment
         if refined.level >= assessment.level:
             assessment = refined
+        if ctx.tainted and getattr(tool, "sends_out", False) and assessment.level < RiskLevel.DESTRUCTIVE:
+            assessment = Assessment(RiskLevel.DESTRUCTIVE, f"{assessment.reason}; NEXUS read outside content (a page, file "
+                                                           "or the screen) this turn, so anything it sends out needs your OK")
 
         decision = s.policy.decide(call.name, assessment)
         summary = tool.describe(args)

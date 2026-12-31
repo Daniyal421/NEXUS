@@ -62,6 +62,9 @@ class ToolContext:
     interactive: bool = True  # False for background automations (no approval prompts)
     # Tools the user approved when creating a routine; may run unattended (never level 3).
     preapproved: frozenset[str] = frozenset()
+    # Set once this turn has read outside content (web, files, screen…): from then on, tools that
+    # send data out always ask, so a page can't talk NEXUS into leaking something.
+    tainted: bool = False
 
 
 class Tool(ABC):
@@ -71,6 +74,7 @@ class Tool(ABC):
     Args: ClassVar[type[BaseModel]] = NoArgs
     risk: ClassVar[RiskLevel] = RiskLevel.READ_ONLY
     timeout: ClassVar[float] = 30.0
+    sends_out: ClassVar[bool] = False  # sends data off the computer or to other people (email, messages…)
 
     def available(self, services: "Services") -> tuple[bool, str]:
         """Whether this tool can work right now (dependency present, etc.)."""

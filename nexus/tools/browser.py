@@ -720,6 +720,7 @@ class DraftEmail(BrowserTool):
 
 class SendEmail(BrowserTool):
     name = "send_email"
+    sends_out = True
     description = "Send the email draft currently open in Gmail. Only when the user explicitly asks to send it; they will be asked to confirm."
     risk = RiskLevel.DESTRUCTIVE
     timeout = 40.0

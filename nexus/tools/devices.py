@@ -317,6 +317,7 @@ async def _phone_id() -> tuple[str | None, str]:
 
 class PhoneAction(Tool):
     name = "phone"
+    sends_out = True
     description = ("Your phone via KDE Connect: 'ring' it to find it, 'ping' it, send it a link or file ('share'), "
                    "a piece of text ('share_text') or this computer's clipboard ('clipboard', for 'send this to my phone'), "
                    "or send a text message ('sms', always confirmed).")

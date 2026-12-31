@@ -411,7 +411,13 @@ class Orchestrator:
                 executed.append({"tool": call.name, "ok": result.ok, "summary": result.summary[:200]})
                 if task_id and s.tasks:
                     await s.tasks.add_step(task_id, call.name, summary, result.ok, result.summary)
-                msg = ChatMessage("tool", result.for_model(), tool_name=call.name, tool_call_id=call.id)
+                content = result.for_model()
+                from nexus.security import untrusted
+
+                if tool and untrusted.is_untrusted(call.name, tool.category):
+                    content = untrusted.wrap(call.name, content)
+                    ctx.tainted = True
+                msg = ChatMessage("tool", content, tool_name=call.name, tool_call_id=call.id)
                 messages.append(msg)
                 tool_messages += [ChatMessage("assistant", "", tool_calls=[call]), msg]
         else:
