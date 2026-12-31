@@ -37,6 +37,9 @@ class NexusRuntime:
         provider = RouterProvider(OllamaProvider(cfg.ai.base_url, cfg.ai.timeout_seconds), cfg.ai,
                                   cfg.paths.state_dir / "cloud_usage.json", on_cloud=self._announce_cloud)
         models = ModelManager(provider, cfg.ai)
+        from nexus.core import offline
+
+        offline.set_offline(cfg.general.offline)
         self.services = Services(
             config=cfg,
             bus=ctx.bus,
@@ -78,12 +81,12 @@ class NexusRuntime:
         from nexus.notifications.manager import NotificationManager
         from nexus.automation.engine import AutomationEngine
         from nexus.vision.perception import Perception
-        from nexus.voice.stt import WhisperSTT
+        from nexus.voice.stt import make_stt
 
         s.notifications = NotificationManager(s)
         s.automation = AutomationEngine(s)
         s.perception = Perception(s)
-        s.stt = WhisperSTT(s.config.voice.stt)
+        s.stt = make_stt(s.config.voice.stt)
         if s.config.browser.enabled:
             from nexus.desktop.browser import Browser
 
@@ -199,7 +202,7 @@ class NexusRuntime:
         s.extras["agent_schedules"] = AgentScheduler(s.extras["agent"])
         await s.extras["agent_schedules"].start()
 
-        if s.config.whatsapp.enabled:
+        if s.config.whatsapp.enabled and not s.config.general.offline:
             from nexus.channels.whatsapp import WhatsAppBot
 
             bot = WhatsAppBot(s, self.orchestrator)
@@ -210,7 +213,7 @@ class NexusRuntime:
                 log.warning("WhatsApp bot didn't start: %s", exc)
                 await bot.stop()
 
-        if s.config.general.check_for_updates:
+        if s.config.general.check_for_updates and not s.config.general.offline:
             from nexus.companion.updates import UpdateChecker
 
             s.extras["updates"] = UpdateChecker(s)

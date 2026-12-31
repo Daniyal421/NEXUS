@@ -664,6 +664,13 @@ async def load_resilient(tts):
 
 def make_tts(config: TTSConfig):
     """The configured engine; Kitten/Supertonic → Kokoro → Piper when one isn't set up."""
+    from nexus.core import offline
+
+    if config.engine == "elevenlabs" and offline.offline():
+        import dataclasses
+
+        log.info("Offline mode: using the local voice (%s) instead of ElevenLabs", config.local_fallback)
+        return make_tts(dataclasses.replace(config, engine=config.local_fallback or "kitten"))
     if config.engine == "elevenlabs":
         el = ElevenLabsTTS(config)
         ok, why = el.available

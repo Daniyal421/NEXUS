@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from nexus.core import offline
+
 import importlib.metadata
 import importlib.util
 import inspect
@@ -41,6 +43,8 @@ class ToolRegistry:
         out = []
         for tool in self._tools.values():
             if disabled and tool.name in disabled:
+                continue
+            if offline.blocked(tool.name):
                 continue
             ok, _ = tool.available(services)
             if ok:

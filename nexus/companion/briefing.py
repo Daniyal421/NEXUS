@@ -30,7 +30,7 @@ def part_of_day(now: datetime | None = None) -> str:
 
 async def _weather(s: "Services") -> dict | str | None:
     place = s.config.companion.location.strip()
-    if not place:
+    if not place or s.config.general.offline:
         return None
     try:
         return await weather.forecast(place, s.config.companion.temperature_unit)

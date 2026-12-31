@@ -41,6 +41,9 @@ class GeneralConfig:
     log_level: str = "INFO"
     personality: str = "default"
     check_for_updates: bool = True  # once a day: git fetch and say if a newer NEXUS exists (never installs)
+    # offline: nothing leaves this machine. Web search, weather, cloud models, ElevenLabs, WhatsApp
+    # and update checks are switched off; local models, local voices and the phone app keep working.
+    offline: bool = False
 
 
 @dataclass(slots=True)
@@ -87,6 +90,12 @@ class WakewordConfig:
 
 @dataclass(slots=True)
 class STTConfig:
+    # phonon: Fermion Research's Phonon 2.5 (offline, CPU, more accurate; nexus --setup-phonon installs it)
+    # whisper: whisper.cpp. "auto" uses Phonon when it's installed, whisper.cpp otherwise (and as fallback).
+    engine: str = "auto"
+    phonon_model: str = "phonon-2.5-en"  # phonon-2.5 for 25 languages
+    phonon_bin: str = "~/.local/share/nexus/phonon/.venv/bin/fermion"
+    phonon_threads: int = 6
     executable: str = "~/whisper.cpp/build/bin/whisper-cli"
     model_path: str = "~/whisper.cpp/models/ggml-base.en.bin"
     language: str = "en"
@@ -390,6 +399,32 @@ class WhatsAppConfig:
 
 
 @dataclass(slots=True)
+class RemoteConfig:
+    # The NEXUS phone app (docs/PHONE.md): a web app you add to your iPhone's Home Screen.
+    enabled: bool = False
+    # tailscale: listen on 127.0.0.1 and let `tailscale serve` publish it over HTTPS inside your tailnet
+    # lan: listen on lan_address with NEXUS's own certificate (no internet at all; install its CA once)
+    listen: str = "tailscale"
+    port: int = 8790
+    lan_address: str = ""  # e.g. 192.168.1.20 for listen = "lan" (never 0.0.0.0 unless you mean it)
+    allow_approvals: bool = True  # a paired phone may approve actions NEXUS asks about (each is logged)
+    speak_replies: bool = True  # send NEXUS's voice to the phone for replies to voice requests
+
+
+@dataclass(slots=True)
+class AwayConfig:
+    # Away mode: low-power, screen off and locked, NEXUS and agents still running for the phone app.
+    power_profile: str = "power-saver"  # powerprofilesctl profile while away ("" leaves it alone)
+    screen_off: bool = True
+    lock: bool = True
+    keep_awake: bool = True  # block sleep (and lid-close sleep) while away, so the phone can reach it
+    stop_listening: bool = True  # mic and speech engines off while away (the phone still talks)
+    unload_models: bool = True  # unload the model between requests so the GPU can power down
+    min_battery: int = 20  # on battery below this, running agents pause and the phone is told
+    dim_keyboard: bool = True
+
+
+@dataclass(slots=True)
 class McpConfig:
     enabled: bool = True
     # [mcp.servers.<name>]: command = ["npx", "-y", "some-mcp-server"], env = {…}, cwd = "~",
@@ -417,6 +452,8 @@ class NexusConfig:
     modes: ModesConfig = field(default_factory=ModesConfig)
     mcp: McpConfig = field(default_factory=McpConfig)
     whatsapp: WhatsAppConfig = field(default_factory=WhatsAppConfig)
+    remote: RemoteConfig = field(default_factory=RemoteConfig)
+    away: AwayConfig = field(default_factory=AwayConfig)
 
     # Not loaded from TOML; attached by load_config().
     paths: NexusPaths = field(default_factory=resolve_paths, metadata={"runtime": True})

@@ -102,7 +102,11 @@ class RouterProvider:
     # ── protocol ─────────────────────────────────────────────────────────
     async def list_models(self) -> list[ModelInfo]:
         models = await self.local.list_models()
+        from nexus.core import offline
+
         for spec in self.specs().values():
+            if offline.offline() and not spec.local:
+                continue
             models += [ModelInfo(name=f"{spec.name}/{m}", family=spec.name, capabilities=CLOUD_CAPS) for m in spec.models]
         return models
 
@@ -119,6 +123,10 @@ class RouterProvider:
                 yield chunk
             return
         spec, name = hit
+        from nexus.core import offline
+
+        if not spec.local and offline.offline():
+            raise ProviderError(f"{model} is a cloud model and {offline.REASON}. Pick a local model.")
         if not spec.local:
             spent = self.usage.load()["usd"]
             limit = float(self.config.cloud_monthly_limit_usd)

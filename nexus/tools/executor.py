@@ -45,7 +45,11 @@ class ToolExecutor:
         if tool is None:
             return ToolResult.failure(f"Unknown tool {call.name!r}. Use only the tools provided.")
 
+        from nexus.core import offline
+
         ok, why = tool.available(s)
+        if ok and offline.blocked(tool.name):
+            ok, why = False, offline.REASON
         if not ok:
             return ToolResult.failure(f"{call.name} is unavailable: {why}")
 
