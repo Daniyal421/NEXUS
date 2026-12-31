@@ -412,6 +412,13 @@ class RemoteConfig:
 
 
 @dataclass(slots=True)
+class HomelabConfig:
+    # The homelab compose project (a folder with compose.yaml and the ./homelab script): NEXUS
+    # reads its status and logs, and always asks before restarting or updating an app.
+    dir: str = "~/homelab"
+
+
+@dataclass(slots=True)
 class AwayConfig:
     # Away mode: low-power, screen off and locked, NEXUS and agents still running for the phone app.
     power_profile: str = "power-saver"  # powerprofilesctl profile while away ("" leaves it alone)
@@ -456,6 +463,7 @@ class NexusConfig:
     whatsapp: WhatsAppConfig = field(default_factory=WhatsAppConfig)
     remote: RemoteConfig = field(default_factory=RemoteConfig)
     away: AwayConfig = field(default_factory=AwayConfig)
+    homelab: HomelabConfig = field(default_factory=HomelabConfig)
 
     # Not loaded from TOML; attached by load_config().
     paths: NexusPaths = field(default_factory=resolve_paths, metadata={"runtime": True})

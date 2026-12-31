@@ -914,6 +914,14 @@
      "asks": ""
     },
     {
+     "say": "how's the homelab?  /  homelab addresses  /  Jellyfin logs  /  restart Pi-hole  /  update Immich",
+     "does": "Your homelab's Docker apps: status, where to open each one and logs run freely; restarting or updating always asks first.",
+     "tools": [
+      "homelab"
+     ],
+     "asks": ""
+    },
+    {
      "say": "sync my login screen  /  match the boot menu to my wallpaper",
      "does": "Re-colours GRUB and SDDM (Nimbus) to the current wallpaper.",
      "tools": [

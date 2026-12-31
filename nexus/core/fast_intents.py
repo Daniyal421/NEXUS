@@ -96,6 +96,29 @@ def _timer(t: str) -> Intent | None:
     return Intent("set_timer", {"duration": duration, "label": label})
 
 
+_HOMELAB_APPS = r"(pi-?hole|pi hole|jellyfin|nextcloud|immich|syncthing|home assistant|uptime kuma|dockge|sonarr|radarr|prowlarr|qbittorrent)"
+
+
+def _homelab(t: str) -> Intent | None:
+    low = t.lower().strip(" ?.!")
+    app = re.search(rf"\b{_HOMELAB_APPS}\b", low)
+    lab = re.search(r"\bhome ?lab\b", low)
+    if not (app or lab):
+        return None
+    name = app.group(1) if app else ""
+    if re.search(r"\b(restart|reboot|bounce)\b", low):
+        return Intent("homelab", {"action": "restart", "app": name}) if name else None
+    if re.search(r"\b(update|upgrade)\b", low):
+        return Intent("homelab", {"action": "update", "app": name})
+    if re.search(r"\blogs?\b", low):
+        return Intent("homelab", {"action": "logs", "app": name}) if name else None
+    if re.search(r"\b(urls?|address(?:es)?|links?|where (?:do|can) i open)\b", low):
+        return Intent("homelab", {"action": "urls"})
+    if lab and re.search(r"\b(how|status|running|up|ok|okay|healthy|doing|check)\b", low):
+        return Intent("homelab", {"action": "status"})
+    return None
+
+
 def _pomodoro(t: str) -> Intent | None:
     low = t.lower()
     if not re.search(r"\bpomodoro|\btomato timer", low) and not (
@@ -480,7 +503,7 @@ def _dnd(t: str) -> Intent | None:
     return Intent("do_not_disturb", {"on": not off})
 
 
-PARSERS = (_lock, _clip, _boot_theme, _stopwatch, _pomodoro, _timer, _focus, _todo, _convert, _maths, _mic, _credits, _music, _launch, _play, _search, _phone, _health, _screen, _dnd)
+PARSERS = (_lock, _clip, _boot_theme, _stopwatch, _pomodoro, _homelab, _timer, _focus, _todo, _convert, _maths, _mic, _credits, _music, _launch, _play, _search, _phone, _health, _screen, _dnd)
 
 
 def parse(text: str) -> Intent | None:

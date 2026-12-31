@@ -1,6 +1,20 @@
 # Changelog
 
-## 2027-01 (latest) — Sidebar redesign, lighter Away mode, less memory
+## 2027-01 (latest) — Pomodoro, homelab skill, Away screen fixes
+
+- **Away screen fix**: Hyprland never switched a screen that NEXUS turned off back on, so Away mode
+  could leave a black screen until the power button was pressed. NEXUS now turns on "any key wakes
+  the screen" while away (restored afterwards). The Away screen stays visible until 30 s without
+  input, then the screen goes off. A new **Right now** section shows agent goals, background jobs,
+  timers and what's playing.
+- **Pomodoro**: "start a pomodoro" runs rounds of focus (Do Not Disturb on) with 5-minute breaks and
+  a 15-minute break every 4th round, announcing each change. Custom lengths ("pomodoro 50/10, 3
+  rounds"), "skip the break", "how's my pomodoro", "stop the pomodoro". Survives a restart.
+- **Homelab skill**: "how's the homelab", "homelab addresses", "Jellyfin logs", "restart Pi-hole",
+  "update Immich" for a Docker compose homelab in `[homelab] dir` (default `~/homelab`). Reading
+  runs freely; restart and update always ask first.
+
+## 2027-01 — Sidebar redesign, lighter Away mode, less memory
 
 - **Sidebar redesign**: glass modules in the wallpaper's colours, four labelled tabs (Chat, Agents,
   Memory, Phone) with Settings, Status and Commands behind the gear, a live strip for what NEXUS is

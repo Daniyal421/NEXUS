@@ -15,6 +15,7 @@ MODULES = [
     "nexus.tools.filesystem",
     "nexus.tools.library_tools",
     "nexus.tools.away_tools",
+    "nexus.tools.homelab_tools",
     "nexus.tools.system",
     "nexus.tools.terminal",
     "nexus.tools.coding",
