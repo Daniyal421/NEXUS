@@ -237,6 +237,7 @@ def test_away_mode_enters_and_restores_everything(monkeypatch):
     from tests.helpers import make_services
 
     s = make_services()
+    s.config.away.screen = "off"  # the blank-screen mode
     ran, screen = [], []
 
     async def fake_run(argv, **kw):
@@ -437,6 +438,7 @@ def test_away_wakes_on_input_and_screen_goes_off_when_idle(monkeypatch):
     from tests.helpers import make_services
 
     s = make_services()
+    s.config.away.screen = "off"  # the blank-screen mode
     s.desktop = SimpleNamespace(name="Hyprland")
     ran, screen = [], []
 
@@ -479,3 +481,46 @@ def test_away_now_lines_show_whats_running(monkeypatch):
     assert mode.running_lines() == ["󰚩  Compare three keyboards"]
     s.extras["agent"] = SimpleNamespace(active=lambda: [])
     assert mode.running_lines() == ["Nothing running right now"]
+
+
+def test_away_dims_and_keeps_the_screen_up(monkeypatch):
+    """Default: the Away screen stays visible at low backlight; brightness comes back after."""
+    from nexus.companion import away as away_mod
+    from nexus.companion import lockscreen
+    from tests.helpers import make_services
+
+    s = make_services()
+    s.desktop = SimpleNamespace(name="Hyprland")
+    ran, screen = [], []
+
+    async def fake_run(argv, **kw):
+        ran.append(argv)
+        out = "amdgpu_bl1,backlight,40000,61%,65535" if argv[:3] == ["brightnessctl", "-m", "-c"] else "ok"
+        return SimpleNamespace(ok=True, stdout=out, stderr="")
+
+    async def fake_screen(desktop, on):
+        screen.append(on)
+        return True
+
+    async def lock_ok(self):
+        return True
+
+    monkeypatch.setattr(away_mod, "IS_MAC", False)
+    monkeypatch.setattr(away_mod.process, "run", fake_run)
+    monkeypatch.setattr(away_mod, "screen_power", fake_screen)
+    monkeypatch.setattr(away_mod.shutil, "which", lambda n: f"/usr/bin/{n}")
+    monkeypatch.setattr(away_mod.AwayMode, "_lock_screen", lock_ok)
+    monkeypatch.setattr(lockscreen, "locker_running", lambda: True)
+    mode = away_mod.AwayMode(s, SimpleNamespace(voice=None))
+
+    async def go():
+        assert await mode.enter(by="you")
+        assert ["brightnessctl", "-q", "-c", "backlight", "set", "15%"] in ran
+        assert any("dimmed" in st for st in mode.steps)
+        assert not any(a[:2] == ["hyprctl", "eval"] for a in ran), "no screen-off wake settings in dim mode"
+        await mode.screen_idle()
+        assert False not in screen, "idle never blanks the screen in dim mode"
+        await mode.leave(by="unlock")
+        assert ["brightnessctl", "-q", "-c", "backlight", "set", "40000"] in ran
+
+    asyncio.run(go())

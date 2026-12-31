@@ -21,6 +21,9 @@
   one. A phrase made with the local voice goes through the real speech-to-text, request and spoken
   reply (you'll hear it). The cloud voice is never used to make the test phrase. `--no-voice` skips
   the spoken part.
+- **The Away screen stays up**: it used to blank 30 s after the last key press, which looked like it
+  had vanished. Now the screen stays on with the backlight at 15 % and your brightness comes back when
+  you return. `[away] screen = "off"` brings back the blank screen.
 - **Recovers from tool mistakes**: a file that isn't there now comes back with near matches or the
   folder's recent files, so a guessed name gets corrected rather than guessed again (every failed
   `read_file` in the audit log was an invented name). A call that already failed the same way

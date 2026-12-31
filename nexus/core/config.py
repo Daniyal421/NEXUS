@@ -427,7 +427,11 @@ class HomelabConfig:
 class AwayConfig:
     # Away mode: low-power, screen off and locked, NEXUS and agents still running for the phone app.
     power_profile: str = "power-saver"  # powerprofilesctl profile while away ("" leaves it alone)
-    screen_off: bool = True
+    screen_off: bool = True  # false: leave the screen exactly as it is
+    # "dim": the Away screen stays up with the backlight turned right down (dim_percent);
+    # "off": it shows for 30 s after the last key press, then the screen goes off
+    screen: str = "dim"
+    dim_percent: int = 15
     lock: bool = True
     keep_awake: bool = True  # block sleep (and lid-close sleep) while away, so the phone can reach it
     stop_listening: bool = True  # mic and speech engines off while away (the phone still talks)

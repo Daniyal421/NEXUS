@@ -200,13 +200,19 @@ class AwayMode:
             if c.keep_awake:
                 self._hold_awake()
             wakes = False
-            if c.screen_off:
-                wakes = await self._wake_on_input(True)
+            dim = c.screen_off and c.screen != "off"
+            self._dimmed_from, self._wake_set = "", False
+            if dim:
+                await self._step("screen dimmed (the Away screen stays up)", self._dim_backlight())
+            elif c.screen_off:
+                wakes = self._wake_set = await self._wake_on_input(True)
                 if wakes:
                     self.steps.append("wakes on any key")
             if c.lock:
                 await self._step("screen locked", self._lock_screen())
-            if c.screen_off and wakes:
+            if dim:
+                pass
+            elif c.screen_off and wakes:
                 # the Away screen stays up until nobody has touched the laptop for SCREEN_IDLE_S
                 # (the shell's idle monitor says so); a fallback timer covers a missing shell
                 self._idle_seen = False
@@ -244,9 +250,14 @@ class AwayMode:
                     s.config.ai.keep_alive = sv.keep_alive
                 except Exception:
                     pass
+            if getattr(self, "_dimmed_from", ""):
+                await self._quiet(self._run(["brightnessctl", "-q", "-c", "backlight", "set", self._dimmed_from]))
+                self._dimmed_from = ""
             if self.cfg.screen_off:
                 await screen_power(s.desktop, True)
+            if getattr(self, "_wake_set", False):
                 await self._quiet(self._wake_on_input(False))
+                self._wake_set = False
             if sv.stt_server and s.stt is not None:
                 await self._quiet(s.stt.start())
             if sv.voice:
@@ -288,6 +299,20 @@ class AwayMode:
         for led, v in values.items():
             ok = await self._run(["brightnessctl", "-q", "-d", led, "set", v]) and ok
         return ok
+
+    async def _dim_backlight(self) -> bool:
+        """Turn the backlight down, remembering where it was (restored on the way back)."""
+        if not shutil.which("brightnessctl"):
+            return False
+        r = await process.run(["brightnessctl", "-m", "-c", "backlight"], timeout=5)
+        fields = r.stdout.strip().split(",") if r.ok else []
+        if len(fields) < 3 or not fields[2].isdigit():
+            return False
+        pct = max(1, min(100, int(self.cfg.dim_percent)))
+        if len(fields) >= 4 and fields[3].rstrip("%").isdigit() and int(fields[3].rstrip("%")) <= pct:
+            return True  # already this dim: leave it
+        self._dimmed_from = fields[2]
+        return await self._run(["brightnessctl", "-q", "-c", "backlight", "set", f"{pct}%"])
 
     async def _unload(self) -> bool:
         provider = self.s.provider
@@ -340,7 +365,7 @@ class AwayMode:
         from nexus.companion import lockscreen
 
         self._idle_seen = True
-        if self.on and self.cfg.screen_off and lockscreen.locker_running():
+        if self.on and self.cfg.screen_off and self.cfg.screen == "off" and lockscreen.locker_running():
             await screen_power(self.s.desktop, False)
 
     async def _close_browser(self) -> bool:
