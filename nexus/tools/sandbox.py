@@ -21,16 +21,15 @@ from nexus.tools.base import Tool, ToolArgs, ToolResult
 
 MAX_OUTPUT = 20_000
 MAC_PROFILE = """(version 1)
-(deny default)
-(allow process-exec process-fork signal sysctl-read mach-lookup ipc-posix-shm)
-(allow file-read-metadata)
-(allow file-read* (subpath "/usr") (subpath "/System") (subpath "/Library") (subpath "/opt/homebrew")
-       (subpath "/usr/local") (subpath "/private/var/db/dyld") (subpath "/private/var/db/timezone")
-       (subpath "/private/etc") (subpath "/dev") (regex #"^/Applications/Xcode[^/]*\.app/")
-       (subpath "{work}") (subpath "{python_prefix}"))
-(allow file-write* (subpath "{work}/out") (subpath "{work}/tmp") (literal "/dev/null"))
+(allow default)
 (deny network*)
-"""
+(deny file-write*)
+(allow file-write* (subpath "{work}/out") (subpath "{work}/tmp") (literal "/dev/null") (literal "/dev/dtracehelper"))
+(deny file-read* (subpath "/Users") (subpath "/Volumes") (subpath "/private/var/root") (subpath "/Library/Keychains"))
+(allow file-read* (subpath "{work}") (subpath "{python_prefix}"))
+(deny process-exec (subpath "/Users"))
+(allow process-exec (subpath "{python_prefix}"))
+"""  # later rules win: everything but the network, your files and other disks; writes only in out/ and tmp/
 
 
 def _python() -> str | None:
