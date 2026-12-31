@@ -50,6 +50,16 @@ Singleton {
     readonly property color moduleHover: adaptive ? "#2affffff" : "#2c2c2e"
     readonly property color moduleActive: adaptive ? "#38ffffff" : "#3a3a3d"
     readonly property color hairline: "#1effffff"
+    // glass modules, as in the island's control centre: translucent white over the tinted surface
+    readonly property color glass: "#10ffffff"
+    readonly property color glassHover: "#1affffff"
+    readonly property color glassRim: "#16ffffff"
+    readonly property color inputFill: "#0dffffff"
+    readonly property color inputRim: "#24ffffff"
+    readonly property int rL: 22            // panels and big cards
+    readonly property int rM: 16            // cards
+    readonly property int rS: 11            // chips and small rows
+    readonly property int gap: 12
     readonly property color textPrimary: "#f5f5f7"
     readonly property color textSecondary: "#9da0a8"
     readonly property color textTertiary: "#63656c"
@@ -115,4 +125,7 @@ Singleton {
     readonly property string iPanel: "\uf0c9"
     readonly property string iHeart: "\uf004"
     readonly property string iUser: "\uf007"
+    readonly property string iBack: "\uf053"
+    readonly property string iSpark: "\uf0d0"
+    readonly property string iWave: "\uf8f1"
 }

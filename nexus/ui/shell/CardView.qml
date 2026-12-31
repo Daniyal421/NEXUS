@@ -18,7 +18,7 @@ Rectangle {
     radius: 16
     color: Theme.module
     border.width: 1
-    border.color: Theme.moduleHover
+    border.color: Theme.glassHover
 
     function fmt(v) {
         const n = Number(v);
@@ -179,7 +179,7 @@ Rectangle {
                         color: q.choice === undefined ? (hover.containsMouse ? Theme.moduleHover : "transparent")
                              : isRight ? "#3348c774" : chosen ? "#33ff3b30" : "transparent"
                         border.width: 1
-                        border.color: Theme.moduleHover
+                        border.color: Theme.glassHover
                         Text {
                             id: opt
                             x: 8; y: 5

@@ -67,7 +67,9 @@ Flickable {
             width: parent.width
             height: 34
             radius: 17
-            color: Theme.module
+            color: Theme.glass
+            border.width: 1
+            border.color: Theme.glassRim
             Text {
                 x: 12
                 anchors.verticalCenter: parent.verticalCenter
@@ -151,7 +153,9 @@ Flickable {
                 width: parent.width
                 height: Math.max(90, noteEdit.implicitHeight + 20)
                 radius: 14
-                color: Theme.module
+                color: Theme.glass
+                border.width: 1
+                border.color: Theme.glassRim
                 TextEdit {
                     id: noteEdit
                     x: 12; y: 10
@@ -201,7 +205,9 @@ Flickable {
                 width: col.width
                 height: itemCol.implicitHeight + 20
                 radius: 14
-                color: Theme.module
+                color: Theme.glass
+                border.width: 1
+                border.color: Theme.glassRim
                 opacity: modelData.enabled ? 1 : 0.55
 
                 Column {
@@ -299,7 +305,7 @@ Flickable {
                                 width: itemCol.width
                                 height: 30
                                 radius: 8
-                                color: Theme.moduleHover
+                                color: Theme.glassHover
                                 TextInput {
                                     x: 10
                                     width: parent.width - 20
@@ -375,7 +381,9 @@ Flickable {
                 width: col.width
                 height: factText.implicitHeight + 18
                 radius: 12
-                color: Theme.module
+                color: Theme.glass
+                border.width: 1
+                border.color: Theme.glassRim
                 Text {
                     id: factText
                     x: 12; y: 9

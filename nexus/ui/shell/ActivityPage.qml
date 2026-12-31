@@ -62,7 +62,9 @@ Flickable {
                 width: col.width
                 height: taskCol.implicitHeight + 18
                 radius: 14
-                color: Theme.module
+                color: Theme.glass
+                border.width: 1
+                border.color: Theme.glassRim
                 Column {
                     id: taskCol
                     x: 12; y: 9

@@ -41,7 +41,9 @@ Flickable {
             width: parent.width
             height: Math.max(goalInput.implicitHeight, goalHint.visible ? goalHint.implicitHeight : 0, startBtn.height) + 22
             radius: 16
-            color: Theme.module
+            color: Theme.glass
+            border.width: 1
+            border.color: Theme.glassRim
             TextEdit {
                 id: goalInput
                 x: 14; y: 11
@@ -94,7 +96,9 @@ Flickable {
             width: parent.width
             height: runCol.implicitHeight + 24
             radius: 18
-            color: Theme.module
+            color: Theme.glass
+            border.width: 1
+            border.color: Theme.glassRim
 
             Column {
                 id: runCol
@@ -239,7 +243,9 @@ Flickable {
                 width: col.width
                 height: Math.max(schedText.implicitHeight + 16, 34)
                 radius: 12
-                color: Theme.module
+                color: Theme.glass
+                border.width: 1
+                border.color: Theme.glassRim
                 Text {
                     id: schedText
                     x: 12

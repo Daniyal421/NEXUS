@@ -25,7 +25,9 @@ Flickable {
             width: col.width
             height: 56
             radius: 16
-            color: Theme.module
+            color: Theme.glass
+            border.width: 1
+            border.color: Theme.glassRim
             Column {
                 x: 14
                 anchors.verticalCenter: parent.verticalCenter

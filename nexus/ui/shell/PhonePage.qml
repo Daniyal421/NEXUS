@@ -29,10 +29,10 @@ Flickable {
         default property alias content: inner.data
         width: col.width
         height: inner.implicitHeight + 28
-        radius: 18
-        color: Theme.module
+        radius: Theme.rM
+        color: Theme.glass
         border.width: 1
-        border.color: Theme.hairline
+        border.color: Theme.glassRim
         Column { id: inner; x: 14; y: 14; width: parent.width - 28; spacing: 8 }
     }
     component Label: Text {
@@ -140,7 +140,7 @@ Flickable {
                 width: parent.width
                 Text { text: Theme.iPhone + "   Phone app"; color: Theme.textPrimary; font.family: Theme.font; font.pixelSize: 13; font.weight: Font.DemiBold; Layout.fillWidth: true }
                 Rectangle {
-                    height: 20; radius: 10; width: badge.implicitWidth + 14
+                    Layout.preferredHeight: 20; radius: 10; Layout.preferredWidth: badge.implicitWidth + 14
                     color: page.remote.running ? Qt.rgba(0.2, 0.78, 0.35, 0.18) : Theme.moduleActive
                     Text { id: badge; anchors.centerIn: parent; text: page.remote.running ? (page.remote.listen === "lan" ? "LAN" : "Tailscale") : "off"
                            color: page.remote.running ? Theme.green : Theme.textTertiary; font.family: Theme.font; font.pixelSize: 9; font.weight: Font.Bold }
@@ -226,7 +226,7 @@ Flickable {
                             Text {
                                 text: (parent.parent.parent.online ? "connected" : "last seen " + page.ago(modelData.lastSeen))
                                       + "  ·  " + (modelData.canApprove ? "can approve" : "can't approve")
-                                color: Theme.textTertiary; font.family: Theme.font; font.pixelSize: 10
+                                color: Theme.textSecondary; font.family: Theme.font; font.pixelSize: 10
                             }
                         }
                         Text {

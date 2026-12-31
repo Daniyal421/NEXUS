@@ -37,7 +37,9 @@ ColumnLayout {
         Layout.fillWidth: true
         height: 36
         radius: 18
-        color: Theme.module
+        color: Theme.glass
+        border.width: 1
+        border.color: Theme.glassRim
         Text {
             x: 14
             anchors.verticalCenter: parent.verticalCenter
