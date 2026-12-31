@@ -443,3 +443,51 @@ class SmartHome(Tool):
         except httpx.HTTPError as exc:
             return ToolResult.failure(f"Home Assistant: {exc.__class__.__name__}")
         return ToolResult.success(f"{hit['name']}: {args.action.replace('_', ' ')}")
+
+
+class CallMicrophone(Tool):
+    name = "call_microphone"
+    description = ("Let NEXUS talk in a call: 'on' creates a virtual microphone, 'NEXUS Mic (you + NEXUS)', that carries "
+                   "the user's voice plus NEXUS's; they pick it as the microphone in Discord/Zoom/Meet. 'off' removes it. "
+                   "For 'join my call', 'speak in my discord call', 'stop talking in the call'.")
+    category = "system"
+    risk = RiskLevel.REVERSIBLE
+
+    class Args(ToolArgs):
+        action: Literal["on", "off", "status"] = "on"
+
+    def available(self, s):
+        from nexus.voice.call_mic import CallMic
+
+        return CallMic.available()
+
+    def assess(self, args, s):
+        if args.action == "on":
+            return Assessment(RiskLevel.SENSITIVE, "adds a temporary virtual microphone (removed when turned off or NEXUS quits)")
+        return Assessment(RiskLevel.REVERSIBLE, "call microphone " + args.action)
+
+    async def run(self, args, ctx):
+        from nexus.voice.call_mic import MIC_NAME, CallMic
+
+        s = ctx.services
+        mic: CallMic | None = s.extras.get("call_mic")
+        voice = s.extras.get("voice")
+        if args.action == "status":
+            return ToolResult.success(f"on: pick '{MIC_NAME}' as your microphone" if mic and mic.on else "off")
+        if args.action == "off":
+            if mic:
+                await asyncio.to_thread(mic.stop)
+                s.extras.pop("call_mic", None)
+            if voice is not None:
+                voice.player.mirror = None
+            return ToolResult.success("Call microphone removed")
+        mic = mic or CallMic()
+        try:
+            await asyncio.to_thread(mic.start)
+        except Exception as exc:
+            return ToolResult.failure(f"couldn't create the call microphone: {exc}")
+        s.extras["call_mic"] = mic
+        if voice is not None:
+            voice.player.mirror = mic.feed
+        note = "" if voice is not None else " (voice is off, so I have nothing to say into it yet)"
+        return ToolResult.success(f"Ready: choose '{MIC_NAME}' as the microphone in your call app{note}")

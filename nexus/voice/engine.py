@@ -95,6 +95,9 @@ class VoiceEngine:
         self.aec = EchoCanceller()
         self.player = AudioPlayer(cfg.audio.output_device, on_level=self._on_tts_level, trace=self.trace)
         self.player.volume = cfg.tts.volume
+        mic = services.extras.get("call_mic") if hasattr(services, "extras") else None
+        if mic is not None and mic.on:  # the call microphone outlives voice restarts
+            self.player.mirror = mic.feed
         self.tts = make_tts(cfg.tts)
         self.segmenter = Segmenter(make_vad(), cfg.audio.vad_sensitivity, cfg.audio.end_silence_seconds, cfg.audio.max_utterance_seconds)
         aliases = list(cfg.wakeword.aliases)

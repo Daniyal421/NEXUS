@@ -177,6 +177,7 @@ class AudioPlayer:
         self._thread: threading.Thread | None = None
         self._stop = threading.Event()
         self.volume = 1.0
+        self.mirror: Callable[[np.ndarray, int], None] | None = None  # also feed the call microphone
 
     @property
     def playing(self) -> bool:
@@ -238,6 +239,11 @@ class AudioPlayer:
                         break
                     piece = data[i : i + block]
                     stream.write(piece.reshape(-1, 1))
+                    if self.mirror is not None:
+                        try:
+                            self.mirror(piece, sample_rate)
+                        except Exception:
+                            log.debug("call-mic feed failed", exc_info=True)
                     if self.trace is not None:
                         self.trace.played(piece, sample_rate, float(getattr(stream, "latency", 0.0) or 0.0))
                     if self.on_level:

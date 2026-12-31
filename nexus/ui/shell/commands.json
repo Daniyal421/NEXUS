@@ -1041,6 +1041,14 @@
      "asks": ""
     },
     {
+     "say": "speak in my discord call  /  stop talking in the call",
+     "does": "Adds a temporary microphone, 'NEXUS Mic (you + NEXUS)', carrying your voice and NEXUS's; pick it in your call app. Asks first.",
+     "tools": [
+      "call_microphone"
+     ],
+     "asks": "asks"
+    },
+    {
      "say": "give your voice a radio effect  /  use the jarvis effect  /  no voice effect",
      "does": "An effect on NEXUS's voice for the current mode: radio, reverb, jarvis or helmet.",
      "tools": [

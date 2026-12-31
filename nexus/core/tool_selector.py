@@ -22,7 +22,7 @@ CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
     "filesystem": ("file", "folder", "directory", "dir ", "path", "create", "write", "edit", "rename", "move", "delete",
                    "remove", "trash", "search", "find", "grep", "contain", "~/", "/home", ".py", ".txt", ".md"),
     "system": ("brightness", "brighter", "dimmer", "dim ", "screen", "keyboard light", "backlight", "night light", "night mode",
-               "bluetooth", "headphones", "earbuds", "airdopes", "speaker", "connect", "disconnect", "wi-fi", "wifi", "network",
+               "call", "discord call", "zoom", "bluetooth", "headphones", "earbuds", "airdopes", "speaker", "connect", "disconnect", "wi-fi", "wifi", "network",
                "lock", "suspend", "sleep", "hibernate", "reboot", "restart", "shut down", "shutdown", "power off",
                "phone", "ring my", "find my", "text ", "sms", "send to my phone", "light", "lights", "lamp", "fan", "home assistant",
                "system", "cpu", "memory usage", "ram", "disk", "storage", "space", "process", "network", "wifi", "internet",

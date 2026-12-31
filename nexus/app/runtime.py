@@ -294,6 +294,8 @@ class NexusRuntime:
                     await part.stop()
                 except Exception:
                     pass
+        if s.extras.get("call_mic"):
+            s.extras.pop("call_mic").stop()  # remove the virtual microphone
         if s.extras.get("mcp"):
             await s.extras.pop("mcp").close()
         for job in list(s.extras.get("watches", ())):

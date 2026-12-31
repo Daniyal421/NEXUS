@@ -230,6 +230,7 @@ CATALOG: list[dict] = [
             ("do not disturb on  /  turn off DND", "Silences notification pop-ups and NEXUS's own chatter; urgent reminders still come through.", ["do_not_disturb"], ""),
             ("is my mic muted?  /  unmute my microphone  /  set the mic to 60%", "The system microphone; NEXUS also warns you when it gets muted.", ["microphone"], ""),
             ("how many voice credits do I have left?", "ElevenLabs characters left this month; it switches to the local voice before they run out.", ["voice_credits"], ""),
+            ("speak in my discord call  /  stop talking in the call", "Adds a temporary microphone, 'NEXUS Mic (you + NEXUS)', carrying your voice and NEXUS's; pick it in your call app. Asks first.", ["call_microphone"], "asks"),
             ("give your voice a radio effect  /  use the jarvis effect  /  no voice effect", "An effect on NEXUS's voice for the current mode: radio, reverb, jarvis or helmet.", ["voice_effect"], ""),
             ("work out the compound interest on 5000 at 4% for 10 years with python", "Runs a Python script in a sandbox with no internet and no access to your files; files it makes go to ~/Documents/NEXUS/python.", ["run_python"], ""),
             ("how much have I spent on cloud models?", "This month's spending on the optional cloud AI models and the monthly limit.", ["cloud_usage"], ""),
