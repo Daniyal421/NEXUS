@@ -21,6 +21,10 @@
   one. A phrase made with the local voice goes through the real speech-to-text, request and spoken
   reply (you'll hear it). The cloud voice is never used to make the test phrase. `--no-voice` skips
   the spoken part.
+- **Recovers from tool mistakes**: a file that isn't there now comes back with near matches or the
+  folder's recent files, so a guessed name gets corrected rather than guessed again (every failed
+  `read_file` in the audit log was an invented name). A call that already failed the same way
+  isn't run again; it's told to change course. Timeouts can still retry.
 - **No more orphaned speech servers**: Phonon, whisper.cpp and the mic watcher now stop with NEXUS
   even when it crashes or is killed (one had been left running since an earlier forced restart).
 

@@ -374,6 +374,7 @@ class Orchestrator:
         keep_tools = {t.name for t in selected if t.name in CORE_TOOLS}
         tool_messages: list[ChatMessage] = []
         executed: list[dict[str, Any]] = []
+        failed_calls: dict[str, str] = {}      # tool+arguments that failed this turn → the error
         ctx = ToolContext(services=s, cancel=self._cancel, trace_id=current_trace.get() or "", task_id=task_id)
         if library_hits:
             ctx.tainted = True  # passages from files are data; sending anything out afterwards asks first
@@ -444,7 +445,18 @@ class Orchestrator:
             for call in calls[:6]:
                 if self._cancel.is_set():
                     raise asyncio.CancelledError
-                result = await self.executor.execute(call, ctx, model_reason=reply[:200])
+                key = _call_key(call.name, call.arguments)
+                if key in failed_calls:
+                    # the same call already failed this turn: running it again can only fail again
+                    from nexus.tools.base import ToolResult
+
+                    result = ToolResult.failure(
+                        f"You already ran exactly this and it failed: {failed_calls[key]} Don't repeat it: "
+                        "change the arguments, try a different approach, or tell the user what went wrong.")
+                else:
+                    result = await self.executor.execute(call, ctx, model_reason=reply[:200])
+                    if not result.ok and not _TRANSIENT.search(result.summary or ""):
+                        failed_calls[key] = (result.summary or "")[:200]
                 tool = self.registry.get(call.name)
                 summary = tool.describe(tool.Args.model_validate(call.arguments)) if tool and result.ok else call.name
                 executed.append({"tool": call.name, "ok": result.ok, "summary": result.summary[:200]})
@@ -628,6 +640,18 @@ class Orchestrator:
     async def drain(self) -> None:
         if self._background:
             await asyncio.wait(self._background, timeout=10)
+
+
+_TRANSIENT = re.compile(r"time(?:d)? ?out|did not answer|try again|temporar|unavailable|connection", re.I)
+
+
+def _call_key(name: str, arguments: Any) -> str:
+    import json
+
+    try:
+        return name + json.dumps(arguments, sort_keys=True, default=str)
+    except (TypeError, ValueError):
+        return name + repr(arguments)
 
 
 def _unresolved_failures(executed: list[dict[str, Any]]) -> list[dict[str, Any]]:

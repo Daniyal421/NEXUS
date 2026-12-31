@@ -18,6 +18,27 @@ from nexus.core import process
 from nexus.security.policy import Assessment, PermissionDenied, RiskLevel
 from nexus.tools.base import Tool, ToolArgs, ToolContext, ToolResult
 
+
+def missing(path: Path, what: str = "file") -> str:
+    """The error for a path that isn't there, with what *is* there, so the model can correct a
+    guessed name instead of guessing again (most failed reads were invented file names)."""
+    import difflib
+
+    folder = path.parent
+    while not folder.is_dir() and folder != folder.parent:
+        folder = folder.parent
+    try:
+        names = sorted((e for e in folder.iterdir() if not e.name.startswith(".")),
+                       key=lambda e: e.stat().st_mtime if e.exists() else 0, reverse=True)
+    except OSError:
+        return f"{path} is not a {what}"
+    if folder != path.parent:
+        return f"{path} is not a {what}: {path.parent} doesn't exist. {folder} has: " + ", ".join(e.name for e in names[:15])
+    close = difflib.get_close_matches(path.name, [e.name for e in names], n=5, cutoff=0.45)
+    if close:
+        return f"{path} is not a {what}. Did you mean: " + ", ".join(close) + f" (in {folder})?"
+    return f"{path} is not a {what}. Recent items in {folder}: " + ", ".join(e.name + ("/" if e.is_dir() else "") for e in names[:15])
+
 SKIP_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".cache", ".mypy_cache", ".tox", "build", "dist", ".local", ".steam", ".wine", ".var"}
 MAX_READ = 200_000
 
@@ -75,7 +96,7 @@ class ListDirectory(Tool):
     async def run(self, args, ctx):
         path = ctx.services.policy.guard.resolve(args.path)
         if not path.is_dir():
-            return ToolResult.failure(f"{path} is not a directory")
+            return ToolResult.failure(missing(path, "directory"))
         entries = [p for p in path.iterdir() if args.show_hidden or not p.name.startswith(".")]
         entries.sort(key=lambda p: p.stat().st_mtime if p.exists() else 0, reverse=True)
         data = [_entry(p) for p in entries[:200]]
@@ -97,7 +118,7 @@ class ReadFile(Tool):
     async def run(self, args, ctx):
         path = ctx.services.policy.guard.resolve(args.path)
         if not path.is_file():
-            return ToolResult.failure(f"{path} is not a file")
+            return ToolResult.failure(missing(path))
         raw = path.open("rb").read(MAX_READ * 5)
         if b"\x00" in raw[:4096]:
             return ToolResult.failure(f"{path.name} looks like a binary file")
