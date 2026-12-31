@@ -24,6 +24,7 @@ MODULES = [
     "nexus.tools.vision_tools",
     "nexus.tools.automation_tools",
     "nexus.tools.productivity",
+    "nexus.tools.sandbox",
 ]
 
 
