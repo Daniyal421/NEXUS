@@ -107,3 +107,20 @@ def test_secrets_are_not_sent(monkeypatch):
 def test_split_reply():
     parts = W.split_reply("word " * 2000)
     assert len(parts) == 3 and all(len(p) <= 3800 for p in parts)
+
+
+def test_webhook_registration_links_the_whatsapp_account(monkeypatch):
+    bot, _, _ = _bot(monkeypatch)
+    bot.cfg.app_id, bot.public_url = "2222", "https://x.trycloudflare.com"
+    calls = []
+
+    def handler(r):
+        calls.append((r.url.path, r.headers.get("authorization", "")))
+        return httpx.Response(200, json={"success": True})
+
+    bot._http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    assert asyncio.run(bot._register_webhook()) == "webhook registered"   # no account ID: as before
+    bot.cfg.business_account_id = "3333"
+    assert asyncio.run(bot._register_webhook()) == "webhook registered, WhatsApp account linked"
+    assert calls[-1] == ("/v21.0/3333/subscribed_apps", "Bearer tok") or calls[-1][0].endswith("/3333/subscribed_apps")
+    assert calls[-1][1] == "Bearer tok"

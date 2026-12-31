@@ -183,6 +183,13 @@ class WhatsAppBot:
             "access_token": f"{self.cfg.app_id}|{secret}"})
         if r.status_code != 200:
             raise RuntimeError(f"Meta refused the webhook address: {r.text[:300]}")
+        if self.cfg.business_account_id:
+            # messages reach the app's webhook only once the WhatsApp account is subscribed to the app
+            s = await self._http.post(f"{GRAPH}/{self.cfg.business_account_id}/subscribed_apps",
+                                      headers={"Authorization": f"Bearer {keys.read_key('whatsapp_token')}"})
+            if s.status_code != 200:
+                raise RuntimeError(f"Meta refused to link the WhatsApp account to the app: {s.text[:300]}")
+            return "webhook registered, WhatsApp account linked"
         return "webhook registered"
 
     async def stop(self) -> None:

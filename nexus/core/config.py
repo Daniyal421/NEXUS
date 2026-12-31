@@ -395,6 +395,7 @@ class WhatsAppConfig:
     owner_number: str = ""  # your own number with country code; nobody else is answered
     phone_number_id: str = ""  # WhatsApp → API Setup → "Phone number ID" (the test number is fine)
     app_id: str = ""  # lets NEXUS point the webhook at each new tunnel address by itself
+    business_account_id: str = ""  # API Setup → "WhatsApp Business Account ID": links it to the app so messages arrive
     port: int = 8787  # local webhook port (127.0.0.1 only)
     public_url: str = ""  # your own HTTPS address instead of a Cloudflare quick tunnel
 

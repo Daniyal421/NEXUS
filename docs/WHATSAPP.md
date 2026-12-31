@@ -19,20 +19,30 @@ Meta's API.
 - Replies that look like they contain a password or key are not sent.
 - Voice notes are transcribed on your PC with Whisper.
 
-## One-time setup (about 10 minutes)
+## One-time setup (about 15 minutes)
 
-1. Create a Meta developer account at <https://developers.facebook.com>. It's free.
-2. **My Apps → Create app.** Choose **Other → Business**, give it any name, and create it.
-3. Add the **WhatsApp** product. Under **WhatsApp → API Setup**:
-   - note the **Phone number ID** of the test number;
-   - under **To**, add your own phone number and confirm the code WhatsApp sends you.
-4. Get a long-lived access token. The token on the API Setup page expires after 24 hours.
-   - Go to **Business settings → Users → System users → Add**.
-   - Give the system user **Full control** of the app.
-   - Choose **Generate token** with the `whatsapp_business_messaging` and
-     `whatsapp_business_management` permissions.
-5. Copy the **App ID** and **App secret** from **App settings → Basic**.
-6. Save the secrets. They never go in `config.toml`:
+Meta's dashboard as of 2027: apps are built around **use cases**, and the WhatsApp pages live
+under **Use cases → Connect with customers through WhatsApp → Customize**.
+
+1. At <https://developers.facebook.com/apps>, choose **Create App**. Pick the **Connect with
+   customers through WhatsApp** use case, select or create a **business portfolio**, then
+   **Create app**. You land on **Customize use case → Quickstart**. Later you can get back via
+   **Use cases** (pencil icon) → **Customize**.
+2. **Quickstart → Start using the API** opens **API Setup**:
+   - If asked, connect a messaging account: pick one, or **Create a WhatsApp Business account**.
+   - In **From**, keep the free **test number**. Copy its **Phone number ID** (a long number, not
+     the phone number itself) and the **WhatsApp Business Account ID**.
+   - In **To**, add your own number, enter the code WhatsApp sends you, and **Send message** once.
+     Reply to that test message; that opens Meta's 24-hour reply window.
+3. Get a token that lasts. **Generate access token** on API Setup only lasts about a day.
+   - Open <https://business.facebook.com/latest/settings> → **System users** → **Add**.
+   - **Assign assets**: your app with **Full control → Manage app**, and your WhatsApp account
+     with **Full control → Manage WhatsApp Business accounts**.
+   - **Generate token**: pick the app, choose **Never** as the expiry if offered (otherwise 60
+     days, and redo this before it runs out), and tick `business_management`,
+     `whatsapp_business_messaging` and `whatsapp_business_management`.
+4. **App settings → Basic** (left menu): copy the **App ID**, and the **App secret** (**Show**).
+5. Save the secrets, in your own terminal. They never go in `config.toml`:
 
    ```bash
    mkdir -p ~/.config/nexus/secrets && chmod 700 ~/.config/nexus/secrets
@@ -41,24 +51,26 @@ Meta's API.
    chmod 600 ~/.config/nexus/secrets/whatsapp_*.key
    ```
 
-   You can use the keyring instead:
-   `secret-tool store --label "NEXUS WhatsApp" service nexus account whatsapp_token`
-   (and the same with `whatsapp_app_secret`).
-7. Install the tunnel program: `sudo pacman -S cloudflared` (macOS: `brew install cloudflared`).
-   It needs no Cloudflare account.
-8. Add this to `~/.config/nexus/config.toml`:
+   The webhook verify token is made for you (`whatsapp_verify.key`), or write your own phrase there.
+6. Install the tunnel program if it's missing: `sudo pacman -S cloudflared` (macOS:
+   `brew install cloudflared`). It needs no Cloudflare account.
+7. Add this to `~/.config/nexus/config.toml`:
 
    ```toml
    [whatsapp]
-   owner_number = "+44 7700 900123"   # your own number
+   owner_number = "+44 7700 900123"        # your own number
    phone_number_id = "123456789012345"
-   app_id = "1234567890"              # lets NEXUS set the webhook address by itself
-   enabled = true                     # start with NEXUS; or say "turn on the WhatsApp bot"
+   business_account_id = "987654321098765" # links your WhatsApp account to the app
+   app_id = "1234567890"                   # NEXUS sets the webhook address by itself
+   enabled = true                          # start with NEXUS; or say "turn on the WhatsApp bot"
    ```
 
-9. In the app's **WhatsApp → Configuration → Webhook fields**, subscribe to **messages**.
+8. Restart NEXUS (or say "turn on the WhatsApp bot"). With `app_id` and `business_account_id`
+   set, it registers the webhook (callback URL, verify token, the **messages** field) and links
+   your WhatsApp account to the app every time it starts. You don't need to fill in **Configuration
+   → Webhooks** yourself. If it can't, the sidebar says why.
 
-Now message the test number from your phone, for example: "what's on my calendar today?"
+Now message the **test number** from your phone, for example: "what's on my calendar today?"
 
 ## Using it
 
