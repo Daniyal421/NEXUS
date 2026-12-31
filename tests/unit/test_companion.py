@@ -241,8 +241,8 @@ def test_watch_job_reports_when_a_download_finishes(tmp_path, monkeypatch):
         for _ in range(20):
             await real_sleep(0)
         part.rename(target)
-        for _ in range(200):
-            await real_sleep(0)
+        for _ in range(400):  # real time, not loop ticks: the file check runs in a thread
+            await real_sleep(0.005)
             if said:
                 break
         return r, said

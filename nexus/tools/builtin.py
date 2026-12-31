@@ -26,6 +26,7 @@ MODULES = [
     "nexus.tools.productivity",
     "nexus.tools.sandbox",
     "nexus.tools.chess",
+    "nexus.tools.clipping",
 ]
 
 

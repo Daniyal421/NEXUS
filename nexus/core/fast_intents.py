@@ -422,6 +422,13 @@ _AREA = re.compile(r"\b(?:let me (?:show|select|pick|draw)|i'?ll (?:show|select|
                    r"|(?:part|bit|area|region) of (?:my|the) screen)\b", re.I)
 
 
+def _clip(t: str) -> Intent | None:
+    low = t.lower().strip(" .!?")
+    if re.match(_POLITE + r"(?:clip (?:that|it|this)|save (?:that|the last \w+ (?:seconds|secs|minutes?))(?: of (?:my|the) screen)?)$", low, re.I):
+        return Intent("clip", {"action": "save"})
+    return None
+
+
 def _screen(t: str) -> Intent | None:
     low = t.lower().strip().rstrip(".!?")
     if _AREA.search(low):
@@ -444,7 +451,7 @@ def _dnd(t: str) -> Intent | None:
     return Intent("do_not_disturb", {"on": not off})
 
 
-PARSERS = (_lock, _boot_theme, _stopwatch, _timer, _focus, _todo, _convert, _maths, _mic, _credits, _music, _launch, _play, _search, _phone, _health, _screen, _dnd)
+PARSERS = (_lock, _clip, _boot_theme, _stopwatch, _timer, _focus, _todo, _convert, _maths, _mic, _credits, _music, _launch, _play, _search, _phone, _health, _screen, _dnd)
 
 
 def parse(text: str) -> Intent | None:

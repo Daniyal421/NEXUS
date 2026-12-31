@@ -202,6 +202,14 @@
      "asks": ""
     },
     {
+     "say": "start clipping  /  clip that  /  stop clipping",
+     "does": "Keeps the last 30 s of the screen in memory and saves it to ~/Videos/NEXUS clips on request (needs gpu-screen-recorder). Asks before starting.",
+     "tools": [
+      "clip"
+     ],
+     "asks": "asks"
+    },
+    {
      "say": "analyse this chess position: <FEN>  /  what's the best move after e2e4 e7e5?",
      "does": "Stockfish analysis for study and finished games (needs stockfish installed). Never helps in a game being played online.",
      "tools": [
