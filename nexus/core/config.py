@@ -249,6 +249,7 @@ class ProactiveConfig:
     skip_when_fullscreen: bool = True  # games, films: only urgent ones get through
     # Apps (window class or title words) where NEXUS never speaks up on its own, e.g. ["obs", "zoom", "teams"].
     quiet_in_apps: list[str] = field(default_factory=lambda: ["obs", "zoom", "meet.google.com", "teams"])
+    offer_commitment_reminders: bool = True  # "I'll call mum tomorrow" → "Shall I remind you…?" (nothing saved unless you say yes)
     phrase_with_model: bool = True  # say it in its own words (falls back to a template)
     battery_warn_percent: list[int] = field(default_factory=lambda: [20, 10, 5])
     disk_warn_percent: int = 92

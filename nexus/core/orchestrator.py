@@ -121,6 +121,7 @@ class Orchestrator:
         self._lock = asyncio.Lock()
         self._background: set[asyncio.Task[Any]] = set()
         self._last_exchange: tuple[str, str] | None = None  # for learning from "no, I meant…"
+        self._offered: set[str] = set()  # commitments already offered a reminder for
         self._tsundere = Tsundere()  # cute mode: a different flustered reaction each compliment
         self._vibe = Vibe()  # lively normal mode: a fresh way to react each turn
 
@@ -436,6 +437,16 @@ class Orchestrator:
 
         self.selector.record([e["tool"] for e in executed], available)
         reply = _clean(reply) or ("Done." if executed and all(e["ok"] for e in executed) else "I don't have an answer for that.")
+        if s.config.proactive.offer_commitment_reminders and not any(
+                e["tool"] in ("set_reminder", "add_todo", "set_timer") for e in executed):
+            from nexus.companion import commitments
+
+            found = commitments.detect(text)
+            if found and found["what"] not in self._offered:
+                self._offered.add(found["what"])
+                ask = commitments.offer(found)
+                reply = f"{reply} {ask}"
+                await s.bus.publish(Event(EventType.RESPONSE_CHUNK, {"text": " " + ask}))
         await s.store.call(self.conversation.record_turn, text, reply, tool_messages)
 
         if s.memory and s.config.memory.auto_create:

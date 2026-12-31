@@ -170,6 +170,7 @@ quiet hours and "be quiet for an hour", but never through mute.
 | `max_per_hour` | 6 | Budget for non-urgent lines |
 | `skip_when_fullscreen` | `true` | Fullscreen games and films only get urgent lines |
 | `quiet_in_apps` | `["obs", "zoom", "meet.google.com", "teams"]` | Apps (window class or title words) where NEXUS never speaks up on its own. Say "don't interrupt me in Blender" to add one; "why are you so quiet?" says what is holding it back |
+| `offer_commitment_reminders` | `true` | When you mention a promise with a time ("I'll call the dentist on Monday"), the reply ends with "Shall I remind you…?" once. Nothing is saved unless you say yes |
 | `phrase_with_model` | `true` | Say it in its own words (≈1 s). Reminders, calendar, jobs and messages are always exact |
 | `battery_warn_percent` | `[20, 10, 5]` | Once per level while discharging; reset when you plug in |
 | `disk_warn_percent` | 92 | Once a day |
