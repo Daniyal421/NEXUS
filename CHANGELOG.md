@@ -1,5 +1,21 @@
 # Changelog
 
+## 2027-01 (latest) — Sidebar redesign, lighter Away mode, less memory
+
+- **Sidebar redesign**: glass modules in the wallpaper's colours, four labelled tabs (Chat, Agents,
+  Memory, Phone) with Settings, Status and Commands behind the gear, a live strip for what NEXUS is
+  doing, accent-tinted chat bubbles, tool steps as chips, a greeting with suggestions.
+- **Away screen** (Hyprland): its own lock screen while away, with your normal one untouched. It shows
+  the dimmed wallpaper, an accent orb, "Away", the time and a status line (battery and watts,
+  agents, phone, time away). It costs almost nothing: no blur or animations, 30 s refresh, one
+  small status file. Falls back to the normal lock screen if it can't start. `[away] styled_lock`.
+- Away mode also quits NEXUS's own background browser (never your everyday Zen, never while an
+  agent works or music plays); it reopens on the next request. `[away] close_browser`.
+- Memory: the Kokoro voice was loaded twice (~470 MB each); one copy is now shared. Phonon's server
+  restarts itself when idle once it grows past 1.3 GB.
+- Tools are offered in a fixed order (the always-offered ones first), so consecutive prompts share
+  more of their start.
+
 ## 2027-01 (later) — Phone app, Away mode, offline mode, Phonon
 
 ### Phone app

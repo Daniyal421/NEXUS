@@ -346,3 +346,85 @@ async def _no_sleep(*a, **k):
 
 async def _never(self):
     await asyncio.Event().wait()
+
+
+def _away_lock_setup(monkeypatch, tmp_path, starts: bool):
+    from nexus.companion import away as away_mod
+    from nexus.companion import lockscreen
+    from tests.helpers import make_services
+
+    monkeypatch.setattr(away_mod, "IS_MAC", False)
+    monkeypatch.setattr(away_mod.shutil, "which", lambda name: f"/usr/bin/{name}")
+    monkeypatch.setenv("HYPRLAND_INSTANCE_SIGNATURE", "test")
+    monkeypatch.setattr("nexus.core.paths.runtime_dir", lambda: tmp_path)
+    monkeypatch.setattr(away_mod.asyncio, "sleep", _no_sleep)
+    monkeypatch.setattr(away_mod, "power_status", lambda *a: {"battery": 64, "charging": False, "ac": False, "watts": 7.3, "profile": ""})
+    wall = tmp_path / "wall.png"
+    wall.write_bytes(b"x")
+
+    async def palette(self):
+        return {"ok": True, "accent": "#D864B0", "path": str(wall)}
+
+    monkeypatch.setattr(away_mod.AwayMode, "_palette", palette)
+    spawned, locked = [], {"v": False}
+
+    def spawn(argv, **kw):
+        spawned.append(argv)
+        locked["v"] = starts
+
+    monkeypatch.setattr(away_mod.process, "spawn_detached", spawn)
+    monkeypatch.setattr(lockscreen, "locker_running", lambda: locked["v"])
+    mode = away_mod.AwayMode(make_services(), SimpleNamespace(voice=None))
+    mode.since = __import__("time").time() - 75 * 60
+    return mode, spawned
+
+
+def test_away_screen_renders_its_own_hyprlock_config(monkeypatch, tmp_path):
+    mode, spawned = _away_lock_setup(monkeypatch, tmp_path, starts=True)
+    assert asyncio.run(mode._away_lock())
+    conf_path = tmp_path / "away-hyprlock.conf"
+    assert spawned == [["hyprlock", "--config", str(conf_path)]]
+    conf = conf_path.read_text()
+    assert not any(tok in conf for tok in ("@ACCENT@", "@BACKGROUND@", "@STATUS@"))
+    assert "rgba(d864b0ff)" in conf and "blur_passes = 0" in conf and "enabled = false" in conf
+    assert str(tmp_path / "away-status.txt") in conf
+    status = (tmp_path / "away-status.txt").read_text()
+    assert "64 %" in status and "7.3 W" in status and "away 1 h 15 min" in status
+    assert oct(conf_path.stat().st_mode & 0o777) == "0o600"
+
+
+def test_away_screen_falls_back_when_hyprlock_doesnt_start(monkeypatch, tmp_path):
+    mode, spawned = _away_lock_setup(monkeypatch, tmp_path, starts=False)
+    assert asyncio.run(mode._away_lock()) is False
+    assert spawned  # it tried; the caller then uses the normal lock screen
+
+
+def test_away_closes_only_its_own_idle_browser(monkeypatch):
+    from nexus.companion import away as away_mod
+    from tests.helpers import make_services
+
+    s = make_services()
+    quits = []
+
+    class B:
+        own_profile = True
+
+        async def quit(self):
+            quits.append(1)
+            return True
+
+    s.browser = B()
+    playing = {"v": "Stopped\n"}
+
+    async def fake_run(argv, **kw):
+        return SimpleNamespace(ok=True, stdout=playing["v"], stderr="")
+
+    monkeypatch.setattr(away_mod.process, "run", fake_run)
+    monkeypatch.setattr(away_mod.shutil, "which", lambda n: f"/usr/bin/{n}")
+    mode = away_mod.AwayMode(s, SimpleNamespace(voice=None))
+    assert asyncio.run(mode._close_browser()) and quits == [1]
+    playing["v"] = "Playing\n"                       # a song on loop keeps playing
+    assert asyncio.run(mode._close_browser()) is False and quits == [1]
+    playing["v"] = "Stopped\n"
+    s.browser.own_profile = False                     # your everyday Zen: never
+    assert asyncio.run(mode._close_browser()) is False and quits == [1]

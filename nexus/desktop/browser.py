@@ -552,6 +552,25 @@ class Browser:
             self._reader.cancel()
             self._reader = None
 
+    async def quit(self) -> bool:
+        """Quit NEXUS's own browser instance (only ever its own profile). False if it wasn't open."""
+        if not self.own_profile or not await self._browser_running():
+            return False
+        if self.connected:
+            try:
+                await self.command("browser.close", timeout=3)
+            except Exception:
+                pass
+        await self.close()
+        for _ in range(20):
+            if not await self._browser_running():
+                return True
+            await asyncio.sleep(0.25)
+        proc = await asyncio.create_subprocess_exec("pkill", "-f", f"--profile {self.profile_dir()}",
+                                                    stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
+        await proc.wait()
+        return True
+
     # ── scripting ────────────────────────────────────────────────────────
     async def call(self, context: str, function: str, *args: Any, timeout: float = 10.0, raw: bool = False,
                    page_realm: bool = False) -> Any:

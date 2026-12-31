@@ -422,6 +422,8 @@ class AwayConfig:
     unload_models: bool = True  # unload the model between requests so the GPU can power down
     min_battery: int = 20  # on battery below this, running agents pause and the phone is told
     dim_keyboard: bool = True
+    close_browser: bool = True  # quit NEXUS's own background browser while away (not while music plays)
+    styled_lock: bool = True  # Hyprland: NEXUS's own lightweight Away screen instead of your usual lock screen
 
 
 @dataclass(slots=True)

@@ -185,6 +185,8 @@ class AwayMode:
                 except Exception:
                     sv.keep_alive = ""
                 await self._step("model unloaded between requests", self._unload())
+            if c.close_browser:
+                await self._step("NEXUS's browser closed (reopens when needed)", self._close_browser())
             if c.power_profile and shutil.which("powerprofilesctl"):
                 sv.profile = _profile()
                 if sv.profile and sv.profile != c.power_profile:
@@ -237,6 +239,7 @@ class AwayMode:
                 agents = s.extras.get("agent")
                 if agents is not None:
                     await self._quiet(agents.resume(run_id))
+            self._write_status("Away mode is off  ·  welcome back")
             mins = int((time.time() - self.since) // 60)
             log.info("Away mode off (%s) after %d min, %.2f Wh", by or "you", mins, self.energy_wh)
             s.audit.record(event="away_mode", on=False, by=by or "you", minutes=mins, energy_wh=round(self.energy_wh, 2))
@@ -286,8 +289,107 @@ class AwayMode:
 
         if lockscreen.locker_running():
             return True
+        if self.cfg.styled_lock and await self._away_lock():
+            return True
         res = await LockScreen().run(None, None)
         return bool(getattr(res, "ok", True))
+
+    async def _close_browser(self) -> bool:
+        """Quit NEXUS's own background browser (~250 MB, steady wakeups). Never your everyday Zen,
+        never while an agent works or something is playing; it relaunches on the next request."""
+        b = self.s.browser
+        if b is None or not getattr(b, "own_profile", False):
+            return False
+        agents = self.s.extras.get("agent")
+        if agents is not None and agents.active():
+            return False
+        if shutil.which("playerctl"):
+            r = await process.run(["playerctl", "-a", "status"], timeout=3)
+            if r.ok and "Playing" in r.stdout:
+                return False
+        return await b.quit()
+
+    # ── the Away screen (Hyprland + hyprlock) ───────────────────────────
+    def _status_path(self) -> Path:
+        from nexus.core.paths import runtime_dir
+
+        return runtime_dir() / "away-status.txt"
+
+    def status_line(self) -> str:
+        """Battery, power draw, agents, phone and time away, as the Away screen shows them."""
+        p = power_status()
+        parts: list[str] = []
+        bat = p["battery"]
+        if bat is not None:
+            icon = "󰂄" if p["charging"] else "󰁺" if bat <= 15 else "󰁾" if bat <= 50 else "󰂀" if bat <= 85 else "󰁹"
+            parts.append(f"{icon} {bat} %" + (f"  {p['watts']:.1f} W" if p["watts"] else ""))
+        agents = self.s.extras.get("agent")
+        n = len(agents.active()) if agents else 0
+        parts.append(f"󰚩 {n} agent{'s' if n != 1 else ''} working" if n else "󰚩 agents idle")
+        srv = self.s.extras.get("remote")
+        if srv is not None:
+            parts.append("󰄜 phone connected" if srv.sessions else "󰄜 phone ready")
+        mins = int((time.time() - self.since) // 60) if self.since else 0
+        parts.append(f"󰔟 away {mins // 60} h {mins % 60:02d} min" if mins >= 60 else f"󰔟 away {mins} min")
+        if self.paused_agents:
+            parts.append(f"⏸ {len(self.paused_agents)} paused (battery)")
+        return "  ·  ".join(parts)
+
+    def _write_status(self, text: str | None = None) -> None:
+        path = self._status_path()
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".tmp")
+            tmp.write_text((text if text is not None else self.status_line()) + "\n")
+            tmp.chmod(0o600)
+            tmp.replace(path)
+        except OSError as exc:
+            log.debug("Couldn't write the Away status: %s", exc)
+
+    async def _palette(self) -> dict[str, Any]:
+        """The wallpaper and its accent, from the sidebar's palette script (same colours as the UI)."""
+        script = Path(__file__).resolve().parent.parent / "ui" / "shell" / "palette.py"
+        r = await process.run(["python3", "-I", str(script)], timeout=5)
+        try:
+            import json
+
+            data = json.loads(r.stdout) if r.ok else {}
+        except ValueError:
+            data = {}
+        return data if data.get("ok") else {}
+
+    async def _away_lock(self) -> bool:
+        """Lock with NEXUS's own Away screen; False (and the normal lock is used) where it can't."""
+        from nexus.companion import lockscreen
+        from nexus.core.paths import runtime_dir
+
+        if IS_MAC or not shutil.which("hyprlock") or not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE"):
+            return False
+        template = Path(__file__).with_name("away-hyprlock.conf")
+        if not template.is_file():
+            return False
+        pal = await self._palette()
+        accent = str(pal.get("accent", "#0a84ff")).lstrip("#")[:6]
+        if not re.fullmatch(r"[0-9a-fA-F]{6}", accent):
+            accent = "0a84ff"
+        wall = str(pal.get("path", ""))
+        background = ""
+        if wall and Path(wall).is_file() and "\n" not in wall:
+            # the wallpaper, dimmed: decoded once, no blur passes
+            background = f"    path = {wall}\n    blur_passes = 0\n    brightness = 0.22\n    contrast = 0.9\n    vibrancy = 0"
+        self._write_status()
+        conf = (template.read_text().replace("@ACCENT@", accent.lower()).replace("@BACKGROUND@", background)
+                .replace("@STATUS@", str(self._status_path())))
+        path = runtime_dir() / "away-hyprlock.conf"
+        path.write_text(conf)
+        path.chmod(0o600)
+        process.spawn_detached(["hyprlock", "--config", str(path)])
+        for _ in range(20):  # it must actually be locked; otherwise the normal lock screen takes over
+            await asyncio.sleep(0.1)
+            if lockscreen.locker_running():
+                return True
+        log.warning("The Away lock screen didn't start; using the normal one")
+        return False
 
     def _hold_awake(self) -> None:
         if IS_MAC:
@@ -343,6 +445,7 @@ class AwayMode:
                 await self._budget()
 
     async def _budget(self) -> None:
+        await asyncio.to_thread(self._write_status)
         p = await asyncio.to_thread(power_status)
         now = time.time()
         if p["watts"]:

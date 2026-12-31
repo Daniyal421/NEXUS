@@ -81,7 +81,12 @@ Phone page or in the app, or run `nexus --away on`.
 - **battery budget**: on battery below `away.min_battery` % (20), running agents pause and you're told
   in the app; near empty (7 %) NEXUS lets the laptop sleep. The app shows battery, watts and the energy
   used while away;
-- the lock screen line shows `󰒲 Away mode · phone connected · 2 agents working · 84 % · 6.1 W`.
+- on Hyprland it locks with its own **Away screen**: your wallpaper dimmed, an accent orb, “Away”,
+  the time and a status line (`󰁾 64 % 7.3 W · 󰚩 1 agent working · 󰄜 phone connected · 󰔟 away 1 h 15 min`).
+  No blur or animations, 30 s refresh, so it costs next to nothing; your usual lock screen is untouched
+  (`[away] styled_lock = false` uses it instead). Elsewhere the usual lock screen shows a status line;
+- NEXUS's own background browser is closed (not while music plays or an agent works) and reopens
+  when needed (`[away] close_browser`).
 
 Unlock the laptop (or tap the switch, or `nexus --away off`) and everything is put back as it was.
 Nothing is changed permanently. Each part can be switched off under `[away]`.
