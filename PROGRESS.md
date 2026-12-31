@@ -9,8 +9,8 @@ Plan: `FEATURE_GAP.md`. Reference clones: `~/nexus-reference` (never committed).
 - [x] User approved (2026-12-31); WhatsApp via the official Cloud API + Cloudflare Tunnel instead of Telegram
 - [x] Phase 1: features #9–14, #22–40 — committed, tests pass, live-tested (stopwatch, cards, commitments)
 - [x] Phase 2: agent engine (#1–8) — nexus/agent/ (engine, schedule, skills), approval categories, Agent page; live-tested (create + verify a file)
-- [ ] Phase 3: Memory section (#15–21); the agent picks it up through the same retrieval — IN PROGRESS: nexus/memory/library.py
-- [ ] Phase 4: NEXUS-MACOS
+- [x] Phase 3: Memory library + Memory page (nexus/memory/library.py, MemoryPage.qml); live-tested (add, answer with citation, delete)
+- [ ] Phase 4: NEXUS-MACOS — IN PROGRESS
 - [ ] Phase 5: push NEXUS, NEXUS-KDE, NEXUS-MACOS
 
 ## Notes for resuming
