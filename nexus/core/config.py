@@ -170,6 +170,8 @@ class MemoryConfig:
     retrieval_limit: int = 6
     importance_threshold: float = 0.5
     embedding_model: str = ""
+    library_passages: int = 4          # passages from the Memory library added to a request (0 = off)
+    describe_images: bool = True       # describe uploaded images with the local vision model (OCR always runs)
 
 
 @dataclass(slots=True)

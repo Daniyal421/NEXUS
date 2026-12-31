@@ -316,6 +316,7 @@ class ShellServer:
             "conversation": conv,
             "approval": pending[-1].to_dict() if pending else None,
             "tasks": tasks,
+            "library": [i.snapshot() for i in await s.extras["library"].list()] if s.extras.get("library") else [],
             "agentSchedules": s.extras["agent_schedules"].snapshot() if s.extras.get("agent_schedules") else [],
             "agents": [r.snapshot() for r in s.extras["agent"].list()[:10]] if s.extras.get("agent") else [],
             "health": [{"name": n, "status": h.status.value, "detail": h.detail} for n, h in sorted(s.state.health.items())],
@@ -401,7 +402,9 @@ class ShellServer:
             return {"t": "control", "command": p.get("command", ""), "page": p.get("page", "")}
         if t == EventType.CLOUD_REQUEST:
             if p.get("phase") == "sending":
-                return {"t": "toast", "kind": "info", "text": f"☁ Sending this to {p.get('provider')}/{p.get('model')} (cloud model)"}
+                files = self.s.extras.get("library_in_request") or []
+                extra = f", including parts of: {', '.join(files[:4])}" if files else ""
+                return {"t": "toast", "kind": "info", "text": f"☁ Sending this to {p.get('provider')}/{p.get('model')} (cloud model){extra}"}
             return None
         if t == "ui.point":
             return {"t": "point", **{k: p.get(k) for k in ("monitor", "x", "y", "w", "h", "label")}}
@@ -411,6 +414,10 @@ class ShellServer:
             return {"t": "clipping", "on": bool(p.get("on"))}
         if t == "ui.card":
             return {"t": "card", "card": p, "time": _now()}
+        if t == "library.changed":
+            return {"t": "library", "items": p.get("items", [])}
+        if t == "library.used":
+            return {"t": "library_used", "items": p.get("items", [])}
         if t == "agent.schedules":
             return {"t": "agent_schedules", "items": p.get("items", [])}
         if t == EventType.AGENT_UPDATE:
@@ -433,6 +440,92 @@ class ShellServer:
             await self.broadcast({"t": "level", **self._levels})
 
     # ── shell → backend ──────────────────────────────────────────────────
+    async def _library_command(self, msg: dict[str, Any], writer: asyncio.StreamWriter) -> None:
+        """Memory page → library: add files (dropped or picked), notes, rename, tag, toggle, delete, view."""
+        from nexus.memory.library import LibraryError
+
+        lib = self.s.extras.get("library")
+        if lib is None:
+            await self._send(writer, {"t": "toast", "kind": "error", "text": "The Memory library isn't available"})
+            return
+        action = str(msg.get("action", ""))
+        item_id = int(msg.get("id", 0) or 0)
+
+        async def add_paths(paths: list[str]) -> None:
+            added, errors = 0, []
+            for raw in paths[:50]:
+                path = raw[7:] if raw.startswith("file://") else raw
+                from urllib.parse import unquote
+
+                path = unquote(path)
+                try:
+                    self.s.policy.guard.resolve(path)  # only folders NEXUS may read
+                    await lib.add_file(Path(path))
+                    added += 1
+                except (LibraryError, PermissionError, OSError) as exc:
+                    errors.append(f"{Path(path).name}: {exc}")
+                except Exception as exc:  # PermissionDenied from the guard and anything unexpected
+                    errors.append(f"{Path(path).name}: {exc}")
+            if added:
+                await self._send(writer, {"t": "toast", "kind": "success", "text": f"Added {added} item{'s' if added != 1 else ''}; indexing locally"})
+            for e in errors[:5]:
+                await self._send(writer, {"t": "toast", "kind": "error", "text": f"Couldn't add {e}"})
+
+        try:
+            if action == "add":
+                await add_paths([str(x) for x in msg.get("paths", [])])
+            elif action == "pick":
+                import shutil as _sh
+
+                if not _sh.which("zenity"):
+                    await self._send(writer, {"t": "toast", "kind": "warning", "text": "The file picker needs zenity; drag files onto the Memory page instead"})
+                    return
+                proc = await asyncio.create_subprocess_exec(
+                    "zenity", "--file-selection", "--multiple", "--separator=\n", "--title=Add to NEXUS memory",
+                    "--file-filter=Documents and images | *.pdf *.docx *.txt *.md *.csv *.xlsx *.png *.jpg *.jpeg *.webp",
+                    "--file-filter=All files | *", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+                out, _ = await proc.communicate()
+                paths = [x for x in out.decode().splitlines() if x.strip()]
+                if paths:
+                    await add_paths(paths)
+            elif action == "note":
+                await lib.add_note(str(msg.get("text", "")), title=str(msg.get("title", "")))
+                await self._send(writer, {"t": "toast", "kind": "success", "text": "Note saved to memory"})
+            elif action == "rename":
+                await lib.rename(item_id, str(msg.get("title", "")))
+            elif action == "tags":
+                await lib.set_tags(item_id, [str(t) for t in msg.get("tags", [])])
+            elif action == "toggle":
+                await lib.set_enabled(item_id, bool(msg.get("enabled", True)))
+            elif action == "delete":
+                await lib.delete(item_id)
+            elif action == "view":
+                await self._send(writer, {"t": "library_text", "id": item_id, "text": await lib.text_of(item_id)})
+            elif action == "list":
+                items = await lib.list(str(msg.get("query", "")))
+                await self._send(writer, {"t": "library_search" if msg.get("query") else "library",
+                                          "items": [i.snapshot() for i in items], "query": msg.get("query", "")})
+        except LibraryError as exc:
+            await self._send(writer, {"t": "toast", "kind": "error", "text": str(exc)})
+
+    async def _memories_command(self, msg: dict[str, Any], writer: asyncio.StreamWriter) -> None:
+        """Memory page → remembered facts: list, search, pin, edit, delete."""
+        mem = self.s.memory
+        if mem is None:
+            return
+        action, mid = str(msg.get("action", "list")), int(msg.get("id", 0) or 0)
+        if action == "delete":
+            await mem.delete(mid)
+        elif action == "pin":
+            await mem.update(mid, pinned=bool(msg.get("pinned", True)))
+        elif action == "edit" and str(msg.get("content", "")).strip():
+            await mem.update(mid, content=str(msg["content"]).strip()[:2000])
+        query = str(msg.get("query", "")).strip()
+        rows = await mem.search(query, limit=40, touch=False) if query else await mem.list(limit=200)
+        await self._send(writer, {"t": "memories", "query": query,
+                                  "items": [{"id": m.id, "kind": m.kind, "content": m.content, "pinned": m.pinned,
+                                             "source": m.source, "created": m.created_at[:10]} for m in rows]})
+
     async def command(self, msg: dict[str, Any], writer: asyncio.StreamWriter) -> None:
         cmd = str(msg.get("cmd", ""))
         rt, s = self.rt, self.s
@@ -452,6 +545,10 @@ class ShellServer:
                 await self._send(writer, {"t": "toast", "kind": "warning", "text": f"Can't switch: {exc}"})
             else:
                 await self._send(writer, {"t": "toast", "kind": "info", "text": modes.CONFIRM[name]})
+        elif cmd == "library":
+            await self._library_command(msg, writer)
+        elif cmd == "memories":
+            await self._memories_command(msg, writer)
         elif cmd == "agent":
             eng = s.extras.get("agent")
             action, run_id = str(msg.get("action", "")), str(msg.get("id", ""))

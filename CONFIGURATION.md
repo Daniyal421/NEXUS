@@ -117,6 +117,8 @@ agent_model = "moonshot/kimi-k3"
 | `retrieval_limit` | 6 | Memories injected per request |
 | `importance_threshold` | 0.5 | Minimum importance for auto-extracted memories |
 | `embedding_model` | auto (`nomic-embed-text`) | Semantic search. Without one, keyword search only |
+| `library_passages` | 4 | Passages from the Memory library added to a request (0 = off) |
+| `describe_images` | true | Describe uploaded images with the local vision model (OCR always runs) |
 
 ## security (see SECURITY.md)
 | Key | Default | Effect |

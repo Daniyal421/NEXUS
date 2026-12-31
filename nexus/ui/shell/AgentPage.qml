@@ -39,7 +39,7 @@ Flickable {
         // ── new goal ────────────────────────────────────────────────
         Rectangle {
             width: parent.width
-            height: goalInput.implicitHeight + 22
+            height: Math.max(goalInput.implicitHeight, goalHint.visible ? goalHint.implicitHeight : 0, startBtn.height) + 22
             radius: 16
             color: Theme.module
             TextEdit {
@@ -51,6 +51,7 @@ Flickable {
                 font.family: Theme.font
                 font.pixelSize: 12
                 Text {
+                    id: goalHint
                     visible: goalInput.text === ""
                     text: "Give the agent a goal… e.g. “find three budget mechanical keyboards and save a comparison to ~/Documents/keyboards.md”"
                     width: parent.width

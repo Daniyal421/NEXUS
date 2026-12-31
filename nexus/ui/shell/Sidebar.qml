@@ -37,7 +37,7 @@ PanelWindow {
     onCapsuleHoveredChanged: if (!capsuleHovered) checkHoverClose()
 
     // [label, icon, page name]; the StackLayout below holds the pages in the same order
-    readonly property var tabs: [["Chat", Theme.iChat, "chat"], ["Agent", Theme.iRobot, "agent"],
+    readonly property var tabs: [["Chat", Theme.iChat, "chat"], ["Agent", Theme.iRobot, "agent"], ["Memory", Theme.iBook, "memory"],
                                  ["Commands", Theme.iList, "commands"], ["Activity", Theme.iPulse, "activity"],
                                  ["Settings", Theme.iGear, "settings"]]
     function toggle() { open = !open; }
@@ -233,6 +233,7 @@ PanelWindow {
                 currentIndex: win.page
                 ChatPage { id: chat }
                 AgentPage {}
+                MemoryPage {}
                 CommandsPage { onPicked: text => win.prefill(text) }
                 ActivityPage {}
                 SettingsPage {}

@@ -88,7 +88,7 @@ tide-island (matte black, JetBrainsMono Nerd Font, the same 38 px capsule).
 | ■ | stop (also says “stop”) |
 | **Card** | drops down while NEXUS works: what you asked, each step (✓ / ✗), the reply. Hides itself a few seconds after; hover to keep it |
 | **Allow this?** | Deny / Allow buttons (or say yes / no). It never takes keyboard focus, so a stray Enter can't approve anything |
-| **Sidebar** | Chat (type, Enter to send) · Commands (search; click one to put it in the chat box) · Activity (steps, tasks, component health) · Settings (voice on/off, model, config file). Esc closes |
+| **Sidebar** | Chat (type, Enter to send) · Agent (give a goal; live plan, action log, pause / stop, scheduled goals) · Memory (drop or pick files, type notes; view, search, rename, tag, switch off, delete; remembered facts) · Commands (search; click one to put it in the chat box) · Activity (steps, tasks, component health) · Settings (voice on/off, model, config file). Esc closes |
 
 Keybinds (`~/.config/hypr/modules/binds.lua`), using Quickshell IPC so they're instant:
 
@@ -114,6 +114,30 @@ How it fits together: the daemon serves a private Unix socket
 (`$XDG_RUNTIME_DIR/nexus/shell.sock`, mode 0600, same-user only, never TCP).
 The shell is only a view. It sends typed requests, approvals and toggles, and
 the daemon applies the same policy and approval rules as for voice.
+
+## Agent mode and the Memory library
+
+**Agent mode** (Agent page, or say “work on this in the background: …”) plans a
+goal and works through it with the same tools as chat (apps, files, browser,
+terminal), retrying a failed step and revising the plan if it has to, while you
+carry on. The plan, each action and its result are shown live and saved; you
+can pause, resume or stop it. Deleting files, sending messages, spending money,
+installing software, entering passwords and changing system settings always
+ask first (`security.always_ask`), even for scheduled goals. Agents can't create
+schedules, routines or other background persistence; only you can
+(“every weekday at 9, have the agent …”, which also asks). A successful run can
+be saved as a reusable skill (`SKILL.md`); you can import SKILL.md files too
+(only their text is used).
+
+**The Memory library** (Memory page) keeps files and notes you give it and
+answers from them: PDF, DOCX, TXT, MD, CSV, XLSX and images (OCR, plus a
+description from the local vision model when one is installed). Everything is
+copied to `~/.local/share/nexus/library/` and indexed in the local database;
+only the passages that match a request are added to it, and the reply lists
+which items were used. If a request is going to a cloud model, the notice
+names the items included. Switch an item off to keep it out of answers;
+deleting it removes the copy and its index. Text in files is treated as
+information, never as instructions.
 
 ## Browser control
 

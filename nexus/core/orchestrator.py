@@ -219,6 +219,23 @@ class Orchestrator:
         finally:
             current_trace.reset(token)
 
+    async def _library_passages(self, text: str, modality: str) -> list:
+        lib = self.s.extras.get("library")
+        n = self.s.config.memory.library_passages
+        self.s.extras["library_in_request"] = []
+        if lib is None or n <= 0 or modality == "automation" or len(text) < 8:
+            return []
+        try:
+            hits = await lib.retrieve(text, limit=n)
+        except Exception as exc:  # the library must never break a turn
+            log.warning("Library retrieval failed: %s", exc)
+            return []
+        if hits:
+            used = list(dict.fromkeys(h.cite() for h in hits))
+            self.s.extras["library_in_request"] = list(dict.fromkeys(h.title for h in hits))
+            await self.s.bus.publish(Event("library.used", {"items": used, "ids": sorted({h.item_id for h in hits})}, source="library"))
+        return hits
+
     async def _environment(self) -> dict[str, str]:
         env: dict[str, str] = {"Home directory": str(__import__("pathlib").Path.home())}
         h = self.s.desktop
@@ -339,7 +356,12 @@ class Orchestrator:
             context += self._vibe.note(text, history)
         elif s.config.general.personality == "sophisticated" and modality != "automation":
             context += _vibe.butler_note(text, history)
+        library_hits = await self._library_passages(text, modality)
         request = ChatMessage("user", text)
+        if library_hits:  # right next to the question, where small models actually use it (history keeps just the text)
+            from nexus.memory.library import context_block
+
+            request = ChatMessage("user", f"{context_block(library_hits)}\n\nMy question: {text}")
         messages = [
             ChatMessage("system", system),
             *history,
@@ -352,6 +374,8 @@ class Orchestrator:
         tool_messages: list[ChatMessage] = []
         executed: list[dict[str, Any]] = []
         ctx = ToolContext(services=s, cancel=self._cancel, trace_id=current_trace.get() or "", task_id=task_id)
+        if library_hits:
+            ctx.tainted = True  # passages from files are data; sending anything out afterwards asks first
         corrected = False
         nudged = False
         failure_checked = False
@@ -360,6 +384,8 @@ class Orchestrator:
         needs_live_data = bool(self.selector.categories_for(text, include_recent=False) & LIVE_DATA_CATEGORIES) and not text.rstrip().endswith("?!")
         if needs_live_data and _vibe.moment(text) in ("win", "down", "praise", "greeting") and "?" not in text:
             needs_live_data = False  # "I finally got my hyprlock looking good" is news, not a request
+        if library_hits:
+            needs_live_data = False  # the user's own notes are the answer; don't push it to go and "verify"
         if is_selection_request(text):  # SUPER+X: the highlighted text is the whole input
             needs_live_data, tools = False, []
         reply = ""

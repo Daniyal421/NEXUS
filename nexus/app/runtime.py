@@ -185,6 +185,14 @@ class NexusRuntime:
 
         from nexus.agent.engine import AgentEngine
 
+        from nexus.memory.library import Library
+
+        s.extras["library"] = Library(s)
+        try:
+            await s.extras["library"].open()
+        except Exception:
+            log.exception("The Memory library couldn't open; continuing without it")
+            s.extras.pop("library", None)
         s.extras["agent"] = AgentEngine(s, self.registry)
         from nexus.agent.schedule import AgentScheduler
 

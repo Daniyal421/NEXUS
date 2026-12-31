@@ -34,7 +34,7 @@ CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
                     "script", "program", "function", "claude", "app that", "website", "refactor", "implement", "bash", "javascript",
                     "typescript", "lua", "qml", "html", "debug", "compile"),
     "research": ("search the web", "web", "google", "look up", "online", "internet", "news", "website", "url", "http", "article", "research", "latest", "wikipedia", "page"),
-    "memory": ("remember", "forget", "recall", "memory", "memories", "know about me", "my preference", "last time", "previous"),
+    "memory": ("remember", "forget", "recall", "memory", "memories", "my files", "my notes", "my documents", "uploaded", "library", "according to", "know about me", "my preference", "last time", "previous"),
     "vision": ("where do i click", "where is the", "which button", "screen", "see", "look", "tell me when", "watch for", "keep an eye", "visible", "what's on", "whats on", "screenshot", "error on", "button", "image", "picture", "photo", "png", "jpg", "ocr", "read the text", "this page", "explain this"),
     "media": ("clip", "clipping", "replay", "record", "screenshot", "audio", "transcribe", "recording", "mp3", "wav"),
     "automation": ("routine", "automat", "every ", "schedule", "remind", "reminder", "when i ", "whenever", "each morning", "every morning", "daily", "timer", "in an hour", "minutes", "later", "focus mode"),

@@ -1097,6 +1097,14 @@
      "asks": ""
     },
     {
+     "say": "what does my lease say about notice periods?  /  add ~/Downloads/manual.pdf to memory  /  save a note: the wifi router is in the hall cupboard",
+     "does": "The Memory library: answers from files and notes you added (Memory page: drop files, pick them or type a note), and says which items it used.",
+     "tools": [
+      "memory_library"
+     ],
+     "asks": ""
+    },
+    {
      "say": "work on this in the background: research budget mechanical keyboards and save a comparison to my notes",
      "does": "Agent mode: plans the goal and works through it with tools while you carry on; plan, live steps and the action log are on the Agent page.",
      "tools": [

@@ -57,6 +57,13 @@ Singleton {
     readonly property ListModel steps: ListModel {}
     readonly property ListModel tasks: ListModel {}
     readonly property ListModel health: ListModel {}
+    property var library: []               // Memory library items: {id, title, kind, tags, enabled, status, error, chunks}
+    property var librarySearch: null       // {query, items} while searching
+    property var libraryText: null         // {id, text} of the item being viewed
+    property var memoryFacts: []           // remembered facts: {id, kind, content, pinned, created}
+    property var _usedFiles: []            // library items used for the request in flight
+    function libraryCommand(action, extra) { return send(Object.assign({ cmd: "library", action: action }, extra || {})); }
+    function memoriesCommand(action, extra) { return send(Object.assign({ cmd: "memories", action: action }, extra || {})); }
     property var agentSchedules: []        // scheduled agent goals: {id, text, next_run}
     property var agents: []                // agent runs, newest first: {id, goal, state, steps, log, report}
     readonly property var activeAgent: {
@@ -188,9 +195,25 @@ Singleton {
             _setList(health, m.health);
             agents = m.agents || [];
             agentSchedules = m.agentSchedules || [];
+            library = m.library || [];
             break;
         case "agent":
             if (m.run) _mergeAgent(m.run);
+            break;
+        case "library":
+            library = m.items || [];
+            break;
+        case "library_search":
+            librarySearch = { query: m.query, items: m.items || [] };
+            break;
+        case "library_text":
+            libraryText = { id: m.id, text: m.text || "" };
+            break;
+        case "library_used":
+            _usedFiles = m.items || [];
+            break;
+        case "memories":
+            memoryFacts = m.items || [];
             break;
         case "agent_schedules":
             agentSchedules = m.items || [];
@@ -251,6 +274,9 @@ Singleton {
                 if (s.phase !== "started")
                     done.push((s.phase === "completed" ? "✓ " : "✗ ") + s.summary);
             }
+            if (_usedFiles.length)
+                done.push("📎 Used from memory: " + _usedFiles.join(" · "));
+            _usedFiles = [];
             if (reply !== "")
                 conversation.append({ role: "assistant", text: reply, time: m.time || "", tools: done.join("\n"), ok: replyOk });
             break;
