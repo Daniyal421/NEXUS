@@ -659,7 +659,7 @@ class DraftEmail(BrowserTool):
         if s.config.browser.email_service == "mailto":
             import shutil
 
-            return (shutil.which("xdg-open") is not None, "xdg-open not installed")
+            return (_opener() is not None, "xdg-open not installed")
         return _browser(s)
 
     def assess(self, args, s):
@@ -691,7 +691,7 @@ class DraftEmail(BrowserTool):
         if service == "mailto":
             from nexus.core import process
 
-            process.spawn_detached(["xdg-open", url])
+            process.spawn_detached([_opener(), url])
             return ToolResult.success("Opened the draft in your mail app; nothing has been sent.")
         b = s.browser
         try:
@@ -788,3 +788,9 @@ class SendEmail(BrowserTool):
 
     def describe(self, args):
         return "send the open Gmail draft"
+
+
+def _opener():
+    from nexus.platform import opener
+
+    return opener()

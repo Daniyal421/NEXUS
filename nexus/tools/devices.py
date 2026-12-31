@@ -230,11 +230,18 @@ class LockScreen(Tool):
     risk = RiskLevel.REVERSIBLE
 
     def available(self, services):
-        if any(shutil.which(l) for l in LOCKERS) or shutil.which("loginctl"):
+        from nexus.platform import IS_MAC
+
+        if IS_MAC or any(shutil.which(l) for l in LOCKERS) or shutil.which("loginctl"):
             return True, ""
         return False, f"no screen locker installed ({', '.join(LOCKERS)})"
 
     async def run(self, args, ctx):
+        from nexus.platform import IS_MAC
+
+        if IS_MAC:  # the system's Lock Screen shortcut (⌃⌘Q)
+            r = await process.run(["osascript", "-e", 'tell application "System Events" to keystroke "q" using {control down, command down}'], timeout=10)
+            return ToolResult.success("Screen locked") if r.ok else ToolResult.failure("Couldn't lock: allow Accessibility for NEXUS")
         locker = next((l for l in LOCKERS if shutil.which(l)), None)
         if locker is None:  # KDE, GNOME…: the session's own lock screen
             r = await process.run(["loginctl", "lock-session"], timeout=10)
@@ -294,7 +301,14 @@ class PowerAction(Tool):
 
     async def run(self, args, ctx):
         # Delayed a moment so the reply can be spoken first.
-        subprocess.Popen(["sh", "-c", f"sleep 4; systemctl {args.action}"], start_new_session=True,
+        from nexus.platform import IS_MAC
+
+        cmd = f"systemctl {args.action}"
+        if IS_MAC:  # args.action is one of four fixed words (Literal), never model text
+            cmd = {"suspend": "pmset sleepnow", "hibernate": "pmset sleepnow",
+                   "reboot": "osascript -e 'tell application \"System Events\" to restart'",
+                   "poweroff": "osascript -e 'tell application \"System Events\" to shut down'"}[args.action]
+        subprocess.Popen(["sh", "-c", f"sleep 4; {cmd}"], start_new_session=True,
                          stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return ToolResult.success(f"{args.action.capitalize()} in a few seconds")
 

@@ -270,10 +270,14 @@ class GetClipboard(Tool):
     category = "companion"
 
     def available(self, services):
-        return (True, "") if shutil.which("wl-paste") else (False, "wl-clipboard not installed")
+        from nexus.platform import clipboard_read
+
+        return (True, "") if clipboard_read() else (False, "wl-clipboard not installed")
 
     async def run(self, args, ctx):
-        r = await process.run(["wl-paste", "--no-newline", "--type", "text"], timeout=5, max_output=40_000)
+        from nexus.platform import clipboard_read
+
+        r = await process.run(clipboard_read() or ["false"], timeout=5, max_output=40_000)
         if r.returncode != 0 or not r.stdout:
             return ToolResult.failure("The clipboard is empty or doesn't hold text")
         if contains_secret(r.stdout):
@@ -292,19 +296,23 @@ class SetClipboard(Tool):
         text: str = Field(min_length=1, max_length=100_000)
 
     def available(self, services):
-        return (True, "") if shutil.which("wl-copy") else (False, "wl-clipboard not installed")
+        from nexus.platform import clipboard_write
+
+        return (True, "") if clipboard_write() else (False, "wl-clipboard not installed")
 
     def describe(self, args):
         return f"copy {len(args.text)} characters to the clipboard"
 
     async def run(self, args, ctx):
         # wl-copy forks a child that keeps serving the clipboard, so don't wait on its output pipes.
-        proc = await asyncio.create_subprocess_exec("wl-copy", stdin=asyncio.subprocess.PIPE,
+        from nexus.platform import clipboard_write
+
+        proc = await asyncio.create_subprocess_exec(*(clipboard_write() or ["false"]), stdin=asyncio.subprocess.PIPE,
                                                     stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL,
                                                     env=process.clean_env())
         await proc.communicate(args.text.encode())
         if proc.returncode != 0:
-            return ToolResult.failure("wl-copy failed")
+            return ToolResult.failure("Copying to the clipboard failed")
         return ToolResult.success("Copied to the clipboard")
 
 

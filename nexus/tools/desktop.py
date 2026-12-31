@@ -295,7 +295,7 @@ class OpenPath(Tool):
     risk = RiskLevel.REVERSIBLE
 
     def available(self, s):
-        return (shutil.which("xdg-open") is not None, "xdg-open not installed")
+        return (_opener() is not None, "xdg-open not installed")
 
     def assess(self, args, s):
         path = s.policy.guard.resolve(args.target)
@@ -307,7 +307,7 @@ class OpenPath(Tool):
         path = ctx.services.policy.guard.resolve(args.target)
         if not path.exists():
             return ToolResult.failure(f"{path} does not exist")
-        process.spawn_detached(["xdg-open", str(path)])
+        process.spawn_detached([_opener(), str(path)])
         return ToolResult.success(f"Opened {path}")
 
 
@@ -325,7 +325,7 @@ class OpenUrl(Tool):
     def available(self, s):
         if s.browser is not None and s.browser.installed():
             return True, ""
-        return (shutil.which("xdg-open") is not None, "xdg-open not installed")
+        return (_opener() is not None, "xdg-open not installed")
 
     async def run(self, args, ctx):
         from nexus.desktop.browser import BrowserError, normalise_url, short_url
@@ -342,7 +342,7 @@ class OpenUrl(Tool):
                 fallback = f" (browser control unavailable: {exc})"
         else:
             fallback = ""
-        process.spawn_detached(["xdg-open", url])
+        process.spawn_detached([_opener(), url])
         return ToolResult.success(f"Asked the default browser to open {url}{fallback}; not verified.")
 
 
@@ -587,3 +587,9 @@ class ClickOnScreen(Tool):
         if result.ok:
             result.summary = f"Clicked “{text}” at {x},{y}" + (f" (match {args.occurrence} of {len(best)})" if len(best) > 1 else "")
         return result
+
+
+def _opener():
+    from nexus.platform import opener
+
+    return opener()

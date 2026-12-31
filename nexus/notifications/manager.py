@@ -69,10 +69,11 @@ class NotificationManager:
 
         await self.s.store.call(self.s.store.execute, "UPDATE notifications SET delivered=1 WHERE id=?", (record["id"],))
         await self.s.bus.publish(Event("notification.shown", record, source="notifications"))
-        if self.cfg.desktop and shutil.which("notify-send"):
-            await process.run(
-                ["notify-send", "--app-name=NEXUS", f"--urgency={_URGENCY[priority]}", "--", title, body], timeout=5
-            )
+        from nexus.platform import notify_argv
+
+        argv = notify_argv(title, body, _URGENCY[priority]) if self.cfg.desktop else None
+        if argv:
+            await process.run(argv, timeout=5)
         if speak if speak is not None else self.cfg.spoken:
             await self.s.bus.publish(Event("voice.say", {"text": f"{title}. {body}"}, source="notifications"))
         return record

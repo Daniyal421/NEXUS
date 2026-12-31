@@ -75,7 +75,13 @@ def session_desktop(env: dict[str, str] | None = None) -> str:
 def make_desktop(kind: str = "auto"):
     """The backend for this session; Hyprland when nothing else is detected (its
     `available` is then simply False, as before)."""
+    import sys
+
     kind = session_desktop() if kind in ("", "auto") else kind
+    if kind == "macos" or (kind == "" and sys.platform == "darwin"):
+        from nexus.desktop.macos import MacDesktop
+
+        return MacDesktop()
     if kind == "kde":
         from nexus.desktop.kwin import KWin
 

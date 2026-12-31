@@ -630,7 +630,9 @@ class ShellServer:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text(dump_defaults(), encoding="utf-8")
                 path.chmod(0o600)
-            opener = shutil.which("xdg-open")
+            from nexus.platform import opener as _op
+
+            opener = _op()
             if opener is None:
                 await self._send(writer, {"t": "toast", "kind": "error", "text": f"Open {path} in your editor"})
             else:

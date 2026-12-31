@@ -53,6 +53,16 @@ def build_request(text: str) -> str:
 
 async def read_selection() -> str:
     """The highlighted text (primary selection); falls back to the clipboard."""
+    from nexus.platform import IS_MAC, clipboard_read
+
+    if IS_MAC:  # macOS has no primary selection: the app copies the selection (⌘C) before asking
+        argv = clipboard_read()
+        try:
+            proc = await asyncio.create_subprocess_exec(*argv, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+            out, _ = await asyncio.wait_for(proc.communicate(), 3)
+            return out.decode(errors="replace").strip()
+        except (OSError, TimeoutError):
+            return ""
     if not shutil.which("wl-paste"):
         return ""
     for args in (["--primary", "--no-newline"], ["--no-newline"]):

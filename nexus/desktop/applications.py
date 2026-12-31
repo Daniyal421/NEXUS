@@ -28,7 +28,16 @@ ALIASES = {
     "editor": ["code", "vscodium", "code-oss", "kate", "gedit"],
     "code": ["code-oss", "vscodium", "code"],
     "vs code": ["code-oss", "vscodium", "code"],
-    "music": ["spotify", "rhythmbox", "elisa"],
+    "music": ["spotify", "rhythmbox", "elisa", "music"],
+}
+MAC_ALIASES = {
+    "browser": ["safari", "zen", "firefox", "chrome", "arc", "brave"],
+    "web browser": ["safari", "firefox", "chrome"],
+    "terminal": ["terminal", "iterm", "ghostty", "kitty", "wezterm", "alacritty"],
+    "file manager": ["finder"],
+    "files": ["finder"],
+    "editor": ["visual studio code", "textedit", "zed"],
+    "settings": ["system settings"],
 }
 
 
@@ -81,6 +90,12 @@ def _parse(path: Path) -> Application | None:
     )
 
 
+def _aliases(q: str) -> list[str]:
+    from nexus.platform import IS_MAC
+
+    return (MAC_ALIASES.get(q) if IS_MAC else None) or ALIASES.get(q, [])
+
+
 class ApplicationIndex:
     STALE_AFTER = 60.0  # seconds: an app installed since then is picked up on the next miss
 
@@ -91,6 +106,17 @@ class ApplicationIndex:
 
     def refresh(self) -> int:
         apps: dict[str, Application] = {}
+        from nexus.platform import IS_MAC
+
+        if IS_MAC:  # macOS: .app bundles, launched with `open -a`
+            for folder in (Path("/Applications"), Path("/Applications/Utilities"), Path("/System/Applications"),
+                           Path("/System/Applications/Utilities"), Path("/System/Library/CoreServices"), Path.home() / "Applications"):
+                if not folder.is_dir():
+                    continue
+                for bundle in folder.glob("*.app"):
+                    name = bundle.stem
+                    if name.casefold() not in apps:
+                        apps[name.casefold()] = Application(id=name.casefold(), name=name, exec=f"open -a {shlex.quote(str(bundle))}")
         for base in self.directories:
             folder = base / "applications"
             if not folder.is_dir():
@@ -149,7 +175,7 @@ class ApplicationIndex:
             return max(best, ratio * 0.75)
 
         candidates = {app.id: score(app) for app in apps}
-        for rank, hint in enumerate(ALIASES.get(q, [])):
+        for rank, hint in enumerate(_aliases(q)):
             for app in apps:
                 ident, name = app.id.casefold(), app.name.casefold()
                 if ident == hint or ident.endswith("." + hint) or name == hint:

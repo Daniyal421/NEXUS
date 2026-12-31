@@ -282,9 +282,15 @@ class Volume(Tool):
         percent: int | None = Field(None, ge=0, le=150)
 
     def available(self, s):
-        return (shutil.which("wpctl") is not None, "wpctl (PipeWire) not installed")
+        from nexus.platform import IS_MAC
+
+        return (IS_MAC or shutil.which("wpctl") is not None, "wpctl (PipeWire) not installed")
 
     async def run(self, args, ctx):
+        from nexus.platform import IS_MAC
+
+        if IS_MAC:
+            return await self._mac(args)
         sink = "@DEFAULT_AUDIO_SINK@"
         cmd = {
             "set": ["wpctl", "set-volume", sink, f"{(args.percent or 50) / 100:.2f}"],
@@ -299,6 +305,22 @@ class Volume(Tool):
                 return ToolResult.failure(r.stderr or "wpctl failed")
         r = await process.run(["wpctl", "get-volume", sink], timeout=5)
         return ToolResult.success(r.stdout.strip())
+
+    async def _mac(self, args):
+        step = args.percent or 10
+        script = {
+            "set": f"set volume output volume {min(100, args.percent if args.percent is not None else 50)}",
+            "up": f"set volume output volume (output volume of (get volume settings) + {step})",
+            "down": f"set volume output volume (output volume of (get volume settings) - {step})",
+            "mute": "set volume output muted true",
+            "unmute": "set volume output muted false",
+        }.get(args.action)
+        if script:
+            r = await process.run(["osascript", "-e", script], timeout=5)
+            if not r.ok:
+                return ToolResult.failure(r.stderr or "couldn't change the volume")
+        r = await process.run(["osascript", "-e", "output volume of (get volume settings)"], timeout=5)
+        return ToolResult.success(f"Volume: {r.stdout.strip()}%")
 
 
 class MediaControl(Tool):
