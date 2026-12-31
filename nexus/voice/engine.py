@@ -47,6 +47,12 @@ def chime(sample_rate: int) -> np.ndarray:
     return (np.concatenate(out) * 32767).astype(np.int16)
 # Only a bare stop ("stop", "shut up please", "okay, enough"): "be quiet for an hour" or
 # "stop talking on your own" are requests and go to the model.
+REPEAT_WORDS = re.compile(
+    r"^\W*(?:(?:ok(?:ay)?|nexus|hey|sorry|what|pardon|huh)\W+)*(?:(?:can|could) you\s+)?(?:please\s+)?"
+    r"(?:say (?:that|it) again|repeat (?:that|it|yourself)|come again|what did you (?:just )?say|pardon(?: me)?|sorry\?|one more time)"
+    r"(?:\W+(?:please|nexus))*\W*$",
+    re.I,
+)
 STOP_WORDS = re.compile(
     r"^\W*(?:(?:ok(?:ay)?|nexus|hey)\W+)*(stop|cancel|shut up|be quiet|quiet|never ?mind|enough|abort)"
     r"(?:\W+(?:it|that|now|please|nexus|thanks|thank you))*\W*$",
@@ -114,6 +120,8 @@ class VoiceEngine:
         self.tts_ok = False
         self._streamed_any = False
         self._synthesizing = False        # a sentence is being turned into audio right now
+        self._reply_audio: list[tuple[Any, int]] = []  # the reply being spoken, sentence by sentence
+        self._last_reply_audio: list[tuple[Any, int]] = []  # "say that again" replays this (no new TTS)
         self._quiet_since: float | None = None  # "speaking" with nothing left to say, since when
 
     # ── lifecycle ────────────────────────────────────────────────────────
@@ -393,6 +401,16 @@ class VoiceEngine:
             await self.s.bus.publish(Event("voice.mute_requested", {}, source="voice"))
             return
 
+        if REPEAT_WORDS.match(text) and self._last_reply_audio:
+            await self.interrupt("repeat")
+            await self.s.state.set_state(AssistantState.SPEAKING)
+            for audio, rate in self._last_reply_audio:
+                self.player.enqueue(audio, rate)
+            self.player.end_of_utterance()
+            await self._wait_speech_done(90)
+            await self._set_mode("followup")
+            return
+
         if STOP_WORDS.match(text):
             await self.interrupt("user said stop")
             await self._set_mode("sleep")
@@ -405,6 +423,7 @@ class VoiceEngine:
     async def _run_turn(self, text: str) -> None:
         self._own_turn = True
         self._sentences = SentenceBuffer()
+        self._reply_audio = []
         try:
             result = await self.orch.submit(text, modality="voice")
             if self.player.playing or not self._speech_queue.empty():
@@ -443,6 +462,8 @@ class VoiceEngine:
         while True:
             sentence = await self._speech_queue.get()
             if sentence is None:
+                if self._reply_audio:
+                    self._last_reply_audio, self._reply_audio = self._reply_audio, []
                 self.player.end_of_utterance()
                 self._spawn(self._settle_after_speech())
                 continue
@@ -462,6 +483,7 @@ class VoiceEngine:
                     await self.s.bus.publish(Event(EventType.TTS_STARTED, {"text": sentence}, source="voice"))
                     await self.s.state.set_state(AssistantState.SPEAKING)
                 self.player.enqueue(audio, self.tts.sample_rate)
+                self._reply_audio.append((audio, self.tts.sample_rate))
 
     async def _settle_after_speech(self) -> None:
         """Back to idle once an announcement (timer, reminder, routine) has been spoken.

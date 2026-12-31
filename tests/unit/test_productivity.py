@@ -379,3 +379,12 @@ def test_pause_resume_snooze_and_stopwatch():
         await reloaded.stop()
 
     asyncio.run(go())
+
+
+def test_say_that_again_phrases():
+    from nexus.voice.engine import REPEAT_WORDS
+
+    for said in ("say that again", "sorry, can you repeat that?", "what did you say", "pardon", "come again?"):
+        assert REPEAT_WORDS.match(said), said
+    for said in ("say that again to my mom", "repeat after me hello", "what did you say about the weather"):
+        assert not REPEAT_WORDS.match(said), said
