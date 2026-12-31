@@ -80,7 +80,15 @@ class ToolExecutor:
             assessment = Assessment(RiskLevel.DESTRUCTIVE, f"{assessment.reason}; NEXUS read outside content (a page, file "
                                                            "or the screen) this turn, so anything it sends out needs your OK")
 
+        from nexus.security import categories as _cats
+
+        cats = _cats.categorize(call.name, arguments, assessment.reason, getattr(tool, "sends_out", False))
+        cats &= set(s.config.security.always_ask)
+        if cats and assessment.level < RiskLevel.SENSITIVE:
+            assessment = Assessment(RiskLevel.SENSITIVE, assessment.reason)
         decision = s.policy.decide(call.name, assessment)
+        if cats and decision.verdict == Verdict.ALLOW:  # these always ask, whatever the overrides or auto-approve say
+            decision = type(decision)(Verdict.ASK, decision.level, decision.reason)
         summary = tool.describe(args)
         await bus.publish(Event(EventType.TOOL_REQUESTED, {**base, "summary": summary, "level": int(decision.level), "verdict": decision.verdict.value}))
 
@@ -89,7 +97,7 @@ class ToolExecutor:
             return ToolResult.failure(f"Denied by policy: {decision.reason}")
 
         if decision.verdict == Verdict.ASK:
-            if not ctx.interactive and call.name in ctx.preapproved and decision.level < RiskLevel.DESTRUCTIVE:
+            if not ctx.interactive and call.name in ctx.preapproved and decision.level < RiskLevel.DESTRUCTIVE and not cats:
                 s.audit.record(event="preapproved", tool=call.name, args=arguments, level=int(decision.level))
             elif not ctx.interactive:
                 s.audit.record(event="denied", tool=call.name, args=arguments, level=int(decision.level), reason="needs approval; no user present")
@@ -101,7 +109,8 @@ class ToolExecutor:
                     preview = ""
                 request = ApprovalRequest(
                     tool=call.name, summary=summary, level=int(decision.level),
-                    reason=decision.reason, arguments=arguments, model_reason=model_reason, preview=preview,
+                    reason=(f"{_cats.describe(cats).capitalize()}: {decision.reason}" if cats else decision.reason),
+                    arguments=arguments, model_reason=model_reason, preview=preview,
                 )
                 previous_state = s.state.state
                 await s.state.set_state(AssistantState.AWAITING_APPROVAL, summary)

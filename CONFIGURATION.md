@@ -123,6 +123,7 @@ agent_model = "moonshot/kimi-k3"
 |---|---|---|
 | `allowed_roots` | `["~"]` | Folders tools may touch (restart) |
 | `auto_approve_level` | 1 | Actions at or below this level run without asking (max 2; level 3 always asks) |
+| `always_ask` | all categories | Kinds of action that always ask first, whatever the level, `tool_overrides` or a routine's pre-approval: `delete`, `send`, `spend`, `install`, `password`, `system`, `privileged`, `firewall`, `users`, `disk`. The approval card names the category |
 | `tool_overrides` | `{}` | Per tool: `allow` (≤ level 2 only), `ask`, `deny` |
 | `approval_timeout_seconds` | 120 | No answer means denied |
 | `command_timeout_seconds`, `max_output_bytes` | 30, 64000 | Subprocess limits |

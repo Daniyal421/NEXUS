@@ -178,6 +178,10 @@ class SecurityConfig:
     allowed_roots: list[str] = field(default_factory=lambda: ["~"])
     # Highest risk level that runs without asking (0 = read-only).
     auto_approve_level: int = 1
+    # Kinds of action that always ask, whatever the level, overrides or a routine's pre-approval:
+    # delete, send, spend, install, password, system, privileged, firewall, users, disk
+    always_ask: list[str] = field(default_factory=lambda: [
+        "delete", "send", "spend", "install", "password", "system", "privileged", "firewall", "users", "disk"])
     command_timeout_seconds: float = 30.0
     max_output_bytes: int = 64_000
     approval_timeout_seconds: float = 120.0

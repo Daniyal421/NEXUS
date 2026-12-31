@@ -36,6 +36,7 @@ def test_sending_out_after_reading_outside_content_always_asks():
             return ToolResult.success("sent")
 
     s = make_services(FakeProvider([]))
+    s.config.security.always_ask = []  # isolate the taint rule from approval categories
     reg = ToolRegistry()
     reg.register(Share())
     asked = []
