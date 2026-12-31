@@ -385,7 +385,8 @@ def test_away_screen_renders_its_own_hyprlock_config(monkeypatch, tmp_path):
     conf_path = tmp_path / "away-hyprlock.conf"
     assert spawned == [["hyprlock", "--config", str(conf_path)]]
     conf = conf_path.read_text()
-    assert not any(tok in conf for tok in ("@ACCENT@", "@BACKGROUND@", "@STATUS@"))
+    assert not any(tok in conf for tok in ("@ACCENT@", "@BACKGROUND@", "@STATUS@", "@NOW@"))
+    assert (tmp_path / "away-now.txt").is_file()
     assert "rgba(d864b0ff)" in conf and "blur_passes = 0" in conf and "enabled = false" in conf
     assert str(tmp_path / "away-status.txt") in conf
     status = (tmp_path / "away-status.txt").read_text()
@@ -428,3 +429,53 @@ def test_away_closes_only_its_own_idle_browser(monkeypatch):
     playing["v"] = "Stopped\n"
     s.browser.own_profile = False                     # your everyday Zen: never
     assert asyncio.run(mode._close_browser()) is False and quits == [1]
+
+
+def test_away_wakes_on_input_and_screen_goes_off_when_idle(monkeypatch):
+    from nexus.companion import away as away_mod
+    from nexus.companion import lockscreen
+    from tests.helpers import make_services
+
+    s = make_services()
+    s.desktop = SimpleNamespace(name="Hyprland")
+    ran, screen = [], []
+
+    async def fake_run(argv, **kw):
+        ran.append(argv)
+        out = "bool: false\nset: false" if argv[1] == "getoption" else "ok"
+        return SimpleNamespace(ok=True, stdout=out, stderr="")
+
+    async def fake_screen(desktop, on):
+        screen.append(on)
+        return True
+
+    monkeypatch.setattr(away_mod, "IS_MAC", False)
+    monkeypatch.setattr(away_mod.process, "run", fake_run)
+    monkeypatch.setattr(away_mod, "screen_power", fake_screen)
+    monkeypatch.setattr(away_mod.shutil, "which", lambda n: f"/usr/bin/{n}")
+    monkeypatch.setattr(lockscreen, "locker_running", lambda: True)
+    mode = away_mod.AwayMode(s, SimpleNamespace(voice=None))
+
+    async def go():
+        assert await mode._wake_on_input(True)
+        assert ["hyprctl", "eval", "hl.config({ misc = { key_press_enables_dpms = true, mouse_move_enables_dpms = true } })"] in ran
+        mode.on = True
+        await mode.screen_idle()
+        assert screen == [False]
+        assert await mode._wake_on_input(False)   # restored to what it was (off)
+        assert ran[-1] == ["hyprctl", "eval", "hl.config({ misc = { key_press_enables_dpms = false, mouse_move_enables_dpms = false } })"]
+
+    asyncio.run(go())
+
+
+def test_away_now_lines_show_whats_running(monkeypatch):
+    from nexus.companion import away as away_mod
+    from tests.helpers import make_services
+
+    s = make_services()
+    s.extras["agent"] = SimpleNamespace(active=lambda: [SimpleNamespace(goal="Compare three keyboards", state="running")])
+    monkeypatch.setattr(away_mod.shutil, "which", lambda n: None)
+    mode = away_mod.AwayMode(s, SimpleNamespace(voice=None))
+    assert mode.running_lines() == ["󰚩  Compare three keyboards"]
+    s.extras["agent"] = SimpleNamespace(active=lambda: [])
+    assert mode.running_lines() == ["Nothing running right now"]

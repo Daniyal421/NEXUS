@@ -594,6 +594,10 @@ class ShellServer:
             await self._library_command(msg, writer)
         elif cmd == "remote":
             await self._remote_command(msg, writer)
+        elif cmd == "away_idle":  # the shell's idle monitor while away: nobody at the laptop
+            mode = s.extras.get("away")
+            if mode is not None:
+                await mode.screen_idle()
         elif cmd == "away":
             mode = s.extras.get("away")
             if mode is None:

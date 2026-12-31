@@ -58,6 +58,13 @@ Scope {
         target: Backend
         function onOnlineChanged() { if (Backend.online) Backend.reportIdle(idle.isIdle); }
     }
+    // Away mode: after 30 s without a key press the screen goes off (any key wakes it again)
+    IdleMonitor {
+        enabled: Backend.away !== null && Backend.away.on === true
+        timeout: 30
+        respectInhibitors: false
+        onIsIdleChanged: if (isIdle) Backend.send({ cmd: "away_idle" })
+    }
 
     // rest the pointer on the capsule to peek at the panel
     Timer {

@@ -32,6 +32,7 @@ from nexus.platform import IS_MAC
 log = logging.getLogger("nexus.away")
 
 CHECK_EVERY = 30.0
+SCREEN_IDLE_S = 30  # the Away screen shows this long after the last key press, then the screen is off
 CRITICAL_BATTERY = 7
 
 
@@ -198,9 +199,20 @@ class AwayMode:
                     await self._step("keyboard light off", self._kbd(dict.fromkeys(sv.kbd, "0")))
             if c.keep_awake:
                 self._hold_awake()
+            wakes = False
+            if c.screen_off:
+                wakes = await self._wake_on_input(True)
+                if wakes:
+                    self.steps.append("wakes on any key")
             if c.lock:
                 await self._step("screen locked", self._lock_screen())
-            if c.screen_off:
+            if c.screen_off and wakes:
+                # the Away screen stays up until nobody has touched the laptop for SCREEN_IDLE_S
+                # (the shell's idle monitor says so); a fallback timer covers a missing shell
+                self._idle_seen = False
+                self._screen_task = asyncio.create_task(self._screen_fallback(), name="away-screen")
+                self.steps.append(f"screen off after {SCREEN_IDLE_S} s idle")
+            elif c.screen_off:
                 await asyncio.sleep(1.5)  # let the lock screen come up first
                 if await screen_power(s.desktop, False):
                     self.steps.append("screen off")
@@ -218,6 +230,9 @@ class AwayMode:
             if self._task is not None and self._task is not asyncio.current_task():
                 self._task.cancel()
             self._task = None
+            if getattr(self, "_screen_task", None) is not None:
+                self._screen_task.cancel()
+                self._screen_task = None
             sv, s = self._saved, self.s
             self._release_awake()
             if sv.kbd:
@@ -231,6 +246,7 @@ class AwayMode:
                     pass
             if self.cfg.screen_off:
                 await screen_power(s.desktop, True)
+                await self._quiet(self._wake_on_input(False))
             if sv.stt_server and s.stt is not None:
                 await self._quiet(s.stt.start())
             if sv.voice:
@@ -294,6 +310,39 @@ class AwayMode:
         res = await LockScreen().run(None, None)
         return bool(getattr(res, "ok", True))
 
+    HYPR_WAKE = ("key_press_enables_dpms", "mouse_move_enables_dpms")
+
+    async def _wake_on_input(self, on: bool) -> bool:
+        """Hyprland doesn't switch a screen back on by itself unless these are set: without them a
+        screen NEXUS turned off stays black until the password is typed blind. Runtime only."""
+        if IS_MAC or not str(getattr(self.s.desktop, "name", "")).lower().startswith("hyprland") or not shutil.which("hyprctl"):
+            return False  # macOS, KDE: the system wakes the display on input itself
+        if on:
+            self._saved_wake = {}
+            for opt in self.HYPR_WAKE:
+                r = await process.run(["hyprctl", "getoption", f"misc:{opt}"], timeout=3)
+                self._saved_wake[opt] = "true" in r.stdout.split("\n")[0] if r.ok else False
+        values = {opt: (True if on else getattr(self, "_saved_wake", {}).get(opt, False)) for opt in self.HYPR_WAKE}
+        lua = "hl.config({ misc = { " + ", ".join(f"{k} = {str(v).lower()}" for k, v in values.items()) + " } })"
+        r = await process.run(["hyprctl", "eval", lua], timeout=3)
+        if not (r.ok and r.stdout.strip() == "ok"):  # pre-Lua Hyprland
+            for k, v in values.items():
+                r = await process.run(["hyprctl", "keyword", f"misc:{k}", str(v).lower()], timeout=3)
+        return r.ok
+
+    async def _screen_fallback(self) -> None:
+        await asyncio.sleep(SCREEN_IDLE_S * 3)
+        if not getattr(self, "_idle_seen", True):
+            await self.screen_idle()
+
+    async def screen_idle(self) -> None:
+        """Nobody has touched the laptop for a while (the shell's idle monitor): screen off again."""
+        from nexus.companion import lockscreen
+
+        self._idle_seen = True
+        if self.on and self.cfg.screen_off and lockscreen.locker_running():
+            await screen_power(self.s.desktop, False)
+
     async def _close_browser(self) -> bool:
         """Quit NEXUS's own background browser (~250 MB, steady wakeups). Never your everyday Zen,
         never while an agent works or something is playing; it relaunches on the next request."""
@@ -335,16 +384,45 @@ class AwayMode:
             parts.append(f"⏸ {len(self.paused_agents)} paused (battery)")
         return "  ·  ".join(parts)
 
+    def running_lines(self) -> list[str]:
+        """What NEXUS is busy with: agents, background jobs, timers and what's playing."""
+        out: list[str] = []
+        agents = self.s.extras.get("agent")
+        for run in (agents.active() if agents else [])[:2]:
+            goal = str(getattr(run, "goal", "") or "an agent task")
+            goal = goal if len(goal) <= 60 else goal[:59] + "…"
+            out.append(f"󰚩  {goal}" + ("  (paused)" if getattr(run, "state", "") == "paused" else ""))
+        live = getattr(self.s.tasks, "_live", {}) if self.s.tasks is not None else {}
+        for task in list(live.values())[:2]:
+            goal = str(getattr(task, "goal", ""))
+            if goal:
+                out.append(f"󰐊  {goal if len(goal) <= 60 else goal[:59] + '…'}")
+        timers = self.s.extras.get("timers")
+        for t in (timers.list() if timers else [])[:2]:
+            out.append(f"󰔛  {t.describe().split(' ', 1)[-1]}")
+        if shutil.which("playerctl"):
+            try:
+                r = subprocess.run(["playerctl", "metadata", "--format", "{{status}}\t{{artist}}\t{{title}}"],
+                                   capture_output=True, text=True, timeout=2)
+                status, artist, title = (r.stdout.strip().split("\t") + ["", "", ""])[:3]
+                if status == "Playing" and title:
+                    song = f"{title} · {artist}" if artist else title
+                    out.append(f"󰎈  {song if len(song) <= 60 else song[:59] + '…'}")
+            except (OSError, subprocess.SubprocessError):
+                pass
+        return out[:4] or ["Nothing running right now"]
+
     def _write_status(self, text: str | None = None) -> None:
-        path = self._status_path()
-        try:
-            path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_suffix(".tmp")
-            tmp.write_text((text if text is not None else self.status_line()) + "\n")
-            tmp.chmod(0o600)
-            tmp.replace(path)
-        except OSError as exc:
-            log.debug("Couldn't write the Away status: %s", exc)
+        for path, body in ((self._status_path(), text if text is not None else self.status_line()),
+                           (self._status_path().with_name("away-now.txt"), "" if text is not None else "\n".join(self.running_lines()))):
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                tmp = path.with_suffix(".tmp")
+                tmp.write_text(body + "\n")
+                tmp.chmod(0o600)
+                tmp.replace(path)
+            except OSError as exc:
+                log.debug("Couldn't write the Away status: %s", exc)
 
     async def _palette(self) -> dict[str, Any]:
         """The wallpaper and its accent, from the sidebar's palette script (same colours as the UI)."""
@@ -379,7 +457,8 @@ class AwayMode:
             background = f"    path = {wall}\n    blur_passes = 0\n    brightness = 0.22\n    contrast = 0.9\n    vibrancy = 0"
         self._write_status()
         conf = (template.read_text().replace("@ACCENT@", accent.lower()).replace("@BACKGROUND@", background)
-                .replace("@STATUS@", str(self._status_path())))
+                .replace("@STATUS@", str(self._status_path()))
+                .replace("@NOW@", str(self._status_path().with_name("away-now.txt"))))
         path = runtime_dir() / "away-hyprlock.conf"
         path.write_text(conf)
         path.chmod(0o600)
