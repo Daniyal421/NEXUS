@@ -63,6 +63,7 @@ CATALOG: list[dict] = [
         "icon": "\uf11b",
         "items": [
             ("launch smash  /  play minecraft horrorland  /  start roblox", "Starts installed games by short name or initials: Steam, Switch games in Eden, Minecraft (Prism) instances and other games.", ["launch_game"], ""),
+            ("analyse this chess position: <FEN>  /  what's the best move after e2e4 e7e5?", "Stockfish analysis for study and finished games (needs stockfish installed). Never helps in a game being played online.", ["analyse_chess"], ""),
             ("what games do I have?", "Lists them.", ["list_games"], ""),
         ],
     },

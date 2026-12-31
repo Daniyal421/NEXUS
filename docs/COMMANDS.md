@@ -54,6 +54,7 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 | Say | What happens |
 |---|---|
 | launch smash  /  play minecraft horrorland  /  start roblox | Starts installed games by short name or initials: Steam, Switch games in Eden, Minecraft (Prism) instances and other games. |
+| analyse this chess position: <FEN>  /  what's the best move after e2e4 e7e5? | Stockfish analysis for study and finished games (needs stockfish installed). Never helps in a game being played online. |
 | what games do I have? | Lists them. |
 
 ## Browser (NEXUS's own hidden Zen, SUPER+SHIFT+B to peek)

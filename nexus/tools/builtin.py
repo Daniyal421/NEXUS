@@ -25,6 +25,7 @@ MODULES = [
     "nexus.tools.automation_tools",
     "nexus.tools.productivity",
     "nexus.tools.sandbox",
+    "nexus.tools.chess",
 ]
 
 

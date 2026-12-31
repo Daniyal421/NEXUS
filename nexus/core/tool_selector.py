@@ -56,7 +56,7 @@ CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
                      "plus", "minus", "times", "divided", "percent", "%", "sqrt", "square root", "power of", "convert",
                      "voice effect", "effect", "reverb", "radio voice", "in miles", "in km", "in kg", "in pounds", "celsius", "fahrenheit", "how many", "credits", "elevenlabs", "cloud", "spent", "spending", "kimi", "openrouter",
                      "mic", "microphone", "can you hear", "+", "*", "^", " x ", "÷", "×"),
-    "games": ("game", "games", "gaming", "steam", "minecraft", "roblox", "smash", "eden", "emulator", "switch game",
+    "games": ("chess", "fen", "stockfish", "game", "games", "gaming", "steam", "minecraft", "roblox", "smash", "eden", "emulator", "switch game",
               "modpack", "launch", "boot up", "fire up", "play "),
     "planning": ("and then", "then ", "after that", "step", "plan", "check", "fix", "all my", "every"),
 }
