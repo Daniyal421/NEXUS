@@ -8,11 +8,10 @@ Flickable {
     boundsBehavior: Flickable.StopAtBounds
 
     component Header: Text {
-        color: Theme.textTertiary
+        color: Theme.textSecondary
         font.family: Theme.font
-        font.pixelSize: 10
-        font.weight: Font.Bold
-        font.letterSpacing: 1.2
+        font.pixelSize: 12
+        font.weight: Font.DemiBold
     }
 
     Column {
@@ -20,7 +19,7 @@ Flickable {
         width: page.width
         spacing: 12
 
-        Header { text: "VOICE" }
+        Header { text: "Voice" }
         Rectangle {
             width: col.width
             height: 56
@@ -114,7 +113,7 @@ Flickable {
             }
         }
 
-        Header { text: "MODEL" }
+        Header { text: "Model" }
         Text {
             visible: Backend.models.length === 0
             text: "Loading installed models…"
@@ -159,7 +158,7 @@ Flickable {
             }
         }
 
-        Header { text: "MORE" }
+        Header { text: "More" }
         Row {
             spacing: 8
             IconButton {

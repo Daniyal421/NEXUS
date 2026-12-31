@@ -27,7 +27,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             text: btn.icon
             color: btn.tint
-            font.family: Theme.font
+            font.family: Theme.mono
             font.pixelSize: Math.round(btn.size * 0.42)
         }
         Text {

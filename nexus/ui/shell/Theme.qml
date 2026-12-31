@@ -57,9 +57,9 @@ Singleton {
     readonly property color glassRim: alpha(accent, 0.26)
     readonly property color inputFill: alpha(accent, 0.05)
     readonly property color inputRim: alpha(accent, 0.38)
-    readonly property int rL: 6             // panels and big cards (HUD: sharp, not bubbly)
-    readonly property int rM: 4             // cards
-    readonly property int rS: 3             // chips and small rows
+    readonly property int rL: 14            // panels and big cards
+    readonly property int rM: 10            // cards
+    readonly property int rS: 7             // chips and small rows
     readonly property int gap: 12
     readonly property color textPrimary: "#f5f5f7"
     readonly property color textSecondary: "#9da0a8"
@@ -81,11 +81,12 @@ Singleton {
     readonly property color red: "#ff3b30"
     readonly property color redSoft: "#ff7c72"
 
-    readonly property string font: "JetBrainsMono Nerd Font"
+    readonly property string font: "Noto Sans"                    // text; numbers use tabular figures
+    readonly property string mono: "JetBrainsMono Nerd Font"      // code and icons
 
     // ── HUD ──
-    readonly property color hudBg: "#e6040609"                      // behind everything, over the dimmed desktop
-    readonly property color hudPanel: Qt.rgba(0.012, 0.02, 0.03, 0.78)
+    readonly property color hudBg: "#eb08090b"                      // behind everything, over the desktop
+    readonly property color hudPanel: Qt.rgba(1, 1, 1, 0.035)
     readonly property color hudLine: alpha(accent, 0.55)            // frames and ticks
     readonly property color hudLineSoft: alpha(accent, 0.2)
     readonly property color hudText: Qt.tint("#eaf6ff", alpha(accent, 0.18))

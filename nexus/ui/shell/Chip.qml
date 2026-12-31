@@ -21,7 +21,7 @@ Rectangle {
         id: row
         anchors.centerIn: parent
         spacing: 5
-        Text { visible: chip.icon !== ""; text: chip.icon; color: chip.accent ? Theme.accent : chip.tint; font.family: Theme.font; font.pixelSize: 10; anchors.verticalCenter: parent.verticalCenter }
+        Text { visible: chip.icon !== ""; text: chip.icon; color: chip.accent ? Theme.accent : chip.tint; font.family: Theme.mono; font.pixelSize: 10; anchors.verticalCenter: parent.verticalCenter }
         Text { text: chip.text; color: chip.accent ? Theme.textPrimary : chip.tint; font.family: Theme.font; font.pixelSize: 11; anchors.verticalCenter: parent.verticalCenter }
     }
     MouseArea {

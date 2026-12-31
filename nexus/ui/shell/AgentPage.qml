@@ -125,12 +125,11 @@ Flickable {
                     }
                 }
                 Text {
-                    text: page.current ? page.current.state.toUpperCase() + (page.current.model ? "  ·  " + page.current.model : "") : ""
+                    text: page.current ? page.current.state.charAt(0).toUpperCase() + page.current.state.slice(1) + (page.current.model ? "  ·  " + page.current.model : "") : ""
                     color: page.current ? page.stateColor(page.current.state) : Theme.textTertiary
                     font.family: Theme.font
                     font.pixelSize: 10
                     font.weight: Font.Bold
-                    font.letterSpacing: 1.1
                 }
 
                 // plan
@@ -203,12 +202,11 @@ Flickable {
 
                 // action log
                 Text {
-                    text: "ACTION LOG"
-                    color: Theme.textTertiary
+                    text: "Action log"
+                    color: Theme.textSecondary
                     font.family: Theme.font
-                    font.pixelSize: 10
-                    font.weight: Font.Bold
-                    font.letterSpacing: 1.2
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
                 }
                 Repeater {
                     model: page.current ? page.current.log.slice().reverse().slice(0, 40) : []
@@ -229,12 +227,11 @@ Flickable {
         // ── scheduled goals ─────────────────────────────────────────
         Text {
             visible: Backend.agentSchedules.length > 0
-            text: "SCHEDULED"
-            color: Theme.textTertiary
+            text: "Scheduled"
+            color: Theme.textSecondary
             font.family: Theme.font
-            font.pixelSize: 10
-            font.weight: Font.Bold
-            font.letterSpacing: 1.2
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
         }
         Repeater {
             model: Backend.agentSchedules
@@ -280,12 +277,11 @@ Flickable {
         // ── earlier runs ────────────────────────────────────────────
         Text {
             visible: Backend.agents.length > 1
-            text: "EARLIER RUNS"
-            color: Theme.textTertiary
+            text: "Earlier runs"
+            color: Theme.textSecondary
             font.family: Theme.font
-            font.pixelSize: 10
-            font.weight: Font.Bold
-            font.letterSpacing: 1.2
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
         }
         Repeater {
             model: Backend.agents.filter(r => !page.current || r.id !== page.current.id)

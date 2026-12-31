@@ -82,7 +82,7 @@ Flickable {
                 RowLayout {
                     width: parent.width
                     spacing: 10
-                    Text { text: Theme.iMoon; color: page.away.on ? Theme.accentSoft : Theme.textSecondary; font.family: Theme.font; font.pixelSize: 18 }
+                    Text { text: Theme.iMoon; color: page.away.on ? Theme.accentSoft : Theme.textSecondary; font.family: Theme.mono; font.pixelSize: 18 }
                     Column {
                         Layout.fillWidth: true
                         spacing: 2

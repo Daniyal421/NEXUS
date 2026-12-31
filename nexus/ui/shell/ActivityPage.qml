@@ -21,12 +21,11 @@ Flickable {
         spacing: 16
 
         Text {
-            text: "RIGHT NOW"
-            color: Theme.textTertiary
+            text: "Right now"
+            color: Theme.textSecondary
             font.family: Theme.font
-            font.pixelSize: 10
-            font.weight: Font.Bold
-            font.letterSpacing: 1.2
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
         }
         Text {
             visible: Backend.steps.count === 0
@@ -38,12 +37,11 @@ Flickable {
         Steps { width: parent.width; maxRows: 20 }
 
         Text {
-            text: "RECENT TASKS"
-            color: Theme.textTertiary
+            text: "Recent tasks"
+            color: Theme.textSecondary
             font.family: Theme.font
-            font.pixelSize: 10
-            font.weight: Font.Bold
-            font.letterSpacing: 1.2
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
         }
         Text {
             visible: Backend.tasks.count === 0
@@ -104,12 +102,11 @@ Flickable {
         }
 
         Text {
-            text: "COMPONENTS"
-            color: Theme.textTertiary
+            text: "Components"
+            color: Theme.textSecondary
             font.family: Theme.font
-            font.pixelSize: 10
-            font.weight: Font.Bold
-            font.letterSpacing: 1.2
+            font.pixelSize: 12
+            font.weight: Font.DemiBold
         }
         Repeater {
             model: Backend.health

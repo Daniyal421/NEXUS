@@ -7,6 +7,11 @@
   and yours, live system gauges (CPU, GPU, RAM, battery, temperature, network), the conversation,
   timers, a voice oscilloscope, and agents / memory / phone / commands / status / settings on the
   right. Esc closes it.
+- **Redesigned to look calm and designed**, not generated: sentence-case type in Noto Sans with
+  tabular figures, quiet rounded panels, thin meters instead of dials, and a core reduced to a
+  hairline ring, one travelling arc and a voice ring that's only a dotted circle when silent. The
+  ornaments (corner brackets, scanlines, dot grid, tracked capitals, made-up readouts) are gone.
+  The whole shell uses the new type. About 6% of one core while open.
 - **The wake word opens it too**, see-through: clicks pass to whatever is underneath, the keyboard
   stays where it was, and it fades a few seconds after the reply. If something needs your approval,
   only the approval card takes clicks.

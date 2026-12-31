@@ -89,12 +89,11 @@ ColumnLayout {
                     visible: visibleItems.length > 0
 
                     Text {
-                        text: group.modelData.icon + "  " + group.modelData.section.toUpperCase()
-                        color: Theme.textTertiary
+                        text: group.modelData.icon + "  " + group.modelData.section
+                        color: Theme.textSecondary
                         font.family: Theme.font
-                        font.pixelSize: 10
-                        font.weight: Font.Bold
-                        font.letterSpacing: 1.2
+                        font.pixelSize: 12
+                        font.weight: Font.DemiBold
                     }
 
                     Repeater {
@@ -165,11 +164,10 @@ ColumnLayout {
                 visible: page.query === ""
                 Text {
                     text: Theme.iBolt + "  CAPSULE & KEYS"
-                    color: Theme.textTertiary
+                    color: Theme.textSecondary
                     font.family: Theme.font
-                    font.pixelSize: 10
-                    font.weight: Font.Bold
-                    font.letterSpacing: 1.2
+                    font.pixelSize: 12
+                    font.weight: Font.DemiBold
                 }
                 Repeater {
                     model: page.shortcuts

@@ -110,7 +110,7 @@ def test_hud_streams_numbers_and_saves_its_switches(short_runtime_dir, monkeypat
 
 
 def test_hud_files_and_safety():
-    for name in ("Hud.qml", "HudView.qml", "HudFrame.qml", "Reactor.qml", "Gauge.qml", "Sfx.qml"):
+    for name in ("Hud.qml", "HudView.qml", "HudFrame.qml", "Reactor.qml", "Meter.qml", "Sfx.qml"):
         assert (SHELL_DIR / name).is_file(), name
     for name in ("open", "listen", "done", "error", "boot"):
         assert (SHELL_DIR / "sounds" / f"{name}.wav").is_file(), name
