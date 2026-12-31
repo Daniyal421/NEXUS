@@ -30,7 +30,7 @@ Flickable {
         signal clicked()
         height: 26
         width: chipText.implicitWidth + 22
-        radius: 13
+        radius: Theme.rM
         color: on ? Theme.moduleActive : chipHover.containsMouse ? Theme.moduleHover : Theme.module
         Text {
             id: chipText
@@ -66,7 +66,7 @@ Flickable {
         Rectangle {
             width: parent.width
             height: 34
-            radius: 17
+            radius: Theme.rM
             color: Theme.glass
             border.width: 1
             border.color: Theme.glassRim
@@ -104,7 +104,7 @@ Flickable {
             visible: page.section === 0
             width: parent.width
             height: 92
-            radius: 18
+            radius: Theme.rM
             color: dropArea.containsDrag ? Theme.moduleActive : Theme.module
             border.width: 1
             border.color: dropArea.containsDrag ? Theme.accent : Theme.hairline
@@ -152,7 +152,7 @@ Flickable {
                 visible: page.noteOpen
                 width: parent.width
                 height: Math.max(90, noteEdit.implicitHeight + 20)
-                radius: 14
+                radius: Theme.rM
                 color: Theme.glass
                 border.width: 1
                 border.color: Theme.glassRim
@@ -204,7 +204,7 @@ Flickable {
                 required property var modelData
                 width: col.width
                 height: itemCol.implicitHeight + 20
-                radius: 14
+                radius: Theme.rM
                 color: Theme.glass
                 border.width: 1
                 border.color: Theme.glassRim
@@ -304,7 +304,7 @@ Flickable {
                                 required property int index
                                 width: itemCol.width
                                 height: 30
-                                radius: 8
+                                radius: Theme.rS
                                 color: Theme.glassHover
                                 TextInput {
                                     x: 10
@@ -380,7 +380,7 @@ Flickable {
                 required property var modelData
                 width: col.width
                 height: factText.implicitHeight + 18
-                radius: 12
+                radius: Theme.rM
                 color: Theme.glass
                 border.width: 1
                 border.color: Theme.glassRim

@@ -24,7 +24,7 @@ Flickable {
         Rectangle {
             width: col.width
             height: 56
-            radius: 16
+            radius: Theme.rM
             color: Theme.glass
             border.width: 1
             border.color: Theme.glassRim
@@ -53,11 +53,11 @@ Flickable {
                 anchors.right: parent.right
                 anchors.rightMargin: 14
                 anchors.verticalCenter: parent.verticalCenter
-                width: 44; height: 26; radius: 13
+                width: 44; height: 26; radius: Theme.rS
                 color: Backend.voiceRunning ? Theme.green : Theme.moduleActive
                 Behavior on color { ColorAnimation { duration: Theme.fast } }
                 Rectangle {
-                    width: 22; height: 22; radius: 11
+                    width: 22; height: 22; radius: Theme.rS
                     y: 2
                     x: Backend.voiceRunning ? parent.width - width - 2 : 2
                     color: "white"
@@ -67,6 +67,49 @@ Flickable {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
                     onClicked: Backend.setVoice(!Backend.voiceRunning)
+                }
+            }
+        }
+
+        Header { text: "HUD" }
+        Repeater {
+            model: [["on_wake", "Open on the wake word", "Shows over everything, clicks pass through, fades after the reply", Backend.hudOnWake],
+                    ["boot", "Start-up sequence", "Plays once when NEXUS comes online", Backend.hudBoot],
+                    ["sounds", "Sound effects", "Short tones on open, listen, done and error", Backend.hudSounds]]
+            Rectangle {
+                required property var modelData
+                readonly property bool on: modelData[3]
+                width: col.width
+                height: 52
+                radius: Theme.rM
+                color: Theme.glass
+                border.width: 1
+                border.color: Theme.glassRim
+                Column {
+                    x: 14
+                    width: parent.width - 80
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 2
+                    Text { text: modelData[1]; color: Theme.textPrimary; font.family: Theme.font; font.pixelSize: 12; font.weight: Font.DemiBold }
+                    Text { width: parent.width; text: modelData[2]; color: Theme.textTertiary; font.family: Theme.font; font.pixelSize: 10; elide: Text.ElideRight }
+                }
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 14
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 44; height: 26; radius: Theme.rS
+                    color: parent.on ? Theme.green : Theme.moduleActive
+                    Rectangle {
+                        width: 22; height: 22; radius: Theme.rS
+                        y: 2
+                        x: parent.parent.on ? parent.width - width - 2 : 2
+                        color: "white"
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Backend.send({ cmd: "hud_pref", key: modelData[0], on: !parent.parent.on })
+                    }
                 }
             }
         }
@@ -86,7 +129,7 @@ Flickable {
                 readonly property bool current: modelData === Backend.model
                 width: col.width
                 height: 38
-                radius: 14
+                radius: Theme.rM
                 color: current ? Theme.moduleActive : (m.containsMouse ? Theme.moduleHover : Theme.module)
                 Text {
                     x: 14

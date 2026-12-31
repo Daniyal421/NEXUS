@@ -40,7 +40,7 @@ Flickable {
         Rectangle {
             width: parent.width
             height: Math.max(goalInput.implicitHeight, goalHint.visible ? goalHint.implicitHeight : 0, startBtn.height) + 22
-            radius: 16
+            radius: Theme.rM
             color: Theme.glass
             border.width: 1
             border.color: Theme.glassRim
@@ -95,7 +95,7 @@ Flickable {
             visible: page.current !== null
             width: parent.width
             height: runCol.implicitHeight + 24
-            radius: 18
+            radius: Theme.rM
             color: Theme.glass
             border.width: 1
             border.color: Theme.glassRim
@@ -242,7 +242,7 @@ Flickable {
                 required property var modelData
                 width: col.width
                 height: Math.max(schedText.implicitHeight + 16, 34)
-                radius: 12
+                radius: Theme.rM
                 color: Theme.glass
                 border.width: 1
                 border.color: Theme.glassRim
@@ -293,7 +293,7 @@ Flickable {
                 required property var modelData
                 width: col.width
                 height: earlier.implicitHeight + 16
-                radius: 12
+                radius: Theme.rM
                 color: hov.containsMouse ? Theme.moduleHover : Theme.module
                 Text {
                     id: earlier

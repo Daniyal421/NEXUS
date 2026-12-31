@@ -17,9 +17,10 @@ Rectangle {
 
     visible: req !== null && req !== undefined
     implicitHeight: col.implicitHeight + 28
-    radius: 20
-    color: Theme.module
-    border.width: 1
+    radius: Theme.rM
+    property bool framed: false             // inside a HudFrame: the frame already draws the box
+    color: framed ? "transparent" : Theme.module
+    border.width: framed ? 0 : 1
     border.color: severe ? "#55ff3b30" : "#40ffcc00"
 
     Column {
@@ -70,7 +71,7 @@ Rectangle {
             visible: view.req && (view.req.preview || "") !== ""
             width: parent.width
             height: Math.min(diffCol.implicitHeight + 12, 220)
-            radius: 10
+            radius: Theme.rS
             color: "#22000000"
             clip: true
             Flickable {

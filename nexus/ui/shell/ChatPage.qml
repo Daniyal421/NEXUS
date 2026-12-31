@@ -41,7 +41,9 @@ ColumnLayout {
                 width: 64; height: 64
                 anchors.horizontalCenter: parent.horizontalCenter
                 Rectangle { anchors.fill: parent; radius: 32; color: Theme.alpha(Theme.accent, 0.12); border.width: 1; border.color: Theme.alpha(Theme.accent, 0.25) }
-                Orb { anchors.centerIn: parent; size: 28 }
+                // static: the HUD's core is right beside it, and a breathing orb here kept the
+                // fullscreen window redrawing at the monitor's refresh rate
+                Rectangle { anchors.centerIn: parent; width: 14; height: 14; radius: 7; color: Theme.accent; opacity: 0.85 }
             }
             Text {
                 width: parent.width
@@ -108,8 +110,8 @@ ColumnLayout {
                 anchors.right: parent.right
                 width: Math.min(body.implicitWidth + 30, parent.width * 0.9)
                 height: body.implicitHeight + 20
-                radius: 18
-                bottomRightRadius: 6
+                radius: Theme.rM
+                bottomRightRadius: 0
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
                     GradientStop { position: 0; color: Theme.alpha(Theme.accent, 0.22) }
@@ -229,7 +231,7 @@ ColumnLayout {
             id: box
             width: parent.width
             height: Math.max(48, input.implicitHeight + 26)
-            radius: 24
+            radius: Theme.rM
             color: Theme.inputFill
             border.width: 1
             border.color: input.activeFocus ? Theme.alpha(Theme.accent, 0.55) : Theme.inputRim
@@ -291,7 +293,7 @@ ColumnLayout {
                 }
                 Rectangle {
                     readonly property bool ready: input.text.trim() !== ""
-                    width: 34; height: 34; radius: 17
+                    width: 34; height: 34; radius: Theme.rM
                     gradient: Gradient {
                         orientation: Gradient.Horizontal
                         GradientStop { position: 0; color: parent.ready ? Theme.accent : Theme.glass }

@@ -11,3 +11,4 @@ models/
 *.db
 *.db-*
 .env
+!nexus/ui/shell/sounds/*.wav

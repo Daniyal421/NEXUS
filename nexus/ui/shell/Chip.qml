@@ -11,7 +11,7 @@ Rectangle {
     signal clicked()
     implicitHeight: 24
     implicitWidth: row.implicitWidth + 18
-    radius: height / 2
+    radius: Theme.rS
     color: accent ? Theme.alpha(Theme.accent, area.containsMouse ? 0.24 : 0.14)
                   : (area.containsMouse ? Theme.glassHover : Theme.glass)
     border.width: 1

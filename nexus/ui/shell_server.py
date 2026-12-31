@@ -195,6 +195,8 @@ class ShellServer:
         self._tasks: set[asyncio.Task] = set()
         self.client_connected = asyncio.Event()
         self._remotes: set[asyncio.StreamWriter] = set()  # phone app relays (not the on-screen shell)
+        self._hud_open = False
+        self._telemetry_task: asyncio.Task | None = None
 
     # ── lifecycle ────────────────────────────────────────────────────────
     async def start(self) -> None:
@@ -213,6 +215,9 @@ class ShellServer:
         self._unsubs.clear()
         if self._ticker:
             self._ticker.cancel()
+        self._hud_open = False
+        if self._telemetry_task is not None:
+            self._telemetry_task.cancel()
         for w in list(self._clients):
             w.close()
         self._clients.clear()
@@ -328,6 +333,9 @@ class ShellServer:
             "accent": ui.accent,
             "adaptiveColors": ui.adaptive_colors,
             "reduceMotion": ui.reduce_motion,
+            "hudOnWake": ui.hud_on_wake,
+            "hudBoot": ui.hud_boot,
+            "hudSounds": ui.hud_sounds,
             "version": _version(),
             "configFile": str(s.config.paths.config_file),
             "away": s.extras["away"].info() if s.extras.get("away") else {"on": False},
@@ -393,6 +401,18 @@ class ShellServer:
             self._broadcast_soon(msg)
             if t == "assistant.mode":  # a new personality starts a fresh conversation
                 self._broadcast_soon({"t": "cleared"})
+
+    async def _stream_telemetry(self) -> None:
+        from nexus.ui.telemetry import Telemetry
+
+        tel = getattr(self, "_telemetry", None) or Telemetry()
+        self._telemetry = tel
+        try:
+            while self._hud_open and self._clients:
+                await self.broadcast(_jsonable({"t": "sys", **await tel.snapshot()}))
+                await asyncio.sleep(1.5)
+        except Exception as exc:
+            log.debug("HUD telemetry stopped: %s", exc)
 
     def _broadcast_soon(self, msg: dict[str, Any]) -> None:
         task = asyncio.get_running_loop().create_task(self.broadcast(_jsonable(msg)))
@@ -689,6 +709,20 @@ class ShellServer:
             s.config.ai.model = info.name
             await self.broadcast({"t": "models", "models": self._chat_models(), "active": info.name})
             await self.broadcast({"t": "toast", "kind": "info", "text": f"Model: {info.name}"})
+        elif cmd == "hud":  # the HUD is showing: stream system numbers for its rings
+            self._hud_open = bool(msg.get("open"))
+            if self._hud_open and (self._telemetry_task is None or self._telemetry_task.done()):
+                self._telemetry_task = asyncio.create_task(self._stream_telemetry())
+        elif cmd == "hud_pref":  # the HUD's own switches in Settings: wake-word HUD, start-up, sounds
+            key = {"on_wake": "hud_on_wake", "boot": "hud_boot", "sounds": "hud_sounds"}.get(str(msg.get("key")))
+            if key is not None:
+                from nexus.remote.setup import set_toml_key
+
+                on = bool(msg.get("on"))
+                set_toml_key(s.config.paths.config_file, "ui", key, on)
+                setattr(s.config.ui, key, on)
+                await self.broadcast({"t": "hud_prefs", "hudOnWake": s.config.ui.hud_on_wake,
+                                      "hudBoot": s.config.ui.hud_boot, "hudSounds": s.config.ui.hud_sounds})
         elif cmd == "idle":
             activity = self.s.extras.get("activity")
             if activity is not None:

@@ -36,7 +36,7 @@ ColumnLayout {
     Rectangle {
         Layout.fillWidth: true
         height: 36
-        radius: 18
+        radius: Theme.rM
         color: Theme.glass
         border.width: 1
         border.color: Theme.glassRim
@@ -104,7 +104,7 @@ ColumnLayout {
                             required property var modelData
                             width: group.width
                             height: rowCol.implicitHeight + 18
-                            radius: 14
+                            radius: Theme.rM
                             color: rowMouse.containsMouse ? Theme.moduleHover : Theme.module
                             Behavior on color { ColorAnimation { duration: Theme.fast } }
 

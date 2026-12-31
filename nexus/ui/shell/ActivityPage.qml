@@ -61,7 +61,7 @@ Flickable {
                 required property string error
                 width: col.width
                 height: taskCol.implicitHeight + 18
-                radius: 14
+                radius: Theme.rM
                 color: Theme.glass
                 border.width: 1
                 border.color: Theme.glassRim

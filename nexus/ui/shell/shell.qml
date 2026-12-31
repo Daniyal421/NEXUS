@@ -13,6 +13,7 @@ Scope {
     property bool peek: false          // card pinned open by the user
     property bool lingering: false     // card stays up for a moment after a reply
     property bool dismissed: false     // user closed the card for this request
+    property bool booted: false        // the start-up sequence ran this session
 
     // With the island showing NEXUS, the card only drops down for approvals (and a manual peek).
     readonly property bool cardWanted: !sidebar.open && (
@@ -29,8 +30,13 @@ Scope {
             lingerTimer.interval = Math.min(25000, 9000 + Backend.reply.length * 50);
             lingerTimer.restart();
         }
-        function onWakeDetected() { shell.dismissed = false; }
+        function onWakeDetected() {
+            shell.dismissed = false;
+            Sfx.play("listen");
+            if (Backend.hudOnWake) sidebar.summon(true);
+        }
         function onActiveChanged() {
+            if (!Backend.active && sidebar.open) Sfx.play(Backend.replyOk ? "done" : "error");
             if (!Backend.active && Backend.reply !== "") {
                 shell.lingering = true;
                 lingerTimer.interval = Math.min(22000, 7000 + Backend.reply.length * 45);
@@ -39,10 +45,10 @@ Scope {
         }
         function onControlCommand(command, page) {
             if (command === "toggle") sidebar.toggle();
-            else if (command === "show") sidebar.open = true;
-            else if (command === "hide") sidebar.open = false;
+            else if (command === "show") sidebar.summon(false);
+            else if (command === "hide") sidebar.close();
             else if (command === "expand") sidebar.show(page);
-            else if (command === "compact") sidebar.open = false;
+            else if (command === "compact") sidebar.close();
         }
     }
 
@@ -56,7 +62,12 @@ Scope {
     }
     Connections {
         target: Backend
-        function onOnlineChanged() { if (Backend.online) Backend.reportIdle(idle.isIdle); }
+        function onOnlineChanged() {
+            if (!Backend.online) return;
+            Backend.reportIdle(idle.isIdle);
+            if (Backend.hudBoot && !shell.booted) bootLater.restart();
+            shell.booted = true;
+        }
     }
     // Away mode: after 30 s without a key press the screen goes off (any key wakes it again)
     IdleMonitor {
@@ -83,6 +94,9 @@ Scope {
             shell.lingering = false;
         }
     }
+
+    // hello carries the HUD settings, so wait for it before deciding on the start-up sequence
+    Timer { id: bootLater; interval: 900; onTriggered: if (Backend.hudBoot) sidebar.startBoot() }
 
     PointerOverlay {}
 
@@ -146,12 +160,13 @@ Scope {
             onOpenPanel: {
                 shell.peek = false;
                 shell.lingering = false;
-                sidebar.open = true;
+                sidebar.summon(false);
             }
         }
     }
 
-    Sidebar {
+    // the fullscreen HUD (it replaced the sidebar; the id stays so the capsule and card work as before)
+    Hud {
         id: sidebar
     }
 
@@ -159,8 +174,10 @@ Scope {
         target: "nexus"
 
         function toggle(): void { sidebar.toggle(); }
-        function open(): void { sidebar.open = true; }
-        function close(): void { sidebar.open = false; }
+        function open(): void { sidebar.summon(false); }
+        function close(): void { sidebar.close(); }
+        function hud(): void { sidebar.toggle(); }
+        function boot(): void { sidebar.startBoot(); }
         function talk(): void { Backend.talk(); }
         // explain / fix / summarise the highlighted text, answer in the panel (SUPER+X)
         function explain(): void {

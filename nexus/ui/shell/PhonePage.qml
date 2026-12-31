@@ -49,7 +49,7 @@ Flickable {
         signal clicked()
         height: 30
         width: bt.implicitWidth + 26
-        radius: 15
+        radius: Theme.rM
         color: primary ? (bh.containsMouse ? Qt.lighter(Theme.accent, 1.15) : Theme.accent) : (bh.containsMouse ? Theme.moduleHover : Theme.moduleActive)
         Text { id: bt; anchors.centerIn: parent; text: parent.label; color: parent.fg; font.family: Theme.font; font.pixelSize: 11; font.weight: Font.DemiBold }
         MouseArea { id: bh; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: parent.clicked() }
@@ -64,7 +64,7 @@ Flickable {
         Rectangle {
             width: col.width
             height: awayCol.implicitHeight + 30
-            radius: 20
+            radius: Theme.rM
             gradient: Gradient {
                 orientation: Gradient.Horizontal
                 GradientStop { position: 0; color: page.away.on ? Qt.rgba(Theme.accent.r, Theme.accent.g, Theme.accent.b, 0.30) : Theme.module }
@@ -98,11 +98,11 @@ Flickable {
                     }
                     // switch
                     Rectangle {
-                        width: 44; height: 26; radius: 13
+                        width: 44; height: 26; radius: Theme.rS
                         color: page.away.on ? Theme.green : Theme.moduleActive
                         Behavior on color { ColorAnimation { duration: 180 } }
                         Rectangle {
-                            width: 20; height: 20; radius: 10; y: 3
+                            width: 20; height: 20; radius: Theme.rS; y: 3
                             x: page.away.on ? 21 : 3
                             color: "#ffffff"
                             Behavior on x { NumberAnimation { duration: 180; easing.type: Easing.OutBack } }
@@ -117,7 +117,7 @@ Flickable {
                     Repeater {
                         model: page.away.steps || []
                         Rectangle {
-                            height: 22; radius: 11
+                            height: 22; radius: Theme.rS
                             width: st.implicitWidth + 16
                             color: "#55000000"
                             Text { id: st; anchors.centerIn: parent; text: modelData; color: Theme.textSecondary; font.family: Theme.font; font.pixelSize: 10 }
@@ -140,7 +140,7 @@ Flickable {
                 width: parent.width
                 Text { text: Theme.iPhone + "   Phone app"; color: Theme.textPrimary; font.family: Theme.font; font.pixelSize: 13; font.weight: Font.DemiBold; Layout.fillWidth: true }
                 Rectangle {
-                    Layout.preferredHeight: 20; radius: 10; Layout.preferredWidth: badge.implicitWidth + 14
+                    Layout.preferredHeight: 20; radius: Theme.rS; Layout.preferredWidth: badge.implicitWidth + 14
                     color: page.remote.running ? Qt.rgba(0.2, 0.78, 0.35, 0.18) : Theme.moduleActive
                     Text { id: badge; anchors.centerIn: parent; text: page.remote.running ? (page.remote.listen === "lan" ? "LAN" : "Tailscale") : "off"
                            color: page.remote.running ? Theme.green : Theme.textTertiary; font.family: Theme.font; font.pixelSize: 9; font.weight: Font.Bold }
@@ -171,7 +171,7 @@ Flickable {
                 spacing: 8
                 Rectangle {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    width: 172; height: 172; radius: 14
+                    width: 172; height: 172; radius: Theme.rM
                     color: "#ffffff"
                     visible: page.pairing !== null && page.pairing.qr !== ""
                     Image {
@@ -211,7 +211,7 @@ Flickable {
                 Rectangle {
                     width: parent.width
                     height: 54
-                    radius: 12
+                    radius: Theme.rM
                     color: Theme.moduleActive
                     readonly property bool online: (page.remote.connected || []).indexOf(modelData.id) >= 0
                     RowLayout {

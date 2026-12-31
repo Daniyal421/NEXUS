@@ -51,14 +51,15 @@ Singleton {
     readonly property color moduleActive: adaptive ? "#38ffffff" : "#3a3a3d"
     readonly property color hairline: "#1effffff"
     // glass modules, as in the island's control centre: translucent white over the tinted surface
-    readonly property color glass: "#10ffffff"
-    readonly property color glassHover: "#1affffff"
-    readonly property color glassRim: "#16ffffff"
-    readonly property color inputFill: "#0dffffff"
-    readonly property color inputRim: "#24ffffff"
-    readonly property int rL: 22            // panels and big cards
-    readonly property int rM: 16            // cards
-    readonly property int rS: 11            // chips and small rows
+    // HUD panels: a faint wash of the accent with a hairline of it as the rim
+    readonly property color glass: alpha(accent, 0.055)
+    readonly property color glassHover: alpha(accent, 0.12)
+    readonly property color glassRim: alpha(accent, 0.26)
+    readonly property color inputFill: alpha(accent, 0.05)
+    readonly property color inputRim: alpha(accent, 0.38)
+    readonly property int rL: 6             // panels and big cards (HUD: sharp, not bubbly)
+    readonly property int rM: 4             // cards
+    readonly property int rS: 3             // chips and small rows
     readonly property int gap: 12
     readonly property color textPrimary: "#f5f5f7"
     readonly property color textSecondary: "#9da0a8"
@@ -81,6 +82,16 @@ Singleton {
     readonly property color redSoft: "#ff7c72"
 
     readonly property string font: "JetBrainsMono Nerd Font"
+
+    // ── HUD ──
+    readonly property color hudBg: "#e6040609"                      // behind everything, over the dimmed desktop
+    readonly property color hudPanel: Qt.rgba(0.012, 0.02, 0.03, 0.78)
+    readonly property color hudLine: alpha(accent, 0.55)            // frames and ticks
+    readonly property color hudLineSoft: alpha(accent, 0.2)
+    readonly property color hudText: Qt.tint("#eaf6ff", alpha(accent, 0.18))
+    readonly property color hudDim: alpha(Qt.tint("#eaf6ff", alpha(accent, 0.3)), 0.55)
+    readonly property color amber: "#ffb340"
+    readonly property real wide: 2.4                                   // letter spacing for HUD labels
 
     // Same geometry as the island so the two read as one family.
     readonly property int capsuleHeight: 38

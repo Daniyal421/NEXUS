@@ -33,6 +33,10 @@ Singleton {
     property bool cuteEnabled: true        // false: cute mode is switched off in settings
     property string mode: ""               // cute | normal (personality + voice preset)     // tide-island is showing NEXUS; the corner capsule hides
     property bool reduceMotion: false
+    property bool hudOnWake: true          // the wake word brings up the HUD
+    property bool hudBoot: true            // start-up sequence when NEXUS comes online
+    property bool hudSounds: true          // small UI sounds
+    property var sys: null                 // live system numbers while the HUD is open (see telemetry.py)
     property string position: "top-right"
     property string version: ""
     property string configFile: ""
@@ -177,6 +181,9 @@ Singleton {
             voiceRunning = !!m.voiceRunning;
             wakeWord = m.wakeWord || "nexus";
             name = m.name || "NEXUS";
+            hudOnWake = m.hudOnWake !== false;
+            hudBoot = m.hudBoot !== false;
+            hudSounds = m.hudSounds !== false;
             wakeEnabled = m.wakeEnabled !== false;
             model = m.model || "";
             accent = m.accent || "";
@@ -246,6 +253,12 @@ Singleton {
         case "voice":
             voiceMode = m.mode || "off";
             voiceRunning = !!m.running || voiceMode !== "off";
+            break;
+        case "hud_prefs":
+            hudOnWake = m.hudOnWake; hudBoot = m.hudBoot; hudSounds = m.hudSounds;
+            break;
+        case "sys":
+            sys = m;
             break;
         case "level":
             micLevel = m.mic || 0;

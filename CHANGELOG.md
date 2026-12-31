@@ -1,6 +1,24 @@
 # Changelog
 
-## 2027-01 (latest) — Rename it, Pomodoro, homelab skill, Away screen fixes
+## 2027-01 (latest) — The HUD
+
+- **A fullscreen HUD replaces the sidebar.** SUPER+A (or clicking the capsule) brings up a holographic
+  overlay in your wallpaper's colours: an animated core in the middle that reacts to NEXUS's voice
+  and yours, live system gauges (CPU, GPU, RAM, battery, temperature, network), the conversation,
+  timers, a voice oscilloscope, and agents / memory / phone / commands / status / settings on the
+  right. Esc closes it.
+- **The wake word opens it too**, see-through: clicks pass to whatever is underneath, the keyboard
+  stays where it was, and it fades a few seconds after the reply. If something needs your approval,
+  only the approval card takes clicks.
+- **Start-up sequence** when NEXUS comes online (the rings draw in while the systems report), and
+  **short sound effects** on open, listen, done and error. All three switch off in Settings → HUD
+  (`[ui] hud_on_wake / hud_boot / hud_sounds`).
+- Cheap to run: system numbers are read only while the HUD is open, a sleeping NVIDIA GPU is never
+  woken to ask it, and the HUD costs nothing when closed (about 8% of one core while open on a 144 Hz
+  screen).
+- The art, sounds and layout are original: no film or game artwork, voices or logos.
+
+## 2027-01 — Rename it, Pomodoro, homelab skill, Away screen fixes Rename it, Pomodoro, homelab skill, Away screen fixes
 
 - **Rename it**: "call yourself Friday" (or `nexus --rename Friday --also Fri,Jay`) changes what it
   calls itself, the wake word (plus common mishearings, e.g. Jarvis → jervis, jarvi), and the name in

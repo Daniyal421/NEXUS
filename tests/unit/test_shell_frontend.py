@@ -181,7 +181,7 @@ def test_catalog_approval_notes_match_policy():
 
 
 def test_shell_files_present():
-    for name in ("shell.qml", "Backend.qml", "Theme.qml", "Capsule.qml", "DropCard.qml", "Sidebar.qml",
+    for name in ("shell.qml", "Backend.qml", "Theme.qml", "Capsule.qml", "DropCard.qml", "Hud.qml",
                  "ChatPage.qml", "CommandsPage.qml", "ActivityPage.qml", "SettingsPage.qml", "ApprovalView.qml"):
         assert (SHELL_DIR / name).is_file(), name
     backend = (SHELL_DIR / "Backend.qml").read_text()

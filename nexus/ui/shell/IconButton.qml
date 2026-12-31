@@ -14,7 +14,7 @@ Rectangle {
 
     implicitHeight: size
     implicitWidth: text === "" ? size : row.implicitWidth + 24
-    radius: height / 2
+    radius: Theme.rS
     color: area.pressed ? Theme.moduleActive : (area.containsMouse ? fillHover : fill)
     Behavior on color { ColorAnimation { duration: Theme.fast } }
 

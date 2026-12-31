@@ -360,6 +360,9 @@ class UIConfig:
     desktop: str = "auto"  # auto | hyprland | kde: which desktop backend drives windows, input and screenshots
     websocket_bridge: str = "auto"  # auto (on under KDE, for the Plasma widget) | on | off; 127.0.0.1 + token only
     websocket_port: int = 47321
+    hud_on_wake: bool = True  # the wake word brings up the HUD (see-through, closes itself after the reply)
+    hud_boot: bool = True  # the start-up sequence when NEXUS comes online
+    hud_sounds: bool = True  # small UI sounds: open, listening, done, error
 
 
 @dataclass(slots=True)
