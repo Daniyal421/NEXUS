@@ -36,9 +36,13 @@ PanelWindow {
     }
     onCapsuleHoveredChanged: if (!capsuleHovered) checkHoverClose()
 
+    // [label, icon, page name]; the StackLayout below holds the pages in the same order
+    readonly property var tabs: [["Chat", Theme.iChat, "chat"], ["Agent", Theme.iRobot, "agent"],
+                                 ["Commands", Theme.iList, "commands"], ["Activity", Theme.iPulse, "activity"],
+                                 ["Settings", Theme.iGear, "settings"]]
     function toggle() { open = !open; }
     function show(pageName) {
-        const pages = ["chat", "commands", "activity", "settings"];
+        const pages = win.tabs.map(t => t[2]);
         const i = pages.indexOf(pageName);
         if (i >= 0) page = i;
         open = true;
@@ -61,7 +65,7 @@ PanelWindow {
     WlrLayershell.layer: WlrLayer.Top
     WlrLayershell.keyboardFocus: open && !peeking ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
-    onPageChanged: if (open && page === 3) Backend.refreshModels()
+    onPageChanged: if (open && tabs[page][2] === "settings") Backend.refreshModels()
     onOpenChanged: {
         if (!open) {
             hoverMode = false;
@@ -69,7 +73,7 @@ PanelWindow {
         }
         if (open) {
             if (page === 0 && !peeking) chat.focusInput();
-            if (page === 3) Backend.refreshModels();
+            if (tabs[page][2] === "settings") Backend.refreshModels();
         }
     }
 
@@ -179,7 +183,7 @@ PanelWindow {
                 radius: 17
                 color: Theme.module
                 Rectangle {
-                    width: (parent.width - 6) / 4
+                    width: (parent.width - 6) / win.tabs.length
                     height: parent.height - 6
                     y: 3
                     x: 3 + win.page * width
@@ -191,18 +195,18 @@ PanelWindow {
                     anchors.fill: parent
                     anchors.margins: 3
                     Repeater {
-                        model: [["Chat", Theme.iChat], ["Commands", Theme.iList], ["Activity", Theme.iPulse], ["Settings", Theme.iGear]]
+                        model: win.tabs
                         Item {
                             required property var modelData
                             required property int index
-                            width: parent.width / 4
+                            width: parent.width / win.tabs.length
                             height: parent.height
                             Text {
                                 anchors.centerIn: parent
-                                text: modelData[1] + "  " + modelData[0]
+                                text: win.page === index || win.tabs.length <= 4 ? modelData[1] + "  " + modelData[0] : modelData[1]
                                 color: win.page === index ? Theme.textPrimary : Theme.textSecondary
                                 font.family: Theme.font
-                                font.pixelSize: 11
+                                font.pixelSize: win.tabs.length <= 4 ? 11 : 10
                                 font.weight: Font.DemiBold
                             }
                             MouseArea {
@@ -211,7 +215,7 @@ PanelWindow {
                                 onClicked: {
                                     win.page = index;
                                     if (index === 0) chat.focusInput();
-                                    if (index === 3) Backend.refreshModels();
+                                    if (modelData[2] === "settings") Backend.refreshModels();
                                 }
                             }
                         }
@@ -228,6 +232,7 @@ PanelWindow {
                 Layout.fillHeight: true
                 currentIndex: win.page
                 ChatPage { id: chat }
+                AgentPage {}
                 CommandsPage { onPicked: text => win.prefill(text) }
                 ActivityPage {}
                 SettingsPage {}

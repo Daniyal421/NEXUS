@@ -58,7 +58,7 @@ CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
                      "mic", "microphone", "can you hear", "+", "*", "^", " x ", "÷", "×"),
     "games": ("chess", "fen", "stockfish", "game", "games", "gaming", "steam", "minecraft", "roblox", "smash", "eden", "emulator", "switch game",
               "modpack", "launch", "boot up", "fire up", "play "),
-    "planning": ("and then", "then ", "after that", "step", "plan", "check", "fix", "all my", "every"),
+    "planning": ("agent", "in the background", "work on", "and then", "then ", "after that", "step", "plan", "check", "fix", "all my", "every"),
 }
 
 

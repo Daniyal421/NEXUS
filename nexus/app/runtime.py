@@ -183,6 +183,10 @@ class NexusRuntime:
             s.extras["discord"] = DiscordPresence(s, s.config.companion.discord_client_id.strip())
             await s.extras["discord"].start()
 
+        from nexus.agent.engine import AgentEngine
+
+        s.extras["agent"] = AgentEngine(s, self.registry)
+
         if s.config.whatsapp.enabled:
             from nexus.channels.whatsapp import WhatsAppBot
 
@@ -312,6 +316,8 @@ class NexusRuntime:
                     await part.stop()
                 except Exception:
                     pass
+        if s.extras.get("agent"):
+            await s.extras.pop("agent").shutdown()
         if s.extras.get("whatsapp"):
             await s.extras.pop("whatsapp").stop()  # closes the tunnel too
         if s.extras.get("observer"):

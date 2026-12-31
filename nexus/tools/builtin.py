@@ -28,6 +28,7 @@ MODULES = [
     "nexus.tools.chess",
     "nexus.tools.clipping",
     "nexus.tools.cards",
+    "nexus.tools.agent_tools",
 ]
 
 

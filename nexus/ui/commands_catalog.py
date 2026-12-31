@@ -237,6 +237,8 @@ CATALOG: list[dict] = [
             ("turn on the WhatsApp bot  /  is the WhatsApp bot on?", "Chat with NEXUS from your phone over WhatsApp (setup in docs/WHATSAPP.md). Only your number is answered; risky actions still need your OK on the PC.", ["whatsapp_bot"], "asks"),
             ("speak in my discord call  /  stop talking in the call", "Adds a temporary microphone, 'NEXUS Mic (you + NEXUS)', carrying your voice and NEXUS's; pick it in your call app. Asks first.", ["call_microphone"], "asks"),
             ("give your voice a radio effect  /  use the jarvis effect  /  no voice effect", "An effect on NEXUS's voice for the current mode: radio, reverb, jarvis or helmet.", ["voice_effect"], ""),
+            ("work on this in the background: research budget mechanical keyboards and save a comparison to my notes", "Agent mode: plans the goal and works through it with tools while you carry on; plan, live steps and the action log are on the Agent page.", ["agent_task"], ""),
+            ("how is the agent doing?  /  pause the agent  /  stop that task", "Checks, pauses, resumes or stops agent runs.", ["agent_control"], ""),
             ("compare these three laptops in a table  /  chart my week  /  quiz me on capitals", "Shows a table, a bar or line chart, or a quiz you can retry, in the panel's chat.", ["show_card"], ""),
             ("work out the compound interest on 5000 at 4% for 10 years with python", "Runs a Python script in a sandbox with no internet and no access to your files; files it makes go to ~/Documents/NEXUS/python.", ["run_python"], ""),
             ("how much have I spent on cloud models?", "This month's spending on the optional cloud AI models and the monthly limit.", ["cloud_usage"], ""),

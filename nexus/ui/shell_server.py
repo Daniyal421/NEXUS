@@ -316,6 +316,7 @@ class ShellServer:
             "conversation": conv,
             "approval": pending[-1].to_dict() if pending else None,
             "tasks": tasks,
+            "agents": [r.snapshot() for r in s.extras["agent"].list()[:10]] if s.extras.get("agent") else [],
             "health": [{"name": n, "status": h.status.value, "detail": h.detail} for n, h in sorted(s.state.health.items())],
             "position": ui.shell_position,
             "accent": ui.accent,
@@ -410,7 +411,7 @@ class ShellServer:
         if t == "ui.card":
             return {"t": "card", "card": p, "time": _now()}
         if t == EventType.AGENT_UPDATE:
-            return {"t": "agent", **p}
+            return {"t": "agent", "run": p.get("run")}
         if t == "ai.stats":
             return {"t": "stats", **{k: v for k, v in p.items() if isinstance(v, (int, float, str))}}
         return None
@@ -448,6 +449,22 @@ class ShellServer:
                 await self._send(writer, {"t": "toast", "kind": "warning", "text": f"Can't switch: {exc}"})
             else:
                 await self._send(writer, {"t": "toast", "kind": "info", "text": modes.CONFIRM[name]})
+        elif cmd == "agent":
+            eng = s.extras.get("agent")
+            action, run_id = str(msg.get("action", "")), str(msg.get("id", ""))
+            if eng is None:
+                await self._send(writer, {"t": "toast", "kind": "error", "text": "Agent mode isn't running"})
+            elif action == "start":
+                goal = str(msg.get("goal", "")).strip()
+                try:
+                    if len(goal) >= 5:
+                        await eng.start(goal)
+                except RuntimeError as exc:
+                    await self._send(writer, {"t": "toast", "kind": "warning", "text": str(exc)})
+            elif action in ("pause", "resume", "stop"):
+                await getattr(eng, action)(run_id)
+            elif action == "list":
+                await self._send(writer, {"t": "agents", "runs": [r.snapshot() for r in eng.list()[:10]]})
         elif cmd == "panel":
             await self.broadcast({"t": "control", "command": "show" if msg.get("open", True) else "hide", "page": ""})
         elif cmd == "submit":

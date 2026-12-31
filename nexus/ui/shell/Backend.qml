@@ -57,6 +57,19 @@ Singleton {
     readonly property ListModel steps: ListModel {}
     readonly property ListModel tasks: ListModel {}
     readonly property ListModel health: ListModel {}
+    property var agents: []                // agent runs, newest first: {id, goal, state, steps, log, report}
+    readonly property var activeAgent: {
+        for (let i = 0; i < agents.length; i++)
+            if (["planning", "running", "paused"].indexOf(agents[i].state) >= 0) return agents[i];
+        return null;
+    }
+    function agentCommand(action, id, goal) { return send({ cmd: "agent", action: action, id: id || "", goal: goal || "" }); }
+    function _mergeAgent(run) {
+        const list = agents.filter(r => r.id !== run.id);
+        list.unshift(run);
+        list.sort((a, b) => b.created - a.created);
+        agents = list.slice(0, 10);
+    }
 
     readonly property bool working: online && (active || ["processing", "thinking", "executing", "awaiting_approval"].indexOf(state) >= 0)
     readonly property bool listening: online && (state === "listening" || voiceMode === "listen")
@@ -172,6 +185,13 @@ Singleton {
             for (const t of m.tasks || [])
                 _mergeTask(t);
             _setList(health, m.health);
+            agents = m.agents || [];
+            break;
+        case "agent":
+            if (m.run) _mergeAgent(m.run);
+            break;
+        case "agents":
+            agents = m.runs || [];
             break;
         case "state":
             state = m.state;
