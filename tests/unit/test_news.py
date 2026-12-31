@@ -48,3 +48,22 @@ def test_search_domain_filters():
     rs = [{"url": u} for u in ("https://www.reddit.com/r/x", "https://reddit.com.evil.io/", "https://pinterest.com/p", "https://docs.python.org/3/")]
     assert [r["url"] for r in filter_results(rs, ["reddit.com"], [])] == ["https://www.reddit.com/r/x"]
     assert [r["url"] for r in filter_results(rs, [], ["pinterest.com"])] == [rs[0]["url"], rs[1]["url"], rs[3]["url"]]
+
+
+def test_update_check_reports_commits_behind(tmp_path, monkeypatch):
+    import subprocess
+
+    from nexus.companion import updates
+
+    def git(cwd, *a):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", *a], cwd=cwd, check=True, capture_output=True)
+
+    origin, clone = tmp_path / "origin", tmp_path / "clone"
+    origin.mkdir()
+    git(origin, "init", "-q", "-b", "main")
+    git(origin, "commit", "-q", "--allow-empty", "-m", "first")
+    git(tmp_path, "clone", "-q", str(origin), str(clone))
+    monkeypatch.setattr(updates, "REPO", clone)
+    assert asyncio.run(updates.check()) is None  # up to date
+    git(origin, "commit", "-q", "--allow-empty", "-m", "Better voices")
+    assert asyncio.run(updates.check()) == {"behind": 1, "latest": "Better voices"}

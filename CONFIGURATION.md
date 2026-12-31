@@ -22,6 +22,7 @@ Every key below is read by the code; there are no placeholder settings.
 | `assistant_name` | `NEXUS` | Name in the text-mode banner and persona |
 | `log_level` | `INFO` | File log level (restart) |
 | `personality` | `default` | `default`: a relaxed, plain-spoken, slightly cheeky companion that chats back instead of saying "done". `butler` (the earlier dry, formal one), `detailed` (your original long persona), `concise`, `femboy` (cute, playful and cheeky, caring when you're down, still strictly honest about what it did), `guy` (laid-back, dry humour), `lively` (bright, curious and expressive) or `sophisticated` (a refined, dry-witted British AI butler who calls you "Sir") |
+| `check_for_updates` | `true` | Once a day, `git fetch` the NEXUS checkout and show a notification if a newer version exists. It never installs anything |
 
 ## ai
 | Key | Default | Effect |

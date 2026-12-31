@@ -176,6 +176,12 @@ class NexusRuntime:
             except Exception:
                 log.exception("MCP servers failed to start")
 
+        if s.config.general.check_for_updates:
+            from nexus.companion.updates import UpdateChecker
+
+            s.extras["updates"] = UpdateChecker(s)
+            await s.extras["updates"].start()
+
         if with_voice and s.config.voice.enabled:
             await self.start_voice()
 
@@ -281,7 +287,7 @@ class NexusRuntime:
         await s.bus.publish(Event(EventType.APP_STOPPING))
         await self.orchestrator.cancel("shutting down")
         await self.stop_voice()
-        for key in ("proactive", "listener", "activity", "timers", "mic"):
+        for key in ("proactive", "listener", "activity", "timers", "mic", "updates"):
             part = s.extras.pop(key, None)
             if part is not None:
                 try:

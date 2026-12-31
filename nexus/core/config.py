@@ -40,6 +40,7 @@ class GeneralConfig:
     assistant_name: str = "NEXUS"
     log_level: str = "INFO"
     personality: str = "default"
+    check_for_updates: bool = True  # once a day: git fetch and say if a newer NEXUS exists (never installs)
 
 
 @dataclass(slots=True)
