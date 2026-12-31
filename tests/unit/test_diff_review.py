@@ -39,3 +39,24 @@ def test_run_command_uses_project_approval_but_never_for_destructive(tmp_path, m
     t = RunCommand()
     assert t.assess(t.Args(command="make", cwd=str(proj)), s).level == RiskLevel.REVERSIBLE
     assert t.assess(t.Args(command="rm -rf build", cwd=str(proj)), s).level == RiskLevel.DESTRUCTIVE
+
+
+def test_tilde_is_expanded_like_a_shell_would():
+    import os
+
+    from nexus.tools.terminal import parse_command
+
+    assert parse_command("cat ~/notes.txt") == ["cat", os.path.expanduser("~/notes.txt")]
+    assert parse_command("echo ~user") == ["echo", "~user"]
+
+
+def test_write_code_refuses_plain_text(tmp_path):
+    import asyncio
+
+    from nexus.tools.base import ToolContext
+    from nexus.tools.coding import WriteCode
+
+    s = make_services(FakeProvider([]), security__allowed_roots=[str(tmp_path)])
+    t = WriteCode()
+    res = asyncio.run(t.run(t.Args(path=str(tmp_path / "a.txt"), instructions="say hi"), ToolContext(services=s)))
+    assert not res.ok and "create_file" in res.summary

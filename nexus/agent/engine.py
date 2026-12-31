@@ -253,7 +253,11 @@ class AgentEngine:
         context = []
         if self.s.memory is not None:
             try:
-                mems = await self.s.memory.search(run.goal, limit=5, touch=False)
+                from nexus.agent.skills import _words
+
+                goal_words = _words(run.goal)
+                mems = [m for m in await self.s.memory.search(run.goal, limit=6, touch=False)
+                        if _words(m.content) & goal_words][:3]  # only memories that share a word with the goal
                 if mems:
                     context.append("Things you know about the user that may help:\n" + "\n".join(f"- {m.content}" for m in mems))
                     run.note("memory", "Used memories: " + "; ".join(m.content[:60] for m in mems))
@@ -270,7 +274,11 @@ class AgentEngine:
         from nexus.core.tool_selector import ToolSelector
 
         avail = [t for t in self.registry.available(self.s, set(self.s.config.tools.disabled)) if t.name not in FORBIDDEN_IN_AGENT]
-        return ToolSelector(max_tools=30).select(step, avail)
+        chosen = ToolSelector(max_tools=30).select(step, avail)
+        names = {t.name for t in chosen}
+        # the chat-mode coding rule hides the plain file tools; an agent needs them
+        chosen += [t for t in avail if t.name in ("create_file", "edit_file", "read_file", "list_directory") and t.name not in names]
+        return chosen
 
     async def _do_step(self, run: AgentRun, n: int, step: Step) -> tuple[bool, str]:
         plan = "\n".join(f"{i + 1}. {st.text}" + (f"  [{st.state}: {st.result[:120]}]" if st.state in ("done", "failed") else "")
@@ -342,8 +350,8 @@ class AgentEngine:
                     done = "\n".join(f"- {s.text}: {s.result[:120]}" for s in run.steps[:i] if s.state == "done") or "(nothing yet)"
                     out = await self._ask(run, "You revise plans. JSON only.",
                                           REPLANNER.format(goal=run.goal, done=done, step=step.text, why=result, max=MAX_STEPS))
-                    new = parse_steps(out.text, MAX_STEPS - i)
-                    if not new:
+                    new = parse_steps(out.text, min(3, MAX_STEPS - i))
+                    if not new or len(run.steps) >= MAX_STEPS + 2:
                         break
                     run.steps = run.steps[: i + 1] + [Step(t) for t in new]
                     run.note("replan", " → ".join(new))

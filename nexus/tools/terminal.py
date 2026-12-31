@@ -123,7 +123,8 @@ def parse_command(command: str) -> list[str]:
         raise PermissionDenied("shell operators (pipes, redirects, chaining, substitution) are not supported; run one program at a time")
     if not argv:
         raise PermissionDenied("empty command")
-    return argv
+    # no shell runs the command, so expand ~ the way one would (cat ~/notes.txt)
+    return [os.path.expanduser(a) if a == "~" or a.startswith("~/") else a for a in argv]
 
 
 class RunCommand(Tool):
