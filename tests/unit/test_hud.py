@@ -119,3 +119,20 @@ def test_hud_files_and_safety():
     assert "WlrKeyboardFocus.None" in hud and "approvalOnly" in hud
     # sounds have an off switch
     assert "Backend.hudSounds" in (SHELL_DIR / "Sfx.qml").read_text()
+
+
+def test_macos_parsers():
+    assert tm.mac_cpu("  12.5\n  3.0\n 0.0\n 50.5\n", 2) == 33.0
+    vm = ('Mach Virtual Memory Statistics: (page size of 16384 bytes)\n'
+          'Pages free:                               10000.\nPages active:                            262144.\n'
+          'Pages wired down:                         131072.\nPages occupied by compressor:              65536.\n')
+    assert tm.mac_memory(vm, str(16 * 2**30)) == {"used_gb": 7.0, "total_gb": 16.0, "pct": 43.8}
+    assert tm.mac_battery("Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t76%; discharging; 4:12 remaining") == \
+        {"pct": 76, "charging": False, "watts": None}
+    assert tm.mac_battery("Now drawing from 'AC Power'")  is None
+    ns = ("Name       Mtu   Network       Address            Ipkts Ierrs     Ibytes    Opkts Oerrs     Obytes  Coll\n"
+          "lo0        16384 <Link#1>                        100     0      5000      100     0      5000     0\n"
+          "en0        1500  <Link#6>    aa:bb:cc:dd:ee:ff   900     0    204800      500     0    102400     0\n"
+          "en0        1500  192.168.1     192.168.1.5        900     -    204800      500     -    102400     -\n")
+    assert tm.mac_net_bytes(ns) == (204800, 102400)
+    assert tm.mac_uptime("{ sec = 1000, usec = 0 } Thu Jan  1", 4600.0) == 3600
