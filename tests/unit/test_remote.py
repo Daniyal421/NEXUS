@@ -213,8 +213,11 @@ def test_phone_voice_is_transcribed_and_submitted(tmp_path, monkeypatch):
 
 
 # ── Away mode ────────────────────────────────────────────────────────────
-def test_power_status_reads_sysfs(tmp_path):
+def test_power_status_reads_sysfs(tmp_path, monkeypatch):
+    from nexus.companion import away as away_mod
     from nexus.companion.away import power_status
+
+    monkeypatch.setattr(away_mod, "IS_MAC", False)  # the Linux (sysfs) path, on any OS
 
     bat, ac = tmp_path / "BAT0", tmp_path / "AC"
     bat.mkdir()
@@ -229,6 +232,8 @@ def test_power_status_reads_sysfs(tmp_path):
 
 def test_away_mode_enters_and_restores_everything(monkeypatch):
     from nexus.companion import away as away_mod
+
+    monkeypatch.setattr(away_mod, "IS_MAC", False)  # checks the Linux commands, on any OS
     from tests.helpers import make_services
 
     s = make_services()
