@@ -1105,6 +1105,14 @@
      "asks": ""
     },
     {
+     "say": "every weekday at 9, have the agent check the news and save a summary to my notes",
+     "does": "Scheduled agent goals (once, daily, weekdays, weekly, hourly). Always asks first; listed on the Agent page with a remove button.",
+     "tools": [
+      "schedule_agent"
+     ],
+     "asks": "asks"
+    },
+    {
      "say": "how is the agent doing?  /  pause the agent  /  stop that task",
      "does": "Checks, pauses, resumes or stops agent runs.",
      "tools": [

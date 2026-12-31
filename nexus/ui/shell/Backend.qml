@@ -57,6 +57,7 @@ Singleton {
     readonly property ListModel steps: ListModel {}
     readonly property ListModel tasks: ListModel {}
     readonly property ListModel health: ListModel {}
+    property var agentSchedules: []        // scheduled agent goals: {id, text, next_run}
     property var agents: []                // agent runs, newest first: {id, goal, state, steps, log, report}
     readonly property var activeAgent: {
         for (let i = 0; i < agents.length; i++)
@@ -186,9 +187,13 @@ Singleton {
                 _mergeTask(t);
             _setList(health, m.health);
             agents = m.agents || [];
+            agentSchedules = m.agentSchedules || [];
             break;
         case "agent":
             if (m.run) _mergeAgent(m.run);
+            break;
+        case "agent_schedules":
+            agentSchedules = m.items || [];
             break;
         case "agents":
             agents = m.runs || [];

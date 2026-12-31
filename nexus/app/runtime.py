@@ -186,6 +186,10 @@ class NexusRuntime:
         from nexus.agent.engine import AgentEngine
 
         s.extras["agent"] = AgentEngine(s, self.registry)
+        from nexus.agent.schedule import AgentScheduler
+
+        s.extras["agent_schedules"] = AgentScheduler(s.extras["agent"])
+        await s.extras["agent_schedules"].start()
 
         if s.config.whatsapp.enabled:
             from nexus.channels.whatsapp import WhatsAppBot
@@ -316,6 +320,8 @@ class NexusRuntime:
                     await part.stop()
                 except Exception:
                     pass
+        if s.extras.get("agent_schedules"):
+            await s.extras.pop("agent_schedules").stop()
         if s.extras.get("agent"):
             await s.extras.pop("agent").shutdown()
         if s.extras.get("whatsapp"):

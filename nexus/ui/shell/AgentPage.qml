@@ -221,6 +221,55 @@ Flickable {
             }
         }
 
+        // ── scheduled goals ─────────────────────────────────────────
+        Text {
+            visible: Backend.agentSchedules.length > 0
+            text: "SCHEDULED"
+            color: Theme.textTertiary
+            font.family: Theme.font
+            font.pixelSize: 10
+            font.weight: Font.Bold
+            font.letterSpacing: 1.2
+        }
+        Repeater {
+            model: Backend.agentSchedules
+            Rectangle {
+                required property var modelData
+                width: col.width
+                height: Math.max(schedText.implicitHeight + 16, 34)
+                radius: 12
+                color: Theme.module
+                Text {
+                    id: schedText
+                    x: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - 60
+                    text: modelData.text
+                    wrapMode: Text.Wrap
+                    color: Theme.textSecondary
+                    font.family: Theme.font
+                    font.pixelSize: 11
+                }
+                Text {
+                    anchors.right: parent.right
+                    anchors.rightMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: Theme.iClose
+                    color: delHover.containsMouse ? Theme.red : Theme.textTertiary
+                    font.family: Theme.font
+                    font.pixelSize: 12
+                    MouseArea {
+                        id: delHover
+                        anchors.fill: parent
+                        anchors.margins: -6
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: Backend.agentCommand("unschedule", modelData.id)
+                    }
+                }
+            }
+        }
+
         // ── earlier runs ────────────────────────────────────────────
         Text {
             visible: Backend.agents.length > 1

@@ -123,3 +123,44 @@ def test_agents_cannot_create_persistence(tmp_path):
     assert not offered & FORBIDDEN_IN_AGENT
     assert any("isn't available in agent mode" in e["text"] for e in run.log)
     assert len([r for r in run.log if r["kind"] == "start"]) == 1
+
+
+def test_schedules(tmp_path):
+    from datetime import datetime
+
+    from nexus.agent.schedule import AgentScheduler, Schedule, next_time
+
+    mon_8 = datetime(2027, 1, 4, 8, 0)  # a Monday
+    assert next_time(Schedule("x", "daily", "09:00"), mon_8) == datetime(2027, 1, 4, 9, 0)
+    assert next_time(Schedule("x", "weekdays", "07:00"), datetime(2027, 1, 8, 8, 0)) == datetime(2027, 1, 11, 7, 0)
+    assert next_time(Schedule("x", "weekly", "10:00", "wed"), mon_8) == datetime(2027, 1, 6, 10, 0)
+    assert next_time(Schedule("x", "once", "2027-01-04 07:00"), mon_8) is None
+
+    async def go():
+        s, eng, _ = _engine([json.dumps({"steps": ["One"]}), "DONE: ok", "Report."], tmp_path)
+        await s.models.refresh()
+        sched = AgentScheduler(eng)
+        sch = await sched.add("tidy my downloads", "daily", "09:00")
+        assert await sched.tick(sch.next_run - 10) == []
+        started = await sched.tick(sch.next_run + 5)
+        assert started == [sch.id] and sch.next_run > time.time()
+        assert AgentScheduler(eng).items[sch.id].goal == "tidy my downloads"  # persisted
+        for r in eng.active():
+            await eng.stop(r.id)
+        return sched
+
+    import time
+    asyncio.run(go())
+
+
+def test_schedule_tool_refuses_without_a_user(tmp_path):
+    from nexus.agent.schedule import AgentScheduler
+    from nexus.tools.agent_tools import ScheduleAgent
+    from nexus.tools.base import ToolContext
+
+    s, eng, _ = _engine([], tmp_path)
+    s.extras["agent_schedules"] = AgentScheduler(eng)
+    t = ScheduleAgent()
+    res = asyncio.run(t.run(t.Args(goal="do something daily"), ToolContext(services=s, interactive=False)))
+    assert not res.ok and "only the user" in res.summary
+    assert t.assess(t.Args(goal="x"), s).level == 2

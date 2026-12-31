@@ -316,6 +316,7 @@ class ShellServer:
             "conversation": conv,
             "approval": pending[-1].to_dict() if pending else None,
             "tasks": tasks,
+            "agentSchedules": s.extras["agent_schedules"].snapshot() if s.extras.get("agent_schedules") else [],
             "agents": [r.snapshot() for r in s.extras["agent"].list()[:10]] if s.extras.get("agent") else [],
             "health": [{"name": n, "status": h.status.value, "detail": h.detail} for n, h in sorted(s.state.health.items())],
             "position": ui.shell_position,
@@ -410,6 +411,8 @@ class ShellServer:
             return {"t": "clipping", "on": bool(p.get("on"))}
         if t == "ui.card":
             return {"t": "card", "card": p, "time": _now()}
+        if t == "agent.schedules":
+            return {"t": "agent_schedules", "items": p.get("items", [])}
         if t == EventType.AGENT_UPDATE:
             return {"t": "agent", "run": p.get("run")}
         if t == "ai.stats":
@@ -461,6 +464,8 @@ class ShellServer:
                         await eng.start(goal)
                 except RuntimeError as exc:
                     await self._send(writer, {"t": "toast", "kind": "warning", "text": str(exc)})
+            elif action == "unschedule" and s.extras.get("agent_schedules"):
+                await s.extras["agent_schedules"].remove(run_id)
             elif action in ("pause", "resume", "stop"):
                 await getattr(eng, action)(run_id)
             elif action == "list":
