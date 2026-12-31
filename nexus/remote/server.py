@@ -61,9 +61,20 @@ def devices_path(data_dir: Path) -> Path:
     return Path(data_dir) / "remote" / "devices.json"
 
 
+MAC_TAILSCALE = "/Applications/Tailscale.app/Contents/MacOS/Tailscale"
+
+
+def tailscale_exe() -> str | None:
+    """The tailscale CLI (on macOS it lives inside the app unless the CLI was installed)."""
+    exe = shutil.which("tailscale")
+    if exe:
+        return exe
+    return MAC_TAILSCALE if os.access(MAC_TAILSCALE, os.X_OK) else None
+
+
 def tailscale_name() -> str:
     """This machine's MagicDNS name (laptop.tail1234.ts.net), or ''."""
-    exe = shutil.which("tailscale")
+    exe = tailscale_exe()
     if not exe:
         return ""
     try:

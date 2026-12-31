@@ -184,12 +184,15 @@ def setup_phone(assume_yes: bool = False, lan: str = "") -> int:
               f"  2. run `nexus --pair` and open the link.")
         return 0
 
-    ts = shutil.which("tailscale")
+    from nexus.remote.server import tailscale_exe
+
+    ts = tailscale_exe()
     if not ts:
         print("Tailscale isn't installed. It makes a private, encrypted network between your own devices,\n"
               "so the phone can reach NEXUS from anywhere without opening anything to the internet.\n\n"
               "Install it yourself (these need your password):\n"
               "  sudo pacman -S tailscale            # Arch;  Debian/Ubuntu: see tailscale.com/download\n"
+              "  (macOS: install the Tailscale app from the App Store or tailscale.com and sign in; skip the rest)\n"
               "  sudo systemctl enable --now tailscaled\n"
               "  sudo tailscale up                    # sign in once in the browser\n"
               f"  sudo tailscale set --operator=$USER  # lets NEXUS publish the app without sudo\n\n"
