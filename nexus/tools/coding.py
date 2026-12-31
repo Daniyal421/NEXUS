@@ -99,15 +99,16 @@ class WriteCode(Tool):
         path = _write_target(s, args.path)
         if contains_secret(args.instructions):
             return ToolResult.failure("The instructions contain what looks like a secret; I won't put that in code.")
-        model = cfg.local_model
-        if model not in s.models.installed_names():
+        heavy = s.config.ai.heavy_model  # a stronger model you set up for heavy jobs (local or cloud)
+        model = heavy or cfg.local_model
+        if not heavy and model not in s.models.installed_names():
             await s.models.refresh()
-        if model not in s.models.installed_names() and f"{model}:latest" not in s.models.installed_names():
+        if not heavy and model not in s.models.installed_names() and f"{model}:latest" not in s.models.installed_names():
             return ToolResult.failure(f"The coding model {model} isn't downloaded (ollama pull {model}). code_with_claude can do it instead.")
 
         language = EXT_LANG.get(path.suffix.lower(), "")
         existing = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
-        if existing is not None and existing.count("\n") > cfg.local_max_lines:
+        if existing is not None and not heavy and existing.count("\n") > cfg.local_max_lines:
             return ToolResult.failure(f"{path.name} is too big for the local model ({existing.count(chr(10))} lines); use code_with_claude.")
         task = f"File: {path.name}" + (f" ({language})" if language else "") + f"\n\nWhat it must do:\n{args.instructions}"
         if existing is not None:

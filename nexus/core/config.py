@@ -63,6 +63,13 @@ class AIConfig:
     embed_on_cpu: bool = True  # embeddings on the CPU (~20 ms) so they never evict the chat model
     warm_up: bool = True  # load the model and prime its prompt cache at start-up
     system_prompt_extra: str = ""
+    # Optional cloud (or LAN) models, off unless you add one. Each table is a provider:
+    #   [ai.cloud.moonshot]  kind = "openai", models = ["kimi-k3"], price_in = 3, price_out = 15
+    # with its key in ~/.config/nexus/secrets/moonshot.key. Refer to its models as "moonshot/kimi-k3".
+    cloud: dict[str, dict[str, Any]] = field(default_factory=dict)
+    cloud_monthly_limit_usd: float = 5.0  # cloud calls stop once this month's spending reaches it (-1 = no limit)
+    agent_model: str = ""  # model for agent mode ("" = the chat model); e.g. "moonshot/kimi-k3"
+    heavy_model: str = ""  # model for heavy jobs (coding, long documents); "" = the chat model
 
 
 @dataclass(slots=True)

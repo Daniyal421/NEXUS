@@ -411,7 +411,7 @@ class Orchestrator:
                 executed.append({"tool": call.name, "ok": result.ok, "summary": result.summary[:200]})
                 if task_id and s.tasks:
                     await s.tasks.add_step(task_id, call.name, summary, result.ok, result.summary)
-                msg = ChatMessage("tool", result.for_model(), tool_name=call.name)
+                msg = ChatMessage("tool", result.for_model(), tool_name=call.name, tool_call_id=call.id)
                 messages.append(msg)
                 tool_messages += [ChatMessage("assistant", "", tool_calls=[call]), msg]
         else:

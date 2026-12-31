@@ -36,6 +36,46 @@ Every key below is read by the code; there are no placeholder settings.
 | `embed_on_cpu` | `true` | Memory embeddings run on the CPU (~20 ms) so they never push the chat model off the GPU |
 | `system_prompt_extra` | `""` | Appended to the system prompt |
 | `base_url`, `timeout_seconds`, `stream`, `provider` | local Ollama | Provider connection |
+| `agent_model` | `""` | Model for agent mode. Empty uses the chat model; a stronger one (e.g. `"moonshot/kimi-k3"`) handles long goals much better |
+| `heavy_model` | `""` | Model for heavy jobs such as `write_code`. Empty uses `coding.local_model` |
+| `cloud_monthly_limit_usd` | `5.0` | Cloud calls stop once this month's estimated spending reaches it (`-1` = no limit). Spending is in `~/.local/state/nexus/cloud_usage.json` |
+
+### `[ai.cloud.<name>]`: optional cloud (or LAN) models
+
+Nothing goes to the cloud unless you add a provider here. Each provider's key lives in
+`~/.config/nexus/secrets/<name>.key` (or the keyring: `secret-tool store --label NEXUS service nexus account <name>`),
+never in this file. Refer to its models as `<name>/<model>`. The panel shows "☁ Sending this to …" each time a request leaves the computer.
+
+```toml
+[ai.cloud.moonshot]          # Kimi K3
+models = ["kimi-k3"]
+price_in = 3                 # US$ per million tokens, for the spending limit
+price_out = 15
+
+[ai.cloud.openrouter]        # hundreds of models with one key
+models = ["anthropic/claude-sonnet-5-5"]
+
+[ai.cloud.anthropic]
+kind = "anthropic"
+models = ["claude-sonnet-5-5"]
+
+[ai.cloud.lmstudio]          # any OpenAI-compatible server on your network: no key, no cloud warning
+base_url = "http://127.0.0.1:1234/v1"
+models = ["qwen2.5-coder-32b"]
+local = true
+
+[ai]
+agent_model = "moonshot/kimi-k3"
+```
+
+| Key | Default | Effect |
+|---|---|---|
+| `kind` | `openai` | `openai` for any OpenAI-compatible API (OpenAI, OpenRouter, Moonshot, Groq, LM Studio, llama.cpp, vLLM…) or `anthropic` |
+| `base_url` | known for `openai`, `openrouter`, `moonshot`, `anthropic` | API address |
+| `key` | the provider's name | Name of the secrets file / keyring entry |
+| `models` | `[]` | Models offered from this provider |
+| `price_in`, `price_out` | `0` | Price per million tokens, used for the spending limit |
+| `local` | `false` | A server on your own machine or network: no cloud notice and no spending count |
 
 ## voice
 | Key | Default | Effect |

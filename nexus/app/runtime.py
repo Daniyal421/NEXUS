@@ -32,7 +32,10 @@ class NexusRuntime:
         self.ctx = ctx
         cfg = ctx.config
         store = Store(cfg.paths.database)
-        provider = OllamaProvider(cfg.ai.base_url, cfg.ai.timeout_seconds)
+        from nexus.ai.router import RouterProvider
+
+        provider = RouterProvider(OllamaProvider(cfg.ai.base_url, cfg.ai.timeout_seconds), cfg.ai,
+                                  cfg.paths.state_dir / "cloud_usage.json", on_cloud=self._announce_cloud)
         models = ModelManager(provider, cfg.ai)
         self.services = Services(
             config=cfg,
@@ -55,6 +58,19 @@ class NexusRuntime:
         self.orchestrator = Orchestrator(self.services, self.registry)
         self.voice: Any = None
         self._started = False
+
+    def _announce_cloud(self, info: dict) -> None:
+        """Tell the UI a request is leaving the computer (shown in the panel)."""
+        import asyncio
+
+        from nexus.core.events import Event, EventType
+
+        try:
+            asyncio.get_running_loop().create_task(self.ctx.bus.publish(Event(EventType.CLOUD_REQUEST, info)))
+        except RuntimeError:
+            pass
+        if info.get("phase") == "sending":
+            log.info("Cloud request → %s/%s", info.get("provider"), info.get("model"))
 
     def _optional_subsystems(self) -> None:
         s = self.services

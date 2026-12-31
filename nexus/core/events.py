@@ -40,6 +40,9 @@ class EventType(StrEnum):
     HEALTH_CHANGED = "system.health_changed"
     ERROR = "system.error"
 
+    CLOUD_REQUEST = "ai.cloud_request"  # a request is going to (or came back from) a cloud model
+    AGENT_UPDATE = "agent.update"  # agent mode: plan, step, state changes
+
 
 # The trace of the request currently being handled. Events created without an
 # explicit trace_id inherit it, so one user request can be followed end to end.

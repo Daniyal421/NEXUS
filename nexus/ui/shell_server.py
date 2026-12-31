@@ -397,6 +397,12 @@ class ShellServer:
                                              for n, h in sorted(self.s.state.health.items())]}
         if t == "control.command":
             return {"t": "control", "command": p.get("command", ""), "page": p.get("page", "")}
+        if t == EventType.CLOUD_REQUEST:
+            if p.get("phase") == "sending":
+                return {"t": "toast", "kind": "info", "text": f"☁ Sending this to {p.get('provider')}/{p.get('model')} (cloud model)"}
+            return None
+        if t == EventType.AGENT_UPDATE:
+            return {"t": "agent", **p}
         if t == "ai.stats":
             return {"t": "stats", **{k: v for k, v in p.items() if isinstance(v, (int, float, str))}}
         return None

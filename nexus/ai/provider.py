@@ -29,6 +29,7 @@ class ChatMessage:
     tool_calls: list[ToolCall] = field(default_factory=list)
     tool_name: str | None = None
     images: list[str] = field(default_factory=list)  # base64 PNG/JPEG
+    tool_call_id: str = ""  # which call a "tool" message answers (cloud APIs need it)
 
 
 @dataclass(slots=True)

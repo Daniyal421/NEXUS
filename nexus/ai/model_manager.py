@@ -57,6 +57,9 @@ class ModelManager:
         return [m.name for m in self._installed]
 
     def _resolve(self, name: str) -> str | None:
+        split = getattr(self.provider, "split", None)
+        if split and split(name):
+            return name  # a configured cloud model: nothing to install
         names = self.installed_names()
         if name in names:
             return name
