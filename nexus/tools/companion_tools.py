@@ -182,8 +182,33 @@ class ActivityRecap(Tool):
 
 
 # ── watching jobs ────────────────────────────────────────────────────────
+def _alive(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True  # exists, owned by someone else
+    return True
+
+
 def _pids(name: str) -> list[int]:
     out = []
+    if not Path("/proc").is_dir():  # macOS: ask ps instead
+        import subprocess
+
+        try:
+            rows = subprocess.run(["ps", "-axo", "pid=,comm=,args="], capture_output=True, text=True, timeout=5).stdout
+        except (OSError, subprocess.SubprocessError):
+            return out
+        for row in rows.splitlines():
+            parts = row.split(None, 2)
+            if len(parts) < 2 or not parts[0].isdigit() or int(parts[0]) == os.getpid():
+                continue
+            comm, cmd = parts[1].rsplit("/", 1)[-1], parts[2] if len(parts) > 2 else parts[1]
+            if name == comm or f"/{name} " in f"/{cmd} " or cmd.startswith(name + " "):
+                out.append(int(parts[0]))
+        return out
     for p in Path("/proc").iterdir():
         if not p.name.isdigit():
             continue
@@ -204,7 +229,7 @@ async def _watch(services, kind: str, target: str, message: str, deadline: float
         if kind == "process":
             pids = [int(target)] if target.isdigit() else _pids(target)
             while time.time() < deadline:
-                if not any(Path(f"/proc/{p}").exists() for p in pids):
+                if not any(_alive(p) for p in pids):
                     result = "finished"
                     break
                 await asyncio.sleep(5)
@@ -249,7 +274,7 @@ class WatchJob(Tool):
     async def run(self, args, ctx):
         s = ctx.services
         if args.kind == "process":
-            if not (args.target.isdigit() and Path(f"/proc/{args.target}").exists()) and not _pids(args.target):
+            if not (args.target.isdigit() and _alive(int(args.target))) and not _pids(args.target):
                 return ToolResult.failure(f"No running process called {args.target!r}")
         else:
             path = s.policy.guard.resolve(args.target)

@@ -23,7 +23,7 @@ def test_sandbox_blocks_home_and_network_and_returns_files(tmp_path):
         "open('answer.txt', 'w').write('42')\n"
     )
     res = asyncio.run(run_sandboxed(code, [data], keep_outputs_in=tmp_path / "out"))
-    assert res["exit"] == 0, res["stderr"]
+    assert res["exit"] == 0, (res["returncode"], res["stderr"], res.get("stdout"))
     assert res["stdout"].split() == ["home-hidden", "net-blocked", "1,2"]
     assert (tmp_path / "out" / "answer.txt").read_text() == "42"
 

@@ -613,7 +613,10 @@ def test_slow_welcome_back_is_not_cut_off_by_the_event_bus():
         p.say = fake_say
         try:
             await p._on_user_active(Event("user.active", {"away_seconds": 600}))
-            await asyncio.sleep(0.7)
+            for _ in range(50):  # up to 5 s: CI machines can be slow
+                if spoken:
+                    break
+                await asyncio.sleep(0.1)
         finally:
             briefing.gather = orig
         return spoken

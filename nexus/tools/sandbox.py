@@ -76,10 +76,11 @@ def _limits() -> None:  # runs in the child before exec
     import resource
 
     resource.setrlimit(resource.RLIMIT_CPU, (60, 60))
-    try:
-        resource.setrlimit(resource.RLIMIT_AS, (2 << 30, 2 << 30))
-    except (ValueError, OSError):
-        pass
+    if platform.system() != "Darwin":  # on macOS an address-space cap makes Python abort at start
+        try:
+            resource.setrlimit(resource.RLIMIT_AS, (2 << 30, 2 << 30))
+        except (ValueError, OSError):
+            pass
     resource.setrlimit(resource.RLIMIT_FSIZE, (200 << 20, 200 << 20))
 
 
@@ -95,6 +96,9 @@ async def run_sandboxed(code: str, inputs: list[Path] | None = None, timeout: fl
         (work / "tmp").mkdir()
         for f in inputs or []:
             shutil.copy2(f, work / "in" / f.name)
+        if kind == "sandbox-exec":  # no bind mounts on macOS: point /work/... at the real folders
+            real = os.path.realpath(work)
+            code = code.replace("/work/in", f"{real}/in").replace("/work/out", f"{real}/out")
         (work / "main.py").write_text(code, encoding="utf-8")
         cmd = build_command(kind, work, python)
         env = {"PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "TMPDIR": str(work / "tmp") if kind != "bwrap" else "/tmp"}
