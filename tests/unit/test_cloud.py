@@ -116,3 +116,12 @@ def test_anthropic_tool_use_round_trip():
     assert out.text == "Checking." and out.tool_calls[0].arguments == {"place": "Oslo"}
     assert seen[0]["system"] == "be brief" and seen[0]["tools"][0]["input_schema"] == {"type": "object"}
     assert p.last_usage == {"in": 10, "out": 5}
+
+
+def test_deep_think_prefix():
+    from nexus.core.orchestrator import split_deep_think
+
+    assert split_deep_think("think hard about why my build fails") == ("why my build fails", True)
+    assert split_deep_think("Take your time: plan my week") == ("plan my week", True)
+    assert split_deep_think("I think hard drives are slow") == ("I think hard drives are slow", False)
+    assert split_deep_think("think") == ("think", False)

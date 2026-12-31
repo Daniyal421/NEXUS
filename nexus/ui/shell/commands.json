@@ -1007,6 +1007,20 @@
       "voice_credits"
      ],
      "asks": ""
+    },
+    {
+     "say": "how much have I spent on cloud models?",
+     "does": "This month's spending on the optional cloud AI models and the monthly limit.",
+     "tools": [
+      "cloud_usage"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "think hard about how to structure my thesis",
+     "does": "Starting a request with \"think hard\" turns on reasoning (and the heavy model, if set) for that one request.",
+     "tools": [],
+     "asks": ""
     }
    ]
   },

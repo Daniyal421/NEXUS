@@ -312,3 +312,25 @@ class VoiceCredits(Tool):
         minutes = c["left"] / 900  # ~900 characters per spoken minute
         return ToolResult.success(f"{c['left']:,} of {c['limit']:,} characters left, about {minutes:.0f} min of speech"
                                   f"{resets}{est}", c)
+
+
+class CloudUsage(Tool):
+    name = "cloud_usage"
+    description = ("How much the optional cloud AI models (Kimi, OpenRouter, Anthropic…) have been used and cost "
+                   "this month, and the monthly spending limit.")
+    category = "productivity"
+    risk = RiskLevel.READ_ONLY
+
+    def available(self, s):
+        return (bool(s.config.ai.cloud), "no cloud models are set up")
+
+    async def run(self, args, ctx):
+        usage = getattr(ctx.services.provider, "usage", None)
+        if usage is None:
+            return ToolResult.failure("cloud models aren't active")
+        u = usage.load()
+        limit = ctx.services.config.ai.cloud_monthly_limit_usd
+        cap = "no limit" if limit < 0 else f"limit ${limit:.2f}"
+        models = ", ".join(f"{m} ${v['usd']:.2f}" for m, v in sorted(u.get("by_model", {}).items(), key=lambda kv: -kv[1]["usd"]))
+        return ToolResult.success(f"${u['usd']:.2f} spent on {u['calls']} cloud requests in {u['month']} ({cap})"
+                                  + (f": {models}" if models else ""), u)

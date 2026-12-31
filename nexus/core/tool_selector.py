@@ -54,7 +54,7 @@ CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
                      "focus", "concentrate", "deep work", "to-do", "todo", "to do", "task list", "my tasks", "tick off",
                      "add ", "calculate", "calculator", "math", "maths", "how much is",
                      "plus", "minus", "times", "divided", "percent", "%", "sqrt", "square root", "power of", "convert",
-                     "in miles", "in km", "in kg", "in pounds", "celsius", "fahrenheit", "how many", "credits", "elevenlabs",
+                     "in miles", "in km", "in kg", "in pounds", "celsius", "fahrenheit", "how many", "credits", "elevenlabs", "cloud", "spent", "spending", "kimi", "openrouter",
                      "mic", "microphone", "can you hear", "+", "*", "^", " x ", "÷", "×"),
     "games": ("game", "games", "gaming", "steam", "minecraft", "roblox", "smash", "eden", "emulator", "switch game",
               "modpack", "launch", "boot up", "fire up", "play "),

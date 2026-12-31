@@ -72,6 +72,16 @@ _CORRECTION = (
 )
 
 
+_DEEP = re.compile(r"^(?:(?:hey|ok|okay)\s+nexus[,\s]+)?(?:please\s+)?(?:think\s+(?:really\s+)?(?:hard|carefully|deeply|it through|step by step)"
+                   r"|deep(?:ly)?[\s-]?think(?:ing)?|take your time)(?:\s+(?:about|on))?[,:]?\s+(?=\S)", re.I)
+
+
+def split_deep_think(text: str) -> tuple[str, bool]:
+    """ "think hard about X" → ("X", True): that one request gets reasoning mode."""
+    m = _DEEP.match(text)
+    return (text[m.end():].strip(), True) if m else (text, False)
+
+
 def _known_names(s) -> set[str]:
     """Installed apps and learned names, so "Prisb" can become Prism."""
     names: set[str] = set()
@@ -160,6 +170,7 @@ class Orchestrator:
         task = None
         try:
             text = text.strip()
+            text, self._deep = split_deep_think(text)
             await s.bus.publish(Event(EventType.USER_REQUEST, {"text": text, "modality": modality}))
             await s.state.set_state(AssistantState.PROCESSING)
             if s.tasks:
@@ -485,7 +496,12 @@ class Orchestrator:
         tidy = (lambda t, start: scrub_cute(t, start=start)) if scrub else (lambda t, start: tamer.filter(t, start=start))
         held = ""
         capped = False
-        stream = s.models.provider.stream_chat(model, messages, tools=tools, options=s.models.options())
+        options = s.models.options()
+        if getattr(self, "_deep", False):  # "think hard about …": reasoning on, room to write, the heavy model if set
+            model = s.config.ai.heavy_model or model
+            options = s.models.options(think=True, max_output_tokens=max(options.max_output_tokens, 4096))
+            sentence_limit = 0
+        stream = s.models.provider.stream_chat(model, messages, tools=tools, options=options)
         try:
             async for chunk in stream:
                 if self._cancel.is_set():
