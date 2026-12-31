@@ -23,15 +23,21 @@ MAX_OUTPUT = 20_000
 MAC_PROFILE = """(version 1)
 (deny default)
 (allow process-exec process-fork signal sysctl-read mach-lookup ipc-posix-shm)
+(allow file-read-metadata)
 (allow file-read* (subpath "/usr") (subpath "/System") (subpath "/Library") (subpath "/opt/homebrew")
-       (subpath "/private/var/db/dyld") (subpath "/dev") (subpath "{work}") (subpath "{python_prefix}"))
+       (subpath "/usr/local") (subpath "/private/var/db/dyld") (subpath "/private/var/db/timezone")
+       (subpath "/private/etc") (subpath "/dev") (regex #"^/Applications/Xcode[^/]*\.app/")
+       (subpath "{work}") (subpath "{python_prefix}"))
 (allow file-write* (subpath "{work}/out") (subpath "{work}/tmp") (literal "/dev/null"))
 (deny network*)
 """
 
 
 def _python() -> str | None:
-    for cand in ("/usr/bin/python3", "/opt/homebrew/bin/python3", "/usr/local/bin/python3"):
+    # on macOS /usr/bin/python3 is only a stub that hands over to Xcode's Python: prefer a real one
+    order = ("/opt/homebrew/bin/python3", "/usr/local/bin/python3", "/usr/bin/python3") if platform.system() == "Darwin" \
+        else ("/usr/bin/python3", "/opt/homebrew/bin/python3", "/usr/local/bin/python3")
+    for cand in order:
         if os.access(cand, os.X_OK):
             return cand
     return shutil.which("python3")
@@ -61,7 +67,8 @@ def build_command(kind: str, work: Path, python: str) -> list[str]:
                 cmd += ["--ro-bind", etc, etc]
         return cmd + [python, "-I", "/work/main.py"]
     prefix = str(Path(os.path.realpath(python)).parents[1])
-    profile = MAC_PROFILE.format(work=str(work), python_prefix=prefix)
+    # the sandbox matches real paths (/var/folders… is really /private/var/folders…)
+    profile = MAC_PROFILE.format(work=os.path.realpath(work), python_prefix=prefix)
     return ["sandbox-exec", "-p", profile, python, "-I", str(work / "main.py")]
 
 

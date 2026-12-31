@@ -279,6 +279,7 @@ def test_run_command_reports_a_missing_program_instead_of_crashing(tmp_path):
     assert not res.ok and "no such program" in res.error
 
 
+@pytest.mark.skipif(not hasattr(__import__("os"), "sched_getscheduler"), reason="Linux scheduling only")
 def test_realtime_threads_are_dropped(monkeypatch):
     import os
 

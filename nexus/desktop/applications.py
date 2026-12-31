@@ -100,6 +100,7 @@ class ApplicationIndex:
     STALE_AFTER = 60.0  # seconds: an app installed since then is picked up on the next miss
 
     def __init__(self, directories: list[Path] | None = None) -> None:
+        self._custom = directories is not None
         self.directories = directories or _data_dirs()
         self._apps: dict[str, Application] = {}
         self._refreshed = 0.0
@@ -108,7 +109,7 @@ class ApplicationIndex:
         apps: dict[str, Application] = {}
         from nexus.platform import IS_MAC
 
-        if IS_MAC:  # macOS: .app bundles, launched with `open -a`
+        if IS_MAC and not self._custom:  # macOS: .app bundles, launched with `open -a`
             for folder in (Path("/Applications"), Path("/Applications/Utilities"), Path("/System/Applications"),
                            Path("/System/Applications/Utilities"), Path("/System/Library/CoreServices"), Path.home() / "Applications"):
                 if not folder.is_dir():

@@ -63,7 +63,8 @@ def test_mac_app_index(tmp_path, monkeypatch):
     real_is_dir = Path.is_dir
     monkeypatch.setattr(Path, "glob", lambda self, pat, **kw: (fake_apps / "Safari.app",) if str(self) == "/Applications" and pat == "*.app" else ())
     monkeypatch.setattr(Path, "is_dir", lambda self: True if str(self) == "/Applications" else real_is_dir(self))
-    idx = apps.ApplicationIndex(directories=[])
+    monkeypatch.setattr(apps, "_data_dirs", lambda: [])
+    idx = apps.ApplicationIndex()
     idx.refresh()
     app, _ = idx.best("browser")
     assert app is not None and app.name == "Safari" and app.argv()[:2] == ["open", "-a"]

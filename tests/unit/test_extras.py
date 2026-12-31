@@ -218,7 +218,12 @@ def test_selector_offers_new_tools(text, tool):
             return True
 
     s.browser = B()
-    names = [t.name for t in ToolSelector().select(text, build_registry([]).available(s, set()))]
+    reg = build_registry([])
+    tools = reg.available(s, set())
+    have = {t.name for t in tools}
+    # the phone tools need KDE Connect to be "available"; the selection is what's tested here
+    tools += [t for t in reg.all() if t.name in ("phone", "phone_status", "phone_messages") and t.name not in have]
+    names = [t.name for t in ToolSelector().select(text, tools)]
     assert tool in names
 
 
