@@ -388,3 +388,15 @@ def test_say_that_again_phrases():
         assert REPEAT_WORDS.match(said), said
     for said in ("say that again to my mom", "repeat after me hello", "what did you say about the weather"):
         assert not REPEAT_WORDS.match(said), said
+
+
+def test_quiet_apps_match_class_or_title():
+    from types import SimpleNamespace as W
+
+    from nexus.companion.proactive import quiet_app
+
+    apps = ["obs", "meet.google.com"]
+    assert quiet_app(W(app_class="com.obsproject.Studio", title="OBS 31"), apps)
+    assert quiet_app(W(app_class="zen", title="Standup - meet.google.com"), apps)
+    assert not quiet_app(W(app_class="kitty", title="nvim"), apps)
+    assert not quiet_app(W(app_class="obsidian", title="Notes"), apps)

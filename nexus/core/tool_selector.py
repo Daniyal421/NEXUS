@@ -38,7 +38,7 @@ CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
     "vision": ("screen", "see", "look", "visible", "what's on", "whats on", "screenshot", "error on", "button", "image", "picture", "photo", "png", "jpg", "ocr", "read the text", "this page", "explain this"),
     "media": ("screenshot", "audio", "transcribe", "recording", "mp3", "wav"),
     "automation": ("routine", "automat", "every ", "schedule", "remind", "reminder", "when i ", "whenever", "each morning", "every morning", "daily", "timer", "in an hour", "minutes", "later", "focus mode"),
-    "notifications": ("be quiet", "shush", "shut up", "stop talking", "talk again", "speak up", "on your own", "unprompted", "chatty", "notif", "notify", "alert", "mute", "do not disturb", "dnd", "quiet", "focus mode"),
+    "notifications": ("be quiet", "shush", "shut up", "so quiet", "why quiet", "interrupt", "stop talking", "talk again", "speak up", "on your own", "unprompted", "chatty", "notif", "notify", "alert", "mute", "do not disturb", "dnd", "quiet", "focus mode"),
     "browser": ("tab", "tabs", "browser", "zen", "website", "site", "web page", "webpage", "page", "youtube", "video",
                 "watch", "gmail", "email", "e-mail", "mail", "inbox", "draft", "compose", "click", "link", "button",
                 "scroll", "go back", "reload", "refresh", "sign in", "log in", "form", "fill", "search for", "google",

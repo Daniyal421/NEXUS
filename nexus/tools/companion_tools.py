@@ -311,13 +311,16 @@ class SetClipboard(Tool):
 class ProactiveControl(Tool):
     name = "proactive_control"
     description = ("Control NEXUS speaking up on its own: 'quiet' for some minutes (urgent things like reminders still "
-                   "come through), 'off' / 'on' for good, or 'status'. For 'shush for an hour', 'stop talking on your own'.")
+                   "come through), 'off' / 'on' for good, 'status' (also says WHY it's quiet: 'why are you so quiet?'), or "
+                   "'quiet_in_app' / 'allow_in_app' to never (or again) speak up while an app is focused. "
+                   "For 'shush for an hour', 'stop talking on your own', 'don't interrupt me in OBS'.")
     category = "notifications"
     risk = RiskLevel.REVERSIBLE
 
     class Args(ToolArgs):
-        action: Literal["quiet", "off", "on", "status"]
+        action: Literal["quiet", "off", "on", "status", "quiet_in_app", "allow_in_app"]
         minutes: int = Field(60, ge=1, le=24 * 60)
+        app: str = Field("", max_length=60, description="for quiet_in_app / allow_in_app: the app's name")
 
     def available(self, services):
         return (True, "") if _extra(services, "proactive") else (False, "proactive engine not running")
@@ -330,7 +333,23 @@ class ProactiveControl(Tool):
         if args.action == "status":
             on = s.config.proactive.enabled
             quiet = max(0, int((p.quiet_until - time.time()) / 60))
-            return ToolResult.success(("on" if on else "off") + (f", quiet for {quiet} more min" if quiet else ""))
+            apps = ", ".join(s.config.proactive.quiet_in_apps) or "none"
+            return ToolResult.success(("on" if on else "off") + (f", quiet for {quiet} more min" if quiet else "")
+                                      + f". {await p.why_quiet()} Quiet in: {apps}.")
+        if args.action in ("quiet_in_app", "allow_in_app"):
+            app = args.app.strip().casefold()
+            if not app:
+                return ToolResult.failure("which app?")
+            apps = [a for a in s.config.proactive.quiet_in_apps if a.casefold() != app]
+            if args.action == "quiet_in_app":
+                apps.append(app)
+            s.config.proactive.quiet_in_apps = apps
+            try:
+                await asyncio.to_thread(save_user_settings, {"proactive": {"quiet_in_apps": apps}}, s.config.paths.config_file)
+            except Exception:
+                pass
+            return ToolResult.success(f"I won't speak up on my own while {app} is focused" if args.action == "quiet_in_app"
+                                      else f"I can speak up in {app} again")
         if args.action == "quiet":
             p.quiet_until = time.time() + args.minutes * 60
             return ToolResult.success(f"Quiet for {args.minutes} minutes (reminders and urgent alerts still come through)")

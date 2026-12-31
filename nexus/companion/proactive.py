@@ -143,6 +143,12 @@ def battery() -> tuple[int, str] | None:
     return None
 
 
+
+def quiet_app(win, apps: list[str]) -> bool:
+    """The focused window belongs to one of the apps NEXUS shouldn't interrupt (class or title match)."""
+    text = f"{win.app_class or ''} {win.title or ''}".casefold()
+    return any(a and re.search(rf"(?<![a-z0-9]){re.escape(a)}(?![a-z0-9])", text) for a in (x.casefold().strip() for x in apps))
+
 class Proactive:
     def __init__(self, services: "Services", orchestrator: "Orchestrator", *,
                  listener: "NotificationListener | None" = None, activity: "ActivityTracker | None" = None) -> None:
@@ -239,14 +245,24 @@ class Proactive:
             hour_ago = time.time() - 3600
             if sum(1 for t in self._spoken if t > hour_ago) >= self.cfg.max_per_hour:
                 return "hourly budget used"
-            if self.cfg.skip_when_fullscreen and self.s.desktop and self.s.desktop.available:
+            if self.s.desktop and self.s.desktop.available and (self.cfg.skip_when_fullscreen or self.cfg.quiet_in_apps):
                 try:
                     win = await asyncio.wait_for(self.s.desktop.active_window(), 1.0)
-                    if win and win.fullscreen:
+                    if win and self.cfg.skip_when_fullscreen and win.fullscreen:
                         return "fullscreen"
+                    if win and quiet_app(win, self.cfg.quiet_in_apps):
+                        return f"you're in {win.app_class or win.title}, which is on the quiet list"
                 except Exception:
                     pass
         return None
+
+    async def why_quiet(self) -> str:
+        """For "why are you so quiet?": what's holding NEXUS back right now."""
+        why = await self._blocked("small_talk", False)
+        hour_ago = time.time() - 3600
+        used = sum(1 for t in self._spoken if t > hour_ago)
+        budget = f"{used} of {self.cfg.max_per_hour} unprompted remarks used this hour"
+        return f"Holding back: {why}. ({budget})" if why else f"Nothing is holding me back right now ({budget})."
 
     async def _wait_until_free(self, limit: float) -> bool:
         """Don't talk over a request in progress or while the user is speaking."""
