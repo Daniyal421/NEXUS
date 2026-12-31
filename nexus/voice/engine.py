@@ -472,6 +472,10 @@ class VoiceEngine:
             self._synthesizing = True
             try:
                 audio = await self.tts.synthesize(sentence)
+                if self.s.config.voice.tts.effect:
+                    from nexus.voice import effects
+
+                    audio = await asyncio.to_thread(effects.apply, audio, self.tts.sample_rate, self.s.config.voice.tts.effect)
             except Exception:
                 log.exception("TTS failed")
                 continue

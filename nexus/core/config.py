@@ -124,6 +124,7 @@ class TTSConfig:
     # Kokoro only: shift pitch (and the voice's resonance with it) in semitones, keeping the
     # pace. Positive values sound lighter/smaller, e.g. 2.5; negative sounds bigger.
     pitch: float = 0.0
+    effect: str = ""  # voice effect on every sentence: "" | radio | reverb | jarvis | helmet (any engine)
     volume: float = 1.0
 
 
@@ -348,6 +349,7 @@ class ModeConfig:
     pitch: float = 0.0
     speed: float = 1.0
     elevenlabs_voice_id: str = ""  # used when engine = "elevenlabs"; "" = keep [voice.tts]'s
+    effect: str = ""  # "" | radio | reverb | jarvis | helmet
 
 
 @dataclass(slots=True)

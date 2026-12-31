@@ -392,3 +392,32 @@ class CloudUsage(Tool):
         models = ", ".join(f"{m} ${v['usd']:.2f}" for m, v in sorted(u.get("by_model", {}).items(), key=lambda kv: -kv[1]["usd"]))
         return ToolResult.success(f"${u['usd']:.2f} spent on {u['calls']} cloud requests in {u['month']} ({cap})"
                                   + (f": {models}" if models else ""), u)
+
+
+class VoiceEffect(Tool):
+    name = "voice_effect"
+    description = ("Put an effect on NEXUS's own voice, for the current mode: 'radio' (walkie-talkie), 'reverb' (a room), "
+                   "'jarvis' (a metallic AI sheen), 'helmet' (muffled), or 'none' to turn it off.")
+    category = "productivity"
+    risk = RiskLevel.REVERSIBLE
+
+    class Args(ToolArgs):
+        effect: Literal["none", "radio", "reverb", "jarvis", "helmet"]
+
+    async def run(self, args, ctx):
+        from nexus.core.config import save_user_settings
+
+        s = ctx.services
+        value = "" if args.effect == "none" else args.effect
+        s.config.voice.tts.effect = value
+        changes: dict = {"voice": {"tts": {"effect": value}}}
+        mode = s.config.modes.current
+        if mode in ("cute", "normal"):
+            getattr(s.config.modes, mode).effect = value
+            changes["modes"] = {mode: {"effect": value}}
+        try:
+            await asyncio.to_thread(save_user_settings, changes, s.config.paths.config_file)
+        except Exception:
+            pass
+        return ToolResult.success("Voice effect off" if not value else f"Voice effect: {value}"
+                                  + (f" (for {mode} mode)" if mode else ""))

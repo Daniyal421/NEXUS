@@ -1041,6 +1041,14 @@
      "asks": ""
     },
     {
+     "say": "give your voice a radio effect  /  use the jarvis effect  /  no voice effect",
+     "does": "An effect on NEXUS's voice for the current mode: radio, reverb, jarvis or helmet.",
+     "tools": [
+      "voice_effect"
+     ],
+     "asks": ""
+    },
+    {
      "say": "work out the compound interest on 5000 at 4% for 10 years with python",
      "does": "Runs a Python script in a sandbox with no internet and no access to your files; files it makes go to ~/Documents/NEXUS/python.",
      "tools": [
