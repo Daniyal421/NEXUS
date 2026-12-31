@@ -25,6 +25,8 @@ IDLE_REPORT_DELAY = 180
 
 def locker_running(proc: Path = Path("/proc")) -> bool:
     uid = os.getuid()
+    if not proc.is_dir():  # macOS: no /proc, and no separate locker process to look for
+        return False
     for d in proc.iterdir():
         if not d.name.isdigit():
             continue
