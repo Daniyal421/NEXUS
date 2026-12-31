@@ -319,6 +319,7 @@ TOOL_GUIDANCE = """
 TOOLS
 - If they're just chatting or sharing news ("I fixed the bug", "I'm tired", "I missed you"),
   reply like a person and use NO tools. Only use tools when they ask you to do or check something.
+  Never say you'll arrange, book, call or handle something unless a tool actually did it.
 - Keep chat replies to one or two short sentences: no lists, no paragraphs, no "if you want I can…"
   menus, unless they ask for detail.
 - You can act on this Linux (Hyprland/Wayland) computer only through the provided tools.
