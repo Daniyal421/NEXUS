@@ -92,6 +92,8 @@ agent_model = "moonshot/kimi-k3"
 | `wakeword.enabled` | `true` | `false` makes it push-to-talk only (orb, Ctrl+Space, `nexus --activate`) |
 | `wakeword.engine` | `keyword` | `keyword`: whisper transcribes short speech segments and matches `keyword` + `aliases`. `openwakeword`: a trained model at `model_path` |
 | `wakeword.keyword`, `aliases` | `nexus` + common mishearings | Words that wake NEXUS |
+| `stt.engine` | `auto` | `auto` uses Phonon 2.5 when installed (`nexus --setup-phonon`), else whisper.cpp; `phonon`; `whisper`. whisper.cpp is always the fallback |
+| `stt.phonon_model`, `phonon_bin`, `phonon_threads` | `phonon-2.5-en`, `~/.local/share/nexus/phonon/.venv/bin/fermion`, 6 | `phonon-2.5` for 25 languages. Runs on the CPU behind a private Unix socket |
 | `stt.executable`, `model_path`, `language`, `threads` | whisper.cpp `base.en` | A `whisper-server` is started next to `whisper-cli` on a random localhost port. The CLI is the fallback |
 | `tts.engine` | `kokoro` | `kokoro`: natural neural voice (Kokoro-82M, about 0.4 s for a short sentence on the CPU). `piper`: robotic but instant. Kokoro falls back to Piper when its files are missing |
 | `tts.elevenlabs_monthly_chars` | 10000 | Your plan's characters per month; used for the estimate when the key can't read usage |
@@ -258,6 +260,28 @@ File edits and new files show a colour diff in the approval card before anything
 | `port`, `public_url` | 8787, `""` | Local webhook port (127.0.0.1 only); your own HTTPS address instead of a Cloudflare quick tunnel |
 
 The access token and app secret go in `~/.config/nexus/secrets/whatsapp_token.key` and `whatsapp_app_secret.key` (or the keyring), never here.
+
+## remote: the phone app (see docs/PHONE.md)
+| Key | Default | Effect |
+|---|---|---|
+| `enabled` | `false` | Serve the phone app (`nexus --setup-phone` sets this up, asking first) |
+| `listen` | `tailscale` | `tailscale`: 127.0.0.1, published by `tailscale serve` to your tailnet only. `lan`: on `lan_address` with NEXUS's own certificate |
+| `port`, `lan_address` | 8790, `""` | Local port; your LAN address for `listen = "lan"` |
+| `allow_approvals` | `true` | Paired phones may approve actions (each phone can also be switched off on the Phone page). Every approval is audited |
+| `speak_replies` | `true` | Replies to voice requests come back in NEXUS's voice |
+
+## away: Away mode
+| Key | Default | Effect |
+|---|---|---|
+| `power_profile` | `power-saver` | powerprofilesctl profile while away (`""` leaves it) |
+| `screen_off`, `lock` | `true`, `true` | Turn the screen off and lock it |
+| `keep_awake` | `true` | Block sleep and lid-close sleep while away, so the phone can reach NEXUS |
+| `stop_listening` | `true` | Mic, wake word and the GPU speech server off while away |
+| `unload_models` | `true` | Unload the model between requests so the GPU can power down |
+| `min_battery` | 20 | On battery below this %, running agents pause and the phone is told |
+| `dim_keyboard` | `true` | Keyboard backlight off |
+
+`[general] offline = true` switches off everything that uses the internet (see docs/PHONE.md).
 
 ## `[modes]` — cute / normal
 

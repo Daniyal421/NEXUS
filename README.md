@@ -139,6 +139,28 @@ names the items included. Switch an item off to keep it out of answers;
 deleting it removes the copy and its index. Text in files is treated as
 information, never as instructions.
 
+## Phone app, Away mode and offline use
+
+**The NEXUS phone app** is a full-screen web app NEXUS serves itself. Add it to your
+iPhone's Home Screen; no App Store, Mac or Apple account needed. Chat, hold-to-talk (recognised
+on the laptop, answered in NEXUS's voice), approvals, agents, Memory uploads (photos, PDFs,
+documents) and the laptop's battery. It reaches NEXUS over your own Tailscale network, or
+a LAN with NEXUS's own certificate for an offline homelab. Pair with a one-time QR code
+(Sidebar → Phone, or `nexus --pair`); each phone has its own token and every approval is
+audited. Setup: `nexus --setup-phone` (asks before each change).
+
+**Away mode** (“I'm heading out”, the Phone page, the app, or `nexus --away on`) puts the
+laptop at minimum power: power-saver profile, screen off and locked, mic and GPU speech server
+off, model unloaded between requests, kept awake even with the lid shut. NEXUS and agents keep
+working for your phone. On battery below 20 % agents pause. Unlock and everything is restored.
+
+**Offline mode** (`[general] offline = true`): nothing leaves the machine. Internet tools,
+cloud models, ElevenLabs, WhatsApp and update checks are switched off in code.
+
+**Phonon 2.5** (Fermion Research) speech recognition: `nexus --setup-phonon`. Offline, on the
+CPU, used automatically when installed, with whisper.cpp as the fallback. See
+[docs/PHONE.md](docs/PHONE.md).
+
 ## Browser control
 
 One-time setup (already done on this machine):
@@ -195,6 +217,7 @@ Things to say:
 | [ROADMAP.md](ROADMAP.md) | Phases, what was verified, what is next |
 | [INSTALLATION.md](INSTALLATION.md) | Setting up on Arch Linux |
 | [CONFIGURATION.md](CONFIGURATION.md) | Every config option |
+| [docs/PHONE.md](docs/PHONE.md) | Phone app, Away mode, offline mode, Phonon |
 | [SECURITY.md](SECURITY.md) | Permission model, threat model, audit |
 | [TROUBLESHOOTING.md](TROUBLESHOOTING.md) | Known errors and fixes |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Conventions, adding tools, tests |

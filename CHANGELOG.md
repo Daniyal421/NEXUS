@@ -1,5 +1,35 @@
 # Changelog
 
+## 2027-01 (later) — Phone app, Away mode, offline mode, Phonon
+
+### Phone app
+- NEXUS serves a Home Screen web app for the iPhone (no App Store, Mac or Apple account): chat,
+  hold-to-talk voice (recognised on the laptop, spoken replies), approvals, agents, Memory uploads
+  (photos, PDFs, documents), battery and Away mode. The colours follow the wallpaper.
+- Over Tailscale (`tailscale serve`, your tailnet only) or a LAN with NEXUS's own CA (offline).
+- One-time QR pairing; per-device tokens stored as hashes; lockout after repeated failures;
+  Host/Origin checks; a fixed list of phone commands; per-device approval switch; audited.
+- `nexus --setup-phone [--lan ADDRESS]`, `nexus --pair`; Sidebar → Phone page.
+
+### Away mode
+- Minimum power while NEXUS and agents keep running: power-saver profile, keyboard light off, screen
+  locked and off, mic and GPU speech server off, model unloaded between requests, sleep (and lid-close
+  sleep) inhibited. Battery budget pauses agents below `away.min_battery`. Shown on the lock screen
+  line. Unlock to restore everything. “I'm heading out”, `nexus --away on|off`, the Phone page or the app.
+
+### Offline mode
+- `[general] offline = true`: internet tools aren't offered or run, cloud models are refused,
+  ElevenLabs falls back to the local voice, WhatsApp and update checks don't start, Hugging Face
+  downloads are off.
+
+### Speech recognition
+- Phonon 2.5 by Fermion Research (`nexus --setup-phonon`): offline, CPU, hotwords from learned names,
+  whisper.cpp as automatic fallback (`[voice.stt] engine = "auto" | "phonon" | "whisper"`).
+
+### macOS fixes (found by running the suite on a real Mac in CI)
+- Socket peer check with `LOCAL_PEERCRED` (the Mac app couldn't connect before), process watching and
+  the lock-screen check without `/proc`, a working Python sandbox profile, `scipy` declared.
+
 ## 2027-01 — Agents, Memory library, and more
 
 ### Agent mode
