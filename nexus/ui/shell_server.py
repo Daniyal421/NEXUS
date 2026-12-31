@@ -194,6 +194,7 @@ class ShellServer:
         self._ticker: asyncio.Task | None = None
         self._tasks: set[asyncio.Task] = set()
         self.client_connected = asyncio.Event()
+        self._remotes: set[asyncio.StreamWriter] = set()  # phone app relays (not the on-screen shell)
 
     # ── lifecycle ────────────────────────────────────────────────────────
     async def start(self) -> None:
@@ -236,7 +237,8 @@ class ShellServer:
         # Only the NEXUS shell counts as "front end connected" (the daemon launches it otherwise);
         # tide-island also connects but identifies itself as an island straight away.
         asyncio.get_running_loop().call_later(
-            0.8, lambda: writer in self._clients and writer not in self._islands and self.client_connected.set())
+            0.8, lambda: writer in self._clients and writer not in self._islands and writer not in self._remotes
+            and self.client_connected.set())
         try:
             await self._send(writer, await self.hello())
             while True:
@@ -260,6 +262,7 @@ class ShellServer:
             pass
         finally:
             self._clients.discard(writer)
+            self._remotes.discard(writer)
             writer.close()
             if writer in self._islands:
                 self._islands.discard(writer)
@@ -326,7 +329,43 @@ class ShellServer:
             "reduceMotion": ui.reduce_motion,
             "version": _version(),
             "configFile": str(s.config.paths.config_file),
+            "away": s.extras["away"].info() if s.extras.get("away") else {"on": False},
+            "remote": self._remote_info(),
+            "offline": s.config.general.offline,
         })
+
+    def _remote_info(self) -> dict[str, Any]:
+        s = self.rt.services
+        srv = s.extras.get("remote")
+        if srv is None:
+            return {"enabled": s.config.remote.enabled, "running": False, "devices": []}
+        return {"enabled": True, "running": True, "url": srv.url(), "listen": s.config.remote.listen,
+                "connected": sorted({x.device.id for x in srv.sessions}),
+                "devices": [{"id": d.id, "name": d.name, "paired": round(d.paired * 1000), "lastSeen": round(d.last_seen * 1000),
+                             "canApprove": d.can_approve} for d in srv.devices.list()]}
+
+    async def _remote_command(self, msg: dict[str, Any], writer: asyncio.StreamWriter) -> None:
+        action = str(msg.get("action", ""))
+        srv = self.rt.services.extras.get("remote")
+        if not action:  # the phone app's relay introducing itself
+            self._remotes.add(writer)
+            return
+        if writer in self._remotes:
+            return  # a phone can't pair more phones or unpair others
+        if srv is None:
+            await self._send(writer, {"t": "toast", "kind": "info",
+                                      "text": "The phone app is off: set [remote] enabled = true, or run nexus --setup-phone"})
+            return
+        if action == "pair":
+            await self._send(writer, {"t": "remote_pair", **srv.pair_info()})
+            return
+        if action == "revoke":
+            if srv.devices.revoke(str(msg.get("id", ""))):
+                srv.disconnect(str(msg.get("id", "")))
+                self.rt.services.audit.record(event="remote_unpaired", device_id=str(msg.get("id", "")))
+        elif action == "approvals":
+            srv.devices.set_can_approve(str(msg.get("id", "")), bool(msg.get("on")))
+        await self.broadcast({"t": "remote", **self._remote_info()})
 
     def _timer_items(self) -> list[dict[str, Any]]:
         timers = self.rt.services.extras.get("timers")
@@ -412,6 +451,12 @@ class ShellServer:
             return {"t": "observe", "on": bool(p.get("on")), "goal": p.get("goal", ""), "ends_at": p.get("ends_at", 0)}
         if t == "clipping.changed":
             return {"t": "clipping", "on": bool(p.get("on"))}
+        if t == "ui.toast":
+            return {"t": "toast", "kind": str(p.get("kind", "info")), "text": str(p.get("text", ""))[:300]}
+        if t == "away.changed":
+            return {"t": "away", **p}
+        if t == "remote.changed":
+            return {"t": "remote", **self._remote_info()}
         if t == "ui.card":
             return {"t": "card", "card": p, "time": _now()}
         if t == "library.changed":
@@ -547,6 +592,16 @@ class ShellServer:
                 await self._send(writer, {"t": "toast", "kind": "info", "text": modes.CONFIRM[name]})
         elif cmd == "library":
             await self._library_command(msg, writer)
+        elif cmd == "remote":
+            await self._remote_command(msg, writer)
+        elif cmd == "away":
+            mode = s.extras.get("away")
+            if mode is None:
+                await self._send(writer, {"t": "toast", "kind": "error", "text": "Away mode isn't available"})
+            elif msg.get("on"):
+                await mode.enter(by="laptop")
+            else:
+                await mode.leave(by="laptop")
         elif cmd == "memories":
             await self._memories_command(msg, writer)
         elif cmd == "agent":

@@ -29,9 +29,14 @@ def _parser() -> argparse.ArgumentParser:
     mode.add_argument("--uninstall-service", action="store_true", help="remove the systemd user service")
     mode.add_argument("--setup-browser", action="store_true", help="let NEXUS control Zen (user-level files; asks first)")
     mode.add_argument("--undo-browser-setup", action="store_true", help="remove what --setup-browser added")
+    mode.add_argument("--pair", action="store_true", help="pair a phone with the NEXUS phone app (shows a QR code)")
+    mode.add_argument("--away", metavar="on|off", help="Away mode: low power, screen off; NEXUS and agents keep running")
+    mode.add_argument("--setup-phone", action="store_true", help="set up the phone app (Tailscale, or --lan ADDRESS; asks first)")
+    mode.add_argument("--setup-phonon", action="store_true", help="install Phonon 2.5 speech recognition (asks first)")
     mode.add_argument("--version", action="version", version=f"NEXUS {__version__}")
     p.add_argument("--log-level", help="console log level (default: WARNING)")
     p.add_argument("--yes", action="store_true", help="answer yes to setup prompts")
+    p.add_argument("--lan", metavar="ADDRESS", default="", help="with --setup-phone: serve the phone app on this LAN address")
     p.add_argument("--no-voice", action="store_true", help="start without the microphone / wake word")
     p.add_argument("--no-shell", action="store_true", help="background mode: don't start the Quickshell front end")
     return p
@@ -72,6 +77,16 @@ def main(argv: list[str] | None = None) -> int:
         return bench()
     if args.control:
         return _control(args.control)
+    if args.pair or args.away or args.setup_phone or args.setup_phonon:
+        from nexus.remote import setup
+
+        if args.pair:
+            return setup.pair()
+        if args.away:
+            return setup.away(args.away)
+        if args.setup_phone:
+            return setup.setup_phone(assume_yes=args.yes, lan=args.lan)
+        return setup.setup_phonon(assume_yes=args.yes)
     if args.setup_browser or args.undo_browser_setup:
         from nexus.app import browser_setup
         from nexus.core.config import load_config

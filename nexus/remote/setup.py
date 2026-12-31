@@ -1,0 +1,277 @@
+"""Command-line helpers: ``nexus --pair``, ``--away on|off``, ``--setup-phone`` and ``--setup-phonon``.
+
+Setup asks before every change, never uses sudo itself (it prints the commands for you to run),
+and edits config.toml line by line so your comments stay.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import socket
+import subprocess
+import sys
+from pathlib import Path
+from typing import Any
+
+PHONON_DIR = Path.home() / ".local/share/nexus/phonon"
+
+
+# ── config.toml, edited in place ─────────────────────────────────────────
+def _toml_value(v: Any) -> str:
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, (int, float)):
+        return str(v)
+    return json.dumps(str(v))
+
+
+def set_toml_key(path: Path, section: str, key: str, value: Any) -> None:
+    """Set ``[section] key = value`` keeping everything else (comments included) as it is."""
+    lines = path.read_text(encoding="utf-8").splitlines() if path.is_file() else []
+    header = re.compile(r"^\s*\[([^\]]+)\]\s*(#.*)?$")
+    current, start, end = None, None, len(lines)
+    for i, line in enumerate(lines):
+        m = header.match(line)
+        if m:
+            if current == section:
+                end = i
+                break
+            current = m.group(1).strip()
+            if current == section:
+                start = i
+    new = f"{key} = {_toml_value(value)}"
+    if start is None:
+        lines += (["", f"[{section}]"] if lines else [f"[{section}]"]) + [new]
+    else:
+        pat = re.compile(rf"^\s*#?\s*{re.escape(key)}\s*=")
+        for i in range(start + 1, end):
+            if pat.match(lines[i]) and not lines[i].lstrip().startswith("##"):
+                comment = ""
+                if "#" in lines[i] and not lines[i].lstrip().startswith("#"):
+                    tail = lines[i].split("#", 1)[1]
+                    comment = f"  #{tail}" if '"' not in tail else ""
+                lines[i] = new + comment
+                break
+        else:
+            at = end
+            while at > start + 1 and not lines[at - 1].strip():
+                at -= 1
+            lines.insert(at, new)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".toml.tmp")
+    tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def _ask(question: str, assume_yes: bool) -> bool:
+    if assume_yes:
+        print(f"{question} [y/N] y")
+        return True
+    try:
+        return input(f"{question} [y/N] ").strip().lower() in ("y", "yes")
+    except EOFError:
+        return False
+
+
+# ── talking to the running NEXUS (shell socket) ──────────────────────────
+def _shell(msg: dict[str, Any], want: str, timeout: float = 8.0) -> dict[str, Any] | None:
+    from nexus.ui.shell_server import socket_path
+
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(timeout)
+        s.connect(str(socket_path()))
+        s.sendall(json.dumps({"cmd": "remote"}).encode() + b"\n")  # don't count as the on-screen shell
+        s.sendall(json.dumps(msg).encode() + b"\n")
+        buf = b""
+        while True:
+            chunk = s.recv(65536)
+            if not chunk:
+                return None
+            buf += chunk
+            while b"\n" in buf:
+                line, buf = buf.split(b"\n", 1)
+                try:
+                    m = json.loads(line)
+                except ValueError:
+                    continue
+                if m.get("t") in (want, "toast") and not (m.get("t") == "toast" and want == "hello"):
+                    return m
+
+
+def _shell_cmd(msg: dict[str, Any]) -> None:
+    from nexus.ui.shell_server import socket_path
+
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(5)
+        s.connect(str(socket_path()))
+        s.sendall(json.dumps({"cmd": "remote"}).encode() + b"\n" + json.dumps(msg).encode() + b"\n")
+        s.recv(65536)
+
+
+def pair() -> int:
+    """Show a pairing code + QR code for the phone app."""
+    # the CLI talks to the shell socket as a management client, not as a phone relay
+    from nexus.ui.shell_server import socket_path
+
+    try:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+            s.settimeout(8)
+            s.connect(str(socket_path()))
+            s.sendall(json.dumps({"cmd": "remote", "action": "pair"}).encode() + b"\n")
+            buf, reply = b"", None
+            while reply is None:
+                chunk = s.recv(65536)
+                if not chunk:
+                    break
+                buf += chunk
+                while b"\n" in buf and reply is None:
+                    line, buf = buf.split(b"\n", 1)
+                    try:
+                        m = json.loads(line)
+                    except ValueError:
+                        continue
+                    if m.get("t") in ("remote_pair", "toast"):
+                        reply = m
+    except (FileNotFoundError, ConnectionRefusedError, OSError):
+        print("NEXUS is not running. Start it with `nexus`.", file=sys.stderr)
+        return 1
+    if reply is None or reply.get("t") == "toast":
+        print((reply or {}).get("text", "NEXUS didn't answer"), file=sys.stderr)
+        return 1
+    print(f"\n  Open on your phone:  {reply['link']}\n")
+    if shutil.which("qrencode"):
+        subprocess.run(["qrencode", "-t", "ansiutf8", "-m", "2", reply["link"]], check=False)
+    print(f"  Or type this code in the NEXUS app:  {reply['code']}   (works once, for {reply['seconds'] // 60} minutes)\n")
+    if not reply.get("tailscale"):
+        print("  Note: Tailscale isn't set up, so this address only works on the laptop itself.\n"
+              "  Run `nexus --setup-phone` to reach NEXUS from your phone.\n")
+    return 0
+
+
+def away(state: str) -> int:
+    on = state.lower() in ("on", "1", "true", "yes")
+    try:
+        _shell_cmd({"cmd": "away", "on": on})
+    except (FileNotFoundError, ConnectionRefusedError, OSError):
+        print("NEXUS is not running. Start it with `nexus`.", file=sys.stderr)
+        return 1
+    print("Away mode on: low power, screen off and locked. NEXUS and its agents keep running." if on
+          else "Away mode off: everything is back the way it was.")
+    return 0
+
+
+# ── setup ────────────────────────────────────────────────────────────────
+def setup_phone(assume_yes: bool = False, lan: str = "") -> int:
+    from nexus.core.config import load_config
+
+    cfg = load_config()
+    path = cfg.paths.config_file
+    print("NEXUS phone app setup\n")
+    if lan:
+        print(f"LAN mode: NEXUS listens on {lan}:{cfg.remote.port} with its own certificate (no internet needed).\n"
+              "Only use an address on your home network, never a public one.")
+        if not _ask(f"Turn the phone app on in {path} (listen = \"lan\", lan_address = {lan})?", assume_yes):
+            return 1
+        set_toml_key(path, "remote", "enabled", True)
+        set_toml_key(path, "remote", "listen", "lan")
+        set_toml_key(path, "remote", "lan_address", lan)
+        print(f"\nDone. Restart NEXUS, then on the iPhone (same Wi-Fi):\n"
+              f"  1. open https://{lan}:{cfg.remote.port}/nexus-ca.crt and install the profile\n"
+              "     (Settings → General → VPN & Device Management), then turn it on in\n"
+              "     Settings → General → About → Certificate Trust Settings;\n"
+              f"  2. run `nexus --pair` and open the link.")
+        return 0
+
+    ts = shutil.which("tailscale")
+    if not ts:
+        print("Tailscale isn't installed. It makes a private, encrypted network between your own devices,\n"
+              "so the phone can reach NEXUS from anywhere without opening anything to the internet.\n\n"
+              "Install it yourself (these need your password):\n"
+              "  sudo pacman -S tailscale            # Arch;  Debian/Ubuntu: see tailscale.com/download\n"
+              "  sudo systemctl enable --now tailscaled\n"
+              "  sudo tailscale up                    # sign in once in the browser\n"
+              f"  sudo tailscale set --operator=$USER  # lets NEXUS publish the app without sudo\n\n"
+              "Install the Tailscale app on the iPhone and sign in with the same account.\n"
+              "Then run `nexus --setup-phone` again.\n\n"
+              "No internet at all (homelab)? Use `nexus --setup-phone --lan <this machine's LAN IP>` instead.")
+        return 1
+    try:
+        status = json.loads(subprocess.run([ts, "status", "--json"], capture_output=True, text=True, timeout=10).stdout)
+    except (ValueError, subprocess.SubprocessError, OSError):
+        status = {}
+    if status.get("BackendState") != "Running":
+        print("Tailscale is installed but not connected. Run `sudo tailscale up` (and sign in), then try again.")
+        return 1
+    name = str(status.get("Self", {}).get("DNSName", "")).rstrip(".")
+    print(f"Tailscale is connected: this laptop is {name}.\n")
+    port = cfg.remote.port
+    print(f"`tailscale serve` will publish NEXUS's phone app (127.0.0.1:{port}) at https://{name}/\n"
+          "to your own tailnet devices only. It is not visible on the internet (that would be `funnel`).")
+    if not _ask("Run `tailscale serve` for the phone app now?", assume_yes):
+        return 1
+    r = subprocess.run([ts, "serve", "--bg", "--https=443", f"http://127.0.0.1:{port}"], capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        msg = (r.stderr or r.stdout).strip()
+        print(f"tailscale serve failed: {msg[-400:]}")
+        if "access denied" in msg.lower() or "operator" in msg.lower():
+            print("Run `sudo tailscale set --operator=$USER` once, then `nexus --setup-phone` again.")
+        if "HTTPS" in msg or "cert" in msg.lower():
+            print("Turn on MagicDNS and HTTPS certificates in the Tailscale admin console (DNS page), then try again.")
+        return 1
+    if not _ask(f"Turn the phone app on in {path}?", assume_yes):
+        return 1
+    set_toml_key(path, "remote", "enabled", True)
+    set_toml_key(path, "remote", "listen", "tailscale")
+    print(f"\nDone. Restart NEXUS, then run `nexus --pair` (or Sidebar → Phone → Pair a phone)\n"
+          f"and open the link on the iPhone in Safari: Share → Add to Home Screen.\n"
+          f"To undo: `tailscale serve --https=443 off` and set [remote] enabled = false.")
+    return 0
+
+
+def setup_phonon(assume_yes: bool = False) -> int:
+    """Install Phonon 2.5 (Fermion Research) in its own folder and make it NEXUS's speech engine."""
+    from nexus.core.config import load_config
+
+    cfg = load_config()
+    model = cfg.voice.stt.phonon_model
+    print("Phonon 2.5 by Fermion Research: offline speech recognition, more accurate than Whisper large-v3\n"
+          "on English benchmarks, ~160 MB, runs on the CPU (your graphics card stays free).\n"
+          "Code Apache-2.0, model weights CC-BY-4.0 (derived from NVIDIA Parakeet TDT 0.6B).\n\n"
+          f"It goes in {PHONON_DIR} (its own Python environment with CPU-only PyTorch, ~1 GB),\n"
+          f"then the {model} model is downloaded once (~160 MB) from Hugging Face.")
+    if not _ask("Install it?", assume_yes):
+        return 1
+    uv = shutil.which("uv")
+    venv = PHONON_DIR / ".venv"
+    py = venv / "bin" / "python"
+    try:
+        if uv:
+            subprocess.run([uv, "venv", "-q", "--python", "3.13", str(venv)], check=True)
+            pip = [uv, "pip", "install", "-q", "--python", str(py)]
+        else:
+            subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True)
+            pip = [str(py), "-m", "pip", "install", "-q"]
+        if sys.platform.startswith("linux"):
+            subprocess.run([*pip, "torch", "--index-url", "https://download.pytorch.org/whl/cpu"], check=True)
+            subprocess.run([*pip, "fermion-research"], check=True)
+        elif sys.platform == "darwin":
+            subprocess.run([*pip, "fermion-research[mlx]"], check=True)
+        else:
+            subprocess.run([*pip, "fermion-research"], check=True)
+        fermion = venv / "bin" / "fermion"
+        sample = PHONON_DIR / "silence.wav"
+        from nexus.voice.stt import to_wav_bytes
+
+        import numpy as np
+
+        sample.write_bytes(to_wav_bytes(np.zeros(8000, dtype=np.int16)))
+        subprocess.run([str(fermion), "transcribe", model, "--download-only", str(sample)], check=True)
+    except (subprocess.CalledProcessError, OSError) as exc:
+        print(f"Installing Phonon failed: {exc}")
+        return 1
+    set_toml_key(cfg.paths.config_file, "voice.stt", "engine", "auto")
+    print(f"\nPhonon is installed. NEXUS uses it from the next start (whisper.cpp stays as the fallback).\n"
+          f"To go back to whisper.cpp only: set [voice.stt] engine = \"whisper\" in {cfg.paths.config_file}.")
+    return 0

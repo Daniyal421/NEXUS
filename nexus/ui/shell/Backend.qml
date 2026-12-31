@@ -60,6 +60,9 @@ Singleton {
     property var library: []               // Memory library items: {id, title, kind, tags, enabled, status, error, chunks}
     property var librarySearch: null       // {query, items} while searching
     property var libraryText: null         // {id, text} of the item being viewed
+    property var away: ({ on: false })    // Away mode: {on, since, steps, agentsRunning, pausedAgents, minBattery}
+    property var remote: ({ enabled: false, running: false, devices: [] })  // the phone app: {running, url, listen, devices, connected}
+    property var remotePair: null          // a pairing code being shown: {code, qr, link, seconds}
     property var memoryFacts: []           // remembered facts: {id, kind, content, pinned, created}
     property var _usedFiles: []            // library items used for the request in flight
     function libraryCommand(action, extra) { return send(Object.assign({ cmd: "library", action: action }, extra || {})); }
@@ -196,6 +199,17 @@ Singleton {
             agents = m.agents || [];
             agentSchedules = m.agentSchedules || [];
             library = m.library || [];
+            away = m.away || ({ on: false });
+            remote = m.remote || ({ enabled: false, running: false, devices: [] });
+            break;
+        case "away":
+            away = m;
+            break;
+        case "remote":
+            remote = m;
+            break;
+        case "remote_pair":
+            remotePair = m;
             break;
         case "agent":
             if (m.run) _mergeAgent(m.run);

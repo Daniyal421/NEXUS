@@ -58,6 +58,17 @@ async def run_daemon(ctx: AppContext, *, with_voice: bool = True, launch_shell: 
 
         bridge = WebSocketBridge(shell_socket_path(), ctx.config.ui.websocket_port)
         await bridge.start()
+    from nexus.companion.away import AwayMode
+
+    away = AwayMode(runtime.services, runtime)
+    runtime.services.extras["away"] = away
+    remote = None
+    if ctx.config.remote.enabled:
+        from nexus.remote.server import RemoteServer
+
+        remote = RemoteServer(runtime)
+        if not await remote.start():
+            remote = None
     if kde or session_desktop() == "kde":
         launch_shell = False  # the Plasma widget is the front end on KDE
     child: subprocess.Popen | None = None
@@ -84,6 +95,10 @@ async def run_daemon(ctx: AppContext, *, with_voice: bool = True, launch_shell: 
                 child.wait(3)
             except subprocess.TimeoutExpired:
                 child.kill()
+        if away.on:  # put the power profile, screen and voice back before exiting
+            await away.leave(by="NEXUS stopping")
+        if remote is not None:
+            await remote.stop()
         if bridge is not None:
             await bridge.stop()
         await shell.stop()

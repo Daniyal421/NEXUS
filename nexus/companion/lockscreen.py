@@ -95,6 +95,9 @@ class Away:
 
     async def write_line(self, s: "Services", listener: Any) -> None:
         parts = [f"Away {duration(time.time() - self.since)}"]
+        mode = getattr(s, "extras", {}).get("away")
+        if mode is not None and mode.on:  # Away mode: say so first, with the battery and the agents
+            parts = [mode.lock_line(), parts[0]]
         if listener is not None:
             n = len(listener.since(time.time() - self.since))
             if n:

@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="NEXUS">
+<meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark">
+<meta name="format-detection" content="telephone=no">
+<title>NEXUS</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" href="/icon-192.png">
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<div id="aura" aria-hidden="true"><i></i><i></i><i></i></div>
+
+<!-- pairing -->
+<section id="pair" class="screen" hidden>
+  <div class="pair-wrap">
+    <div class="orb big" aria-hidden="true"><span></span></div>
+    <h1>NEXUS</h1>
+    <p class="muted" id="pair-intro">Connect this phone to NEXUS on your laptop.</p>
+    <ol class="steps" id="pair-install" hidden>
+      <li>Tap <b>Share</b> <span class="glyph">⬆︎</span> below, then <b>Add to Home Screen</b>.</li>
+      <li>Open <b>NEXUS</b> from your Home Screen.</li>
+      <li>Type this code there: <b class="code" id="pair-code-show"></b></li>
+    </ol>
+    <form id="pair-form" autocomplete="off">
+      <label>Pairing code
+        <input id="pair-code" inputmode="text" autocapitalize="characters" spellcheck="false" placeholder="ABCD-2345" maxlength="9" required>
+      </label>
+      <label>Name this phone
+        <input id="pair-name" maxlength="40" placeholder="iPhone" value="iPhone">
+      </label>
+      <button class="primary" type="submit">Pair</button>
+      <p class="hint">On the laptop: open the NEXUS sidebar → <b>Phone</b> → <b>Pair a phone</b>, or run <code>nexus --pair</code>.</p>
+      <p class="error" id="pair-error" role="alert"></p>
+    </form>
+  </div>
+</section>
+
+<!-- app -->
+<main id="app" hidden>
+  <header id="top">
+    <div class="orb" id="orb" aria-hidden="true"><span></span></div>
+    <div class="who">
+      <div class="title"><span id="name">NEXUS</span><span class="pill" id="mode-pill"></span></div>
+      <div class="sub" id="status">Connecting…</div>
+    </div>
+    <button class="icon-btn" id="new-chat" aria-label="New conversation" title="New conversation">
+      <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+    </button>
+  </header>
+  <div id="offline-bar" hidden>Reconnecting to your laptop…</div>
+
+  <!-- chat -->
+  <section class="page" id="page-chat">
+    <div id="messages" aria-live="polite"></div>
+    <div id="approval" hidden></div>
+    <form id="composer" autocomplete="off">
+      <button type="button" id="mic" class="mic" aria-label="Hold to talk">
+        <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
+      <textarea id="input" rows="1" placeholder="Ask NEXUS…" enterkeyhint="send"></textarea>
+      <button type="submit" id="send" class="send" aria-label="Send">
+        <svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+      </button>
+    </form>
+    <div id="talking" hidden><div class="wave"><i></i><i></i><i></i><i></i><i></i></div><span>Listening… release to send</span></div>
+  </section>
+
+  <!-- agents -->
+  <section class="page" id="page-agents" hidden>
+    <form id="agent-form" class="card glass">
+      <div class="card-title">New agent</div>
+      <textarea id="agent-goal" rows="2" placeholder="e.g. Tidy my Downloads folder into subfolders by type" maxlength="600"></textarea>
+      <button class="primary" type="submit">Start</button>
+    </form>
+    <div id="agents"></div>
+    <div class="section-title" id="sched-title" hidden>Scheduled</div>
+    <div id="schedules"></div>
+  </section>
+
+  <!-- memory -->
+  <section class="page" id="page-memory" hidden>
+    <div class="card glass upload">
+      <div class="card-title">Add to memory</div>
+      <p class="muted small">Photos, PDFs, documents and spreadsheets stay on your laptop. NEXUS reads them locally.</p>
+      <div class="row">
+        <label class="primary file">Choose file<input type="file" id="file" multiple accept="image/*,.pdf,.docx,.xlsx,.txt,.md,.csv"></label>
+        <label class="ghost file">Take photo<input type="file" id="photo" accept="image/*" capture="environment"></label>
+      </div>
+      <div id="upload-progress" hidden><div class="bar"><i></i></div><span></span></div>
+    </div>
+    <form id="note-form" class="card glass">
+      <div class="card-title">Note</div>
+      <textarea id="note" rows="2" placeholder="e.g. The spare key is under the blue toolbox lid" maxlength="20000"></textarea>
+      <button class="ghost" type="submit">Save note</button>
+    </form>
+    <input id="lib-search" class="search" type="search" placeholder="Search memory">
+    <div id="library"></div>
+  </section>
+
+  <!-- laptop -->
+  <section class="page" id="page-laptop" hidden>
+    <div class="card glass away-card" id="away-card">
+      <div class="away-top">
+        <div>
+          <div class="card-title">Away mode</div>
+          <div class="muted small" id="away-sub">Low power. NEXUS and your agents keep running.</div>
+        </div>
+        <button class="switch" id="away-switch" role="switch" aria-checked="false" aria-label="Away mode"><i></i></button>
+      </div>
+      <ul class="away-steps" id="away-steps"></ul>
+    </div>
+    <div class="grid">
+      <div class="card glass stat">
+        <svg class="ring" viewBox="0 0 44 44"><circle cx="22" cy="22" r="18"/><circle id="bat-ring" cx="22" cy="22" r="18"/></svg>
+        <div><div class="big-num" id="bat">–</div><div class="muted small" id="bat-sub">Battery</div></div>
+      </div>
+      <div class="card glass stat">
+        <div class="glyph-num">⚡︎</div>
+        <div><div class="big-num" id="watts">–</div><div class="muted small" id="watts-sub">Power draw</div></div>
+      </div>
+    </div>
+    <div class="card glass">
+      <div class="card-title">NEXUS</div>
+      <div class="kv"><span>Model</span><b id="model">–</b></div>
+      <div class="kv"><span>Personality</span><span class="seg" id="mode-seg"><button data-mode="normal">Normal</button><button data-mode="cute">Cute</button></span></div>
+      <div class="kv"><span>Power profile</span><b id="profile">–</b></div>
+      <div class="kv"><span>This phone</span><b id="device">–</b></div>
+      <div class="kv"><span>Version</span><b id="version">–</b></div>
+    </div>
+    <button class="ghost wide danger" id="forget">Unpair this phone</button>
+  </section>
+
+  <nav id="tabs">
+    <button data-page="chat" class="on"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Chat</span></button>
+    <button data-page="agents"><svg viewBox="0 0 24 24"><rect x="5" y="8" width="14" height="11" rx="3"/><path d="M12 4v4M9 13h.01M15 13h.01"/></svg><span>Agents</span><b class="badge" id="agents-badge" hidden></b></button>
+    <button data-page="memory"><svg viewBox="0 0 24 24"><path d="M6 4h9l3 3v13H6z M14 4v4h4"/></svg><span>Memory</span></button>
+    <button data-page="laptop"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/></svg><span>Laptop</span><b class="dot" id="away-dot" hidden></b></button>
+  </nav>
+</main>
+
+<div id="toasts" aria-live="assertive"></div>
+<audio id="voice" playsinline></audio>
+</body>
+</html>

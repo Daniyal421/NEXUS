@@ -110,6 +110,8 @@ Singleton {
     readonly property string iEyeOff: "\uf070"
     readonly property string iEdit: "\uf040"
     readonly property string iRobot: "\uf0e7"
+    readonly property string iPhone: "\uf10b"
+    readonly property string iMoon: "\uf186"
     readonly property string iPanel: "\uf0c9"
     readonly property string iHeart: "\uf004"
     readonly property string iUser: "\uf007"
