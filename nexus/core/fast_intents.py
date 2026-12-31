@@ -45,6 +45,36 @@ def _durations(text: str) -> tuple[str, str] | None:
     return " ".join(parts), _DUR.sub(" ", text)
 
 
+
+
+def _stopwatch(t: str) -> Intent | None:
+    low = t.lower().strip(" .!?")
+    m = _SNOOZE.match(low)
+    if m:
+        n = m.group(1) or m.group(2)
+        minutes = _NUM_WORDS.get(n, None) if n and not n.isdigit() else (int(n) if n else 5)
+        return Intent("timer_control", {"action": "snooze", "minutes": float(minutes)}) if minutes else None
+    if not re.search(r"\b(stopwatch|stop watch|timer)\b", low):
+        return None
+    if re.search(r"\bstop ?watch\b", low):
+        if re.search(r"\b(stop|end|finish)\b(?!\s*watch)", low.replace("stop watch", "stopwatch")):
+            return Intent("stopwatch", {"action": "stop"})
+        if re.search(r"\b(how long|check|time on|what'?s)\b", low):
+            return Intent("stopwatch", {"action": "check"})
+        if re.search(r"\b(pause|hold)\b", low):
+            return Intent("timer_control", {"action": "pause", "which": "all"})
+        if re.search(r"\b(resume|continue|unpause)\b", low):
+            return Intent("timer_control", {"action": "resume", "which": "all"})
+        if re.search(r"\b(start|begin|run|set)\b", low):
+            return Intent("stopwatch", {"action": "start"})
+        return None
+    if re.match(_POLITE + r"(?:pause|hold)\s+(?:the |my )?timers?$", low, re.I):
+        return Intent("timer_control", {"action": "pause", "which": "all"})
+    if re.match(_POLITE + r"(?:resume|unpause|continue|restart)\s+(?:the |my )?timers?$", low, re.I):
+        return Intent("timer_control", {"action": "resume", "which": "all"})
+    return None
+
+
 def _timer(t: str) -> Intent | None:
     low = t.lower()
     if not re.search(r"\b(timer|countdown)\b", low):
@@ -384,6 +414,9 @@ def _health(t: str) -> Intent | None:
     return None
 
 
+_SNOOZE = re.compile(_POLITE + r"(?:snooze(?: it| that| the timer)?(?: for (\w+) (?:more )?minutes?)?|(\w+) more minutes)[.!?]*$", re.I)
+
+
 def _screen(t: str) -> Intent | None:
     low = t.lower().strip().rstrip(".!?")
     thing = r"(?:error|message|warning|pop-?up|dialog|code|output|page|window|thing|crash|exception|traceback|log)"
@@ -404,7 +437,7 @@ def _dnd(t: str) -> Intent | None:
     return Intent("do_not_disturb", {"on": not off})
 
 
-PARSERS = (_lock, _boot_theme, _timer, _focus, _todo, _convert, _maths, _mic, _credits, _music, _launch, _play, _search, _phone, _health, _screen, _dnd)
+PARSERS = (_lock, _boot_theme, _stopwatch, _timer, _focus, _todo, _convert, _maths, _mic, _credits, _music, _launch, _play, _search, _phone, _health, _screen, _dnd)
 
 
 def parse(text: str) -> Intent | None:

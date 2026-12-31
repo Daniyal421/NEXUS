@@ -944,6 +944,22 @@
      "asks": ""
     },
     {
+     "say": "pause the timer  /  resume my timer  /  snooze  /  ten more minutes",
+     "does": "Pauses or resumes timers; snooze rings the one that just went off again later.",
+     "tools": [
+      "timer_control"
+     ],
+     "asks": ""
+    },
+    {
+     "say": "start a stopwatch  /  how long on the stopwatch?  /  stop the stopwatch",
+     "does": "A stopwatch that counts up (pause it like a timer).",
+     "tools": [
+      "stopwatch"
+     ],
+     "asks": ""
+    },
+    {
      "say": "focus mode for 45 minutes  /  stop focus mode",
      "does": "Silences small talk, NEXUS notifications and Do Not Disturb, then tells you when it's over.",
      "tools": [

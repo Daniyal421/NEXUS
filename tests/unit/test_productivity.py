@@ -59,7 +59,7 @@ def test_timer_rings_says_it_and_survives_a_restart(tmp_path):
         await t.add(0.2, "tea")
         long = await t.add(3600, "pasta")
         await asyncio.sleep(0.4)
-        assert said == ["Ding! Your tea timer is done."]
+        assert said == ["Ding! Your tea timer is done. Say snooze for five more minutes."]
         assert [x.label for x in t.list()] == ["pasta"]
         await t.stop()
         again = Timers(s)  # restart: the saved one comes back
@@ -345,3 +345,37 @@ def test_safety_net_settles_a_forgotten_speaking_state():
 
     for still, got, want in asyncio.run(go()):
         assert still == AssistantState.SPEAKING and got == want
+
+
+def test_pause_resume_snooze_and_stopwatch():
+    async def go():
+        s = make_services(FakeProvider([]))
+        said = []
+        s.bus.subscribe("voice.say", lambda e: said.append(e.payload["text"]))
+        t = Timers(s)
+        await t.start()
+        tea = await t.add(0.3, "tea")
+        await t.pause("tea")
+        await asyncio.sleep(0.4)
+        assert not said and tea.paused_left is not None  # paused: didn't ring
+        await t.resume("tea")
+        await asyncio.sleep(0.45)
+        assert len(said) == 1
+        again = await t.snooze(0.1)
+        assert again and again.label == "tea" and await t.snooze() is None  # only once per ring
+        await asyncio.sleep(0.25)
+        assert len(said) == 2
+        sw = await t.stopwatch("run")
+        await asyncio.sleep(0.2)
+        assert sw.elapsed >= 0.2 and "run stopwatch" in sw.describe()
+        await t.pause("run")
+        frozen = sw.elapsed
+        await asyncio.sleep(0.1)
+        assert sw.elapsed == frozen
+        await t.stop()
+        reloaded = Timers(s)  # a paused stopwatch survives a restart
+        await reloaded.start()
+        assert [x.kind for x in reloaded.list()] == ["stopwatch"]
+        await reloaded.stop()
+
+    asyncio.run(go())

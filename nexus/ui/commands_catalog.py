@@ -218,6 +218,8 @@ CATALOG: list[dict] = [
         "items": [
             ("set a tea timer for 3 minutes  /  90 second timer", "Rings to the second: says it and notifies. The last minute counts down on the island.", ["set_timer"], ""),
             ("how long is left on my timer?  /  cancel the pasta timer", "Lists or stops timers.", ["list_timers", "cancel_timer"], ""),
+            ("pause the timer  /  resume my timer  /  snooze  /  ten more minutes", "Pauses or resumes timers; snooze rings the one that just went off again later.", ["timer_control"], ""),
+            ("start a stopwatch  /  how long on the stopwatch?  /  stop the stopwatch", "A stopwatch that counts up (pause it like a timer).", ["stopwatch"], ""),
             ("focus mode for 45 minutes  /  stop focus mode", "Silences small talk, NEXUS notifications and Do Not Disturb, then tells you when it's over.", ["focus_mode"], ""),
             ("add buy milk and email Sam to my to-do list", "A simple to-do list; open items come up in the morning briefing.", ["add_todo"], ""),
             ("what's on my to-do list?  /  tick off buy milk", "Read, tick off or remove to-dos.", ["list_todos", "complete_todo"], ""),

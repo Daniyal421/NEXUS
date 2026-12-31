@@ -40,15 +40,27 @@ class Timer:
     label: str
     ends_at: float  # epoch seconds
     seconds: float
-    kind: str = "timer"  # timer | focus
+    kind: str = "timer"  # timer | focus | stopwatch (a stopwatch's ends_at is when it started)
+    paused_left: float | None = None  # seconds left while paused (stopwatch: seconds elapsed)
 
     @property
     def remaining(self) -> float:
+        if self.paused_left is not None:
+            return self.paused_left
         return max(0.0, self.ends_at - time.time())
 
+    @property
+    def elapsed(self) -> float:
+        if self.paused_left is not None:
+            return self.paused_left
+        return max(0.0, time.time() - self.ends_at)
+
     def describe(self) -> str:
+        if self.kind == "stopwatch":
+            name = f"{self.label} stopwatch" if self.label else "stopwatch"
+            return f"#{self.id} {name}: {fmt_duration(self.elapsed)}" + (" (paused)" if self.paused_left is not None else "")
         what = "focus session" if self.kind == "focus" else (f"{self.label} timer" if self.label else "timer")
-        return f"#{self.id} {what}: {fmt_duration(self.remaining)} left"
+        return f"#{self.id} {what}: {fmt_duration(self.remaining)} left" + (" (paused)" if self.paused_left is not None else "")
 
 
 @dataclass
@@ -68,6 +80,7 @@ class Timers:
         self._next = 1
         self.path = Path(services.config.paths.data_dir) / "timers.json"
         self.focus_saved: dict[str, Any] | None = None
+        self.last_rung: Timer | None = None  # for "snooze"
 
     # ── lifecycle ────────────────────────────────────────────────────────
     async def start(self) -> None:
@@ -81,7 +94,7 @@ class Timers:
                 t = Timer(**raw)
             except TypeError:
                 continue
-            if t.ends_at < time.time() - 600:
+            if t.kind != "stopwatch" and t.paused_left is None and t.ends_at < time.time() - 600:
                 if t.kind == "focus":
                     await self._end_focus()
                 continue  # too stale to ring
@@ -127,9 +140,54 @@ class Timers:
         return gone
 
     def list(self) -> list[Timer]:
-        return sorted(self.items.values(), key=lambda t: t.ends_at)
+        return sorted(self.items.values(), key=lambda t: (t.kind == "stopwatch", t.ends_at))
+
+    def timers(self, which: str | int | None) -> list[Timer]:
+        return [t for t in self.find(which) if t.kind != "stopwatch"]
+
+    async def pause(self, which: str | int | None) -> list[Timer]:
+        done = []
+        for t in self.find(which):
+            if t.paused_left is None:
+                t.paused_left = t.elapsed if t.kind == "stopwatch" else t.remaining
+                task = self._tasks.pop(t.id, None)
+                if task:
+                    task.cancel()
+                done.append(t)
+        if done:
+            await self._changed()
+        return done
+
+    async def resume(self, which: str | int | None) -> list[Timer]:
+        done = []
+        for t in self.find(which):
+            if t.paused_left is not None:
+                left, t.paused_left = t.paused_left, None
+                t.ends_at = time.time() - left if t.kind == "stopwatch" else time.time() + left
+                self._schedule(t)
+                done.append(t)
+        if done:
+            await self._changed()
+        return done
+
+    async def snooze(self, seconds: float = 300) -> Timer | None:
+        """Ring the timer that just went off again in a few minutes."""
+        last, self.last_rung = self.last_rung, None
+        if last is None or last.kind == "focus":
+            return None
+        return await self.add(seconds, last.label)
+
+    async def stopwatch(self, label: str = "") -> Timer:
+        t = Timer(self._next, label.strip()[:60], time.time(), 0, "stopwatch")
+        self._next += 1
+        self.items[t.id] = t
+        await self._changed()
+        return t
 
     def _schedule(self, t: Timer) -> None:
+        if t.kind == "stopwatch" or t.paused_left is not None:
+            return
+
         async def wait() -> None:
             try:
                 await asyncio.sleep(t.remaining)
@@ -149,7 +207,8 @@ class Timers:
             title, text = "Focus session done", f"Focus session's over, {fmt_duration(t.seconds)} done. Nice work! Take a little break."
         else:
             name = f"{t.label} timer" if t.label else "timer"
-            title, text = f"⏱ {name.capitalize()} done", f"Ding! Your {name} is done."
+            title, text = f"⏱ {name.capitalize()} done", f"Ding! Your {name} is done. Say snooze for five more minutes."
+        self.last_rung = t
         log.info("Timer #%s rang (%s)", t.id, t.label or t.kind)
         await self._changed()
         if self.s.notifications is not None:
@@ -168,7 +227,8 @@ class Timers:
                 log.warning("Couldn't save timers")
         await self.s.bus.publish(Event("timers.changed", {"items": [
             {"id": t.id, "label": t.label or ("Focus" if t.kind == "focus" else "Timer"), "kind": t.kind,
-             "ends_at": round(t.ends_at * 1000), "seconds": t.seconds} for t in self.list()]}, source="timers"))
+             "ends_at": round(t.ends_at * 1000), "seconds": t.seconds,
+             "paused_left": None if t.paused_left is None else round(t.paused_left)} for t in self.list()]}, source="timers"))
 
     # ── focus ────────────────────────────────────────────────────────────
     async def start_focus(self, minutes: float, label: str = "") -> Timer:

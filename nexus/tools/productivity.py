@@ -98,6 +98,64 @@ class CancelTimer(Tool):
         return ToolResult.success("Cancelled " + ", ".join(t.describe().split(":")[0] for t in gone))
 
 
+class TimerControl(Tool):
+    name = "timer_control"
+    description = ("Pause or resume a timer or stopwatch (which = label, #number or 'all'), or snooze the timer that just "
+                   "rang ('snooze', 'five more minutes'): it rings again after `minutes` (default 5).")
+    category = "productivity"
+    risk = RiskLevel.REVERSIBLE
+
+    class Args(ToolArgs):
+        action: Literal["pause", "resume", "snooze"]
+        which: str = Field("all", max_length=60)
+        minutes: float = Field(5, gt=0, le=240)
+
+    def available(self, s):
+        return (_timers(s) is not None, "timers not running")
+
+    async def run(self, args, ctx):
+        tm = _timers(ctx.services)
+        if args.action == "snooze":
+            t = await tm.snooze(args.minutes * 60)
+            if t is None:
+                return ToolResult.failure("no timer has just rung, so there's nothing to snooze")
+            return ToolResult.success(f"Snoozed: it'll ring again in {fmt_duration(args.minutes * 60)}", {"id": t.id})
+        done = await (tm.pause if args.action == "pause" else tm.resume)(args.which)
+        if not done:
+            return ToolResult.failure(f"no {'running' if args.action == 'pause' else 'paused'} timer matching {args.which!r}")
+        return ToolResult.success(("Paused " if args.action == "pause" else "Resumed ") + "; ".join(t.describe() for t in done))
+
+
+class Stopwatch(Tool):
+    name = "stopwatch"
+    description = ("A stopwatch that counts up: action 'start' (optional label), 'check' (how long so far), 'stop' "
+                   "(says the final time and removes it). Pause/resume it with timer_control.")
+    category = "productivity"
+    risk = RiskLevel.REVERSIBLE
+
+    class Args(ToolArgs):
+        action: Literal["start", "check", "stop"] = "start"
+        label: str = Field("", max_length=60)
+
+    def available(self, s):
+        return (_timers(s) is not None, "timers not running")
+
+    async def run(self, args, ctx):
+        tm = _timers(ctx.services)
+        if args.action == "start":
+            t = await tm.stopwatch(args.label)
+            return ToolResult.success(f"Stopwatch #{t.id} started", {"id": t.id})
+        watches = [t for t in tm.find(args.label or "all") if t.kind == "stopwatch"]
+        if not watches:
+            return ToolResult.failure("no stopwatch is running")
+        if args.action == "check":
+            return ToolResult.success("; ".join(t.describe() for t in watches))
+        final = "; ".join(t.describe() for t in watches)
+        for t in watches:
+            await tm.cancel(t.id)
+        return ToolResult.success(f"Stopped: {final}")
+
+
 class FocusMode(Tool):
     name = "focus_mode"
     description = ("Start a focus session (pomodoro) for N minutes: silences NEXUS's small talk, its notifications and "
