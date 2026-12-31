@@ -13,6 +13,7 @@ import os
 import socket
 import wave
 from pathlib import Path
+from typing import Any
 
 import httpx
 import numpy as np
@@ -63,9 +64,19 @@ class WhisperSTT:
         self._client: httpx.AsyncClient | None = None
         self._lock = asyncio.Lock()
 
+    name = "whisper.cpp"
+
     @property
     def available(self) -> bool:
         return self.cli.is_file() and os.access(self.cli, os.X_OK) and self.model.is_file()
+
+    @property
+    def running(self) -> bool:
+        return self._url is not None
+
+    @property
+    def uses_gpu(self) -> bool:  # a CUDA/Vulkan/Metal build keeps the graphics card awake while loaded
+        return any(k in str(self.cli).lower() for k in ("cuda", "vulkan", "metal", "hip"))
 
     async def start(self) -> None:
         if self._proc or not self.available or not self.server_exe.is_file():
@@ -145,3 +156,170 @@ class WhisperSTT:
         if not r.ok:
             raise RuntimeError(f"whisper-cli failed: {r.stderr[-300:]}")
         return " ".join(r.stdout.split())
+
+
+class PhononSTT:
+    """Phonon 2.5 by Fermion Research (https://github.com/fermionresearch/phonon).
+
+    A ~160 MB speech model (derived from NVIDIA's Parakeet TDT 0.6B; weights CC-BY-4.0, code
+    Apache-2.0) that runs on the CPU, so the graphics card stays free for the language model.
+    ``fermion serve`` runs it behind a private Unix socket (no network port at all), keeping the
+    model loaded. Names NEXUS has learned are passed as hotwords. whisper.cpp takes over if
+    Phonon isn't installed or a request fails.
+    """
+
+    name = "Phonon 2.5"
+    uses_gpu = False
+
+    def __init__(self, config: STTConfig, fallback: WhisperSTT | None = None) -> None:
+        self.config = config
+        self.bin = Path(config.phonon_bin).expanduser()
+        self.fallback = fallback
+        self._proc: asyncio.subprocess.Process | None = None
+        self._client: httpx.AsyncClient | None = None
+        self._lock = asyncio.Lock()
+        self._ready = False
+        self._failures = 0
+
+    @staticmethod
+    def socket_path() -> Path:
+        from nexus.core.paths import runtime_dir
+
+        return runtime_dir() / "phonon.sock"
+
+    @property
+    def installed(self) -> bool:
+        return self.bin.is_file() and os.access(self.bin, os.X_OK)
+
+    @property
+    def available(self) -> bool:
+        return self.installed or bool(self.fallback and self.fallback.available)
+
+    @property
+    def running(self) -> bool:
+        return self._ready
+
+    async def start(self) -> None:
+        if self.installed and self._proc is None:
+            sock = self.socket_path()
+            sock.unlink(missing_ok=True)
+            env = {**os.environ, "HF_HUB_DISABLE_TELEMETRY": "1"}
+            if _model_cached(self.config.phonon_model):
+                env["HF_HUB_OFFLINE"] = "1"  # already downloaded: never touch the network
+            self._proc = await asyncio.create_subprocess_exec(
+                str(self.bin), "serve", self.config.phonon_model, "--unix-socket", str(sock),
+                "--threads", str(self.config.phonon_threads),
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL, start_new_session=True, env=env)
+            self._client = httpx.AsyncClient(transport=httpx.AsyncHTTPTransport(uds=str(sock)),
+                                             base_url="http://phonon", timeout=self.config.timeout_seconds)
+            for _ in range(300):  # the first start downloads the model (~160 MB)
+                await asyncio.sleep(0.2)
+                if self._proc.returncode is not None:
+                    break
+                try:
+                    if (await self._client.get("/health")).status_code == 200:
+                        self._ready = True
+                        log.info("Phonon (%s) ready", self.config.phonon_model)
+                        break
+                except httpx.HTTPError:
+                    continue
+            if not self._ready:
+                log.warning("Phonon didn't start; using whisper.cpp")
+                await self._stop_server()
+        if not self._ready and self.fallback is not None:
+            await self.fallback.start()
+
+    async def _stop_server(self) -> None:
+        self._ready = False
+        if self._client:
+            await self._client.aclose()
+            self._client = None
+        if self._proc and self._proc.returncode is None:
+            self._proc.terminate()
+            try:
+                await asyncio.wait_for(self._proc.wait(), 3)
+            except TimeoutError:
+                self._proc.kill()
+        self._proc = None
+        self.socket_path().unlink(missing_ok=True)
+
+    async def stop(self) -> None:
+        await self._stop_server()
+        if self.fallback is not None:
+            await self.fallback.stop()
+
+    @staticmethod
+    def hotwords(prompt: str) -> list[str]:
+        """Learned names and the wake word from whisper's prompt, as Phonon hotwords (25 at most)."""
+        words: list[str] = []
+        for w in prompt.replace(",", " ").replace(".", " ").split():
+            w = w.strip("\"'()[]")
+            if len(w) >= 3 and w.casefold() not in {x.casefold() for x in words}:
+                words.append(w)
+        return words[:25]
+
+    async def _post(self, wav: bytes, prompt: str) -> str:
+        assert self._client is not None
+        data: dict[str, str] = {"model": self.config.phonon_model, "response_format": "json"}
+        words = self.hotwords(prompt)
+        files: list[tuple[str, Any]] = [("file", ("a.wav", wav, "audio/wav"))]
+        files += [("hotwords", (None, w)) for w in words]
+        r = await self._client.post("/v1/audio/transcriptions", data=data, files=files)
+        r.raise_for_status()
+        return clean_transcript(str(r.json().get("text", "")))
+
+    async def transcribe(self, audio: np.ndarray, sample_rate: int = 16000, *, prompt: str = "") -> str:
+        if np.asarray(audio).size < sample_rate * 0.25:
+            return ""
+        if self._ready and self._client is not None:
+            wav = to_wav_bytes(audio, sample_rate)
+            async with self._lock:
+                try:
+                    text = await self._post(wav, prompt)
+                    self._failures = 0
+                    return text
+                except (httpx.HTTPError, ValueError) as exc:
+                    self._failures += 1
+                    log.warning("Phonon request failed (%s)%s", exc, "; using whisper.cpp" if self.fallback else "")
+                    if self._failures >= 3:  # keeps failing: restart it in the background
+                        asyncio.get_running_loop().create_task(self._restart())
+        if self.fallback is not None and self.fallback.available:
+            return await self.fallback.transcribe(audio, sample_rate, prompt=prompt)
+        raise RuntimeError("no speech recognition available (Phonon isn't running, whisper.cpp isn't installed)")
+
+    async def _restart(self) -> None:
+        self._failures = 0
+        await self._stop_server()
+        await self.start()
+
+    async def transcribe_file(self, path: Path) -> str:
+        if self._ready and self._client is not None and path.suffix.lower() in (".wav", ".flac", ".ogg", ".opus", ".mp3", ".aiff"):
+            async with self._lock:
+                try:
+                    r = await self._client.post("/v1/audio/transcriptions", data={"model": self.config.phonon_model, "response_format": "text"},
+                                                files={"file": (path.name, path.read_bytes())}, timeout=600)
+                    r.raise_for_status()
+                    return " ".join(r.text.split())
+                except httpx.HTTPError as exc:
+                    log.warning("Phonon couldn't transcribe %s: %s", path.name, exc)
+        if self.fallback is not None and self.fallback.available:
+            return await self.fallback.transcribe_file(path)
+        raise RuntimeError("no speech recognition available for files")
+
+
+def _model_cached(model: str) -> bool:
+    base = Path(os.environ.get("FERMION_CACHE_DIR") or Path.home() / ".cache" / "fermion") / "speech"
+    want = {"phonon-2.5": "Phonon-2.5", "phonon-2.5-en": "Phonon-2.5-English", "phonon-2": "Phonon-2"}.get(model, "")
+    return bool(want) and (base / f"FermionResearch__{want}").is_dir()
+
+
+def make_stt(config: STTConfig) -> "WhisperSTT | PhononSTT":
+    """The configured speech recogniser: Phonon (with whisper.cpp behind it) or whisper.cpp alone."""
+    whisper = WhisperSTT(config)
+    engine = config.engine.lower()
+    if engine == "whisper":
+        return whisper
+    phonon = PhononSTT(config, fallback=whisper)
+    if engine == "phonon" or phonon.installed:
+        return phonon
+    return whisper

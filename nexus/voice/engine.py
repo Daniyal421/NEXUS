@@ -131,7 +131,7 @@ class VoiceEngine:
     async def start(self) -> None:
         s = self.s
         if not s.stt or not s.stt.available:
-            raise RuntimeError("whisper.cpp is not available; voice input disabled")
+            raise RuntimeError("no speech recognition (Phonon or whisper.cpp) is available; voice input disabled")
         if self.cfg.wakeword.engine == "openwakeword":
             self.oww = await asyncio.to_thread(OpenWakeWordDetector, self.cfg.wakeword.model_path, self.cfg.wakeword.threshold)
 
