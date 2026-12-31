@@ -52,7 +52,7 @@ CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
                   "clipboard", "copied", "i copied", "paste", "copy", "i live", "my city", "location"),
     "productivity": ("timer", "countdown", "stopwatch", "time left", "how long left", "ring", "alarm", "pomodoro",
                      "focus", "concentrate", "deep work", "to-do", "todo", "to do", "task list", "my tasks", "tick off",
-                     "add ", "calculate", "calculator", "math", "maths", "how much is",
+                     "add ", "table", "chart", "graph", "quiz", "compare", "calculate", "calculator", "math", "maths", "how much is",
                      "plus", "minus", "times", "divided", "percent", "%", "sqrt", "square root", "power of", "convert",
                      "voice effect", "effect", "reverb", "radio voice", "in miles", "in km", "in kg", "in pounds", "celsius", "fahrenheit", "how many", "credits", "elevenlabs", "cloud", "spent", "spending", "kimi", "openrouter",
                      "mic", "microphone", "can you hear", "+", "*", "^", " x ", "÷", "×"),

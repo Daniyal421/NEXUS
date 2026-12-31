@@ -279,6 +279,9 @@ Singleton {
             reply = "";
             streaming = "";
             break;
+        case "card":
+            conversation.append({ role: "card", text: JSON.stringify(m.card || {}), time: m.time || "", tools: "", ok: true });
+            break;
         case "toast":
             showToast(m.text || "", m.kind);
             break;

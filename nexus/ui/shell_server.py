@@ -401,6 +401,8 @@ class ShellServer:
             if p.get("phase") == "sending":
                 return {"t": "toast", "kind": "info", "text": f"☁ Sending this to {p.get('provider')}/{p.get('model')} (cloud model)"}
             return None
+        if t == "ui.card":
+            return {"t": "card", "card": p, "time": _now()}
         if t == EventType.AGENT_UPDATE:
             return {"t": "agent", **p}
         if t == "ai.stats":

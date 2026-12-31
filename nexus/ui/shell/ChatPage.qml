@@ -61,11 +61,24 @@ ColumnLayout {
             required property string tools
             required property bool ok
             readonly property bool mine: role === "user"
+            readonly property bool isCard: role === "card"
             width: ListView.view.width
-            height: bubble.height + (toolsText.visible ? toolsText.height + 6 : 0)
+            height: isCard ? cardLoader.height : bubble.height + (toolsText.visible ? toolsText.height + 6 : 0)
+
+            Loader {
+                id: cardLoader
+                active: msg.isCard
+                width: parent.width
+                height: item ? item.implicitHeight : 0
+                sourceComponent: CardView {
+                    width: msg.width
+                    cardData: { try { return JSON.parse(msg.text); } catch (e) { return {}; } }
+                }
+            }
 
             Rectangle {
                 id: bubble
+                visible: !msg.isCard
                 anchors.right: msg.mine ? parent.right : undefined
                 width: msg.mine ? Math.min(body.implicitWidth + 28, parent.width * 0.85) : parent.width
                 height: body.implicitHeight + (msg.mine ? 18 : 4)
@@ -92,7 +105,7 @@ ColumnLayout {
                 anchors.top: bubble.bottom
                 anchors.topMargin: 6
                 width: parent.width
-                visible: !msg.mine && msg.tools !== ""
+                visible: !msg.mine && !msg.isCard && msg.tools !== ""
                 text: msg.tools
                 color: Theme.textTertiary
                 wrapMode: Text.Wrap

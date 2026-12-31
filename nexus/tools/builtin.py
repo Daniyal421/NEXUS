@@ -27,6 +27,7 @@ MODULES = [
     "nexus.tools.sandbox",
     "nexus.tools.chess",
     "nexus.tools.clipping",
+    "nexus.tools.cards",
 ]
 
 

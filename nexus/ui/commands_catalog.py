@@ -234,6 +234,7 @@ CATALOG: list[dict] = [
             ("how many voice credits do I have left?", "ElevenLabs characters left this month; it switches to the local voice before they run out.", ["voice_credits"], ""),
             ("speak in my discord call  /  stop talking in the call", "Adds a temporary microphone, 'NEXUS Mic (you + NEXUS)', carrying your voice and NEXUS's; pick it in your call app. Asks first.", ["call_microphone"], "asks"),
             ("give your voice a radio effect  /  use the jarvis effect  /  no voice effect", "An effect on NEXUS's voice for the current mode: radio, reverb, jarvis or helmet.", ["voice_effect"], ""),
+            ("compare these three laptops in a table  /  chart my week  /  quiz me on capitals", "Shows a table, a bar or line chart, or a quiz you can retry, in the panel's chat.", ["show_card"], ""),
             ("work out the compound interest on 5000 at 4% for 10 years with python", "Runs a Python script in a sandbox with no internet and no access to your files; files it makes go to ~/Documents/NEXUS/python.", ["run_python"], ""),
             ("how much have I spent on cloud models?", "This month's spending on the optional cloud AI models and the monthly limit.", ["cloud_usage"], ""),
             ("think hard about how to structure my thesis", "Starting a request with \"think hard\" turns on reasoning (and the heavy model, if set) for that one request.", [], ""),
