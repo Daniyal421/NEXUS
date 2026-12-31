@@ -401,6 +401,10 @@ class ShellServer:
             if p.get("phase") == "sending":
                 return {"t": "toast", "kind": "info", "text": f"☁ Sending this to {p.get('provider')}/{p.get('model')} (cloud model)"}
             return None
+        if t == "observe.changed":
+            return {"t": "observe", "on": bool(p.get("on")), "goal": p.get("goal", ""), "ends_at": p.get("ends_at", 0)}
+        if t == "clipping.changed":
+            return {"t": "clipping", "on": bool(p.get("on"))}
         if t == "ui.card":
             return {"t": "card", "card": p, "time": _now()}
         if t == EventType.AGENT_UPDATE:

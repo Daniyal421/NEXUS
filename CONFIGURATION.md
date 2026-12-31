@@ -138,6 +138,7 @@ agent_model = "moonshot/kimi-k3"
 | `tools.plugin_paths` | `[]` | Directories of extra tool modules (see CONTRIBUTING.md) |
 | `vision.enabled`, `capture_permission` | true, `ask` | `ask`: every capture needs approval; `allow`; `deny` |
 | `vision.model`, `ocr`, `unload_chat_model` | auto (`gemma3:4b`), true, true | Unloading frees VRAM/RAM for the vision model |
+| `vision.observe_excluded_apps` | KeePassXC, Bitwarden, 1Password, Signal | Screen-watch sessions ("tell me when the export finishes") skip looking while these are focused, as they do for sensitive-looking windows. Sessions last at most 2 hours, show 👁 in the panel, and delete every screenshot right after reading it |
 | `notifications.enabled`, `desktop`, `spoken`, `muted`, `min_priority` | | Delivery. Suppressed notifications are still kept in history |
 | `notifications.quiet_hours_start/end` | `""` | e.g. `22:00` / `07:00`. Only critical notifications get through |
 | `automation.enabled`, `tick_seconds` | true, 15 | Routine scheduler |

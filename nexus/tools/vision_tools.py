@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from typing import Literal
 
 from pydantic import Field
@@ -271,3 +272,60 @@ class TranscribeAudio(Tool):
             return ToolResult.failure(f"{path} does not exist")
         text = await ctx.services.stt.transcribe_file(path)
         return ToolResult.success(f"{len(text.split())} words", text[:20000])
+
+
+class WatchScreen(Tool):
+    name = "watch_screen"
+    description = ("Keep an eye on the screen for a while and say when something appears: 'tell me when the export "
+                   "finishes', 'watch for an error'. look_for = words to spot with OCR (e.g. ['Export complete', 'Done']); "
+                   "question = a yes/no question for the vision model instead (slower). Expires after `minutes` "
+                   "(max 120). action 'stop' ends it, 'status' says what it's watching for.")
+    category = "vision"
+    risk = RiskLevel.SENSITIVE
+    timeout = 20.0
+
+    class Args(ToolArgs):
+        action: Literal["start", "stop", "status"] = "start"
+        goal: str = Field("", max_length=160, description="what the user wants to know, in their words")
+        look_for: list[str] = Field(default_factory=list, max_length=8)
+        question: str = Field("", max_length=300)
+        interval_seconds: int = Field(30, ge=10, le=600)
+        minutes: int = Field(30, ge=1, le=120)
+
+    def available(self, s):
+        if s.perception is None:
+            return False, "perception unavailable"
+        return s.perception.can_capture
+
+    def assess(self, args, s):
+        if args.action != "start":
+            return Assessment(RiskLevel.READ_ONLY, "screen watch " + args.action)
+        if s.config.vision.capture_permission == "deny":
+            raise PermissionDenied("screen capture is denied in settings")
+        return Assessment(RiskLevel.SENSITIVE, f"looks at your screen every {args.interval_seconds} s for up to "
+                                               f"{args.minutes} min (each screenshot is deleted right after)")
+
+    def describe(self, args):
+        return f"watch the screen: {args.goal or ', '.join(args.look_for) or args.question}"[:160] if args.action == "start" else f"screen watch: {args.action}"
+
+    async def run(self, args, ctx):
+        from nexus.vision.observe import Observer
+
+        s = ctx.services
+        obs: Observer = s.extras.setdefault("observer", Observer(s))
+        if args.action == "status":
+            sess = obs.session
+            if not obs.on or sess is None:
+                return ToolResult.success("not watching the screen")
+            left = max(0, int((sess.ends_at - time.time()) / 60))
+            return ToolResult.success(f"watching for “{sess.goal}”, {sess.looks} looks so far, {left} min left")
+        if args.action == "stop":
+            was = obs.on
+            await obs.stop(quiet=True)
+            return ToolResult.success("Stopped watching the screen" if was else "I wasn't watching the screen")
+        if not args.look_for and not args.question:
+            return ToolResult.failure("tell me what to look for (look_for words) or a yes/no question")
+        sess = await obs.start(args.goal or ", ".join(args.look_for) or args.question, args.look_for, args.question,
+                               args.interval_seconds, args.minutes)
+        return ToolResult.success(f"Watching the screen every {int(sess.interval)} s for up to {args.minutes} min; "
+                                  "I'll tell you when I see it")

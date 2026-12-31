@@ -205,6 +205,8 @@ class VisionConfig:
     model: str = ""
     ocr: bool = True
     unload_chat_model: bool = True
+    # Screen-watch sessions never look while these apps are focused (window class or title words)
+    observe_excluded_apps: list[str] = field(default_factory=lambda: ["keepassxc", "bitwarden", "1password", "signal"])
 
 
 @dataclass(slots=True)

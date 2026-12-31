@@ -126,6 +126,7 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 | Say | What happens |
 |---|---|
 | what's on my screen?  /  explain this error | Looks at the screen with the vision model. |
+| tell me when the export finishes  /  watch my screen for an error | Looks at the screen every 30 s (OCR, screenshots deleted at once) for up to 2 hours and says when it sees it. Asks first; shows 👁 in the panel. *asks.* |
 | what's this bit?  /  look at this part of my screen | Drag a box around the part to look at (slurp on Hyprland, Spectacle on KDE); only that area is captured. |
 | read the text on my screen | Fast OCR of the screen or focused window. |
 | take a screenshot | Saves to ~/Pictures/Screenshots. |

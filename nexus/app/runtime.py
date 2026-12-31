@@ -300,6 +300,8 @@ class NexusRuntime:
                     await part.stop()
                 except Exception:
                     pass
+        if s.extras.get("observer"):
+            await s.extras.pop("observer").stop(quiet=True)
         if s.extras.get("clipper"):
             await s.extras.pop("clipper").stop()  # the replay buffer never outlives NEXUS
         if s.extras.get("call_mic"):

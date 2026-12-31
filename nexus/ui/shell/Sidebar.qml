@@ -130,6 +130,8 @@ PanelWindow {
                             : Backend.speaking ? "speaking"
                             : Backend.working ? (Backend.currentStep || "thinking…")
                             : Backend.micMuted && Backend.voiceRunning ? "⚠ your microphone is muted"
+                            : Backend.observing !== "" ? "👁 watching the screen for “" + Backend.observing + "”"
+                            : Backend.clipping ? "⏺ clipping: keeping the last 30 s"
                             : Backend.timers.length > 0 ? "⏱ " + Backend.timers.map(t => t.label).join(", ") + " running · " + Backend.model
                             : Backend.voiceRunning ? "say “" + Backend.wakeWord + "” · " + Backend.model
                             : "voice off · " + Backend.model

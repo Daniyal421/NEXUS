@@ -22,6 +22,8 @@ Singleton {
     property string model: ""
     property var timers: []                // running timers/focus, soonest first
     property bool micMuted: false          // the system microphone is muted
+    property string observing: ""          // a screen-watch session is running (its goal)
+    property bool clipping: false          // the screen replay buffer is on
     property var models: []
     property string accent: ""
     property bool adaptiveColors: true
@@ -278,6 +280,12 @@ Singleton {
             request = "";
             reply = "";
             streaming = "";
+            break;
+        case "observe":
+            observing = m.on ? (m.goal || "something") : "";
+            break;
+        case "clipping":
+            clipping = m.on === true;
             break;
         case "card":
             conversation.append({ role: "card", text: JSON.stringify(m.card || {}), time: m.time || "", tools: "", ok: true });
