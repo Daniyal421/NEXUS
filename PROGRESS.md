@@ -10,8 +10,9 @@ Plan: `FEATURE_GAP.md`. Reference clones: `~/nexus-reference` (never committed).
 - [x] Phase 1: features #9–14, #22–40 — committed, tests pass, live-tested (stopwatch, cards, commitments)
 - [x] Phase 2: agent engine (#1–8) — nexus/agent/ (engine, schedule, skills), approval categories, Agent page; live-tested (create + verify a file)
 - [x] Phase 3: Memory library + Memory page (nexus/memory/library.py, MemoryPage.qml); live-tested (add, answer with citation, delete)
-- [ ] Phase 4: NEXUS-MACOS — IN PROGRESS
-- [ ] Phase 5: push NEXUS, NEXUS-KDE, NEXUS-MACOS
+- [~] Phase 4: NEXUS-MACOS — core macOS backend pushed; ~/NEXUS-MACOS committed (6 commits), GitHub repo created but EMPTY: push blocked until gh has the `workflow` scope (gh auth refresh -h github.com -s workflow). Then push, watch Actions, fix compile errors.
+- [~] Phase 5: NEXUS pushed; NEXUS-KDE pushed (Agents + Memory tabs, poppler); hyprland-ecosystem pushed (poppler, zenity). Its templates/nexus-config.toml has an uncommitted change from 2026-12-23 (butler + bm_george): left alone, waiting on the user. NEXUS-MACOS waits on Phase 4.
+- [ ] Then: iPhone app connected to the laptop's NEXUS
 
 ## Notes for resuming
 
