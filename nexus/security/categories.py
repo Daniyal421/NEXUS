@@ -79,7 +79,8 @@ def categorize(tool_name: str, args: dict[str, Any], reason: str = "", sends_out
     cats: set[str] = set()
     if tool_name in _DELETE_TOOLS:
         cats.add("delete")
-    if tool_name in _SEND_TOOLS or sends_out:
+    harmless_phone = tool_name == "phone" and str(args.get("action", "")) in ("ring", "ping", "find", "status", "locate")
+    if (tool_name in _SEND_TOOLS or sends_out) and not harmless_phone:
         cats.add("send")
     if tool_name in _SYSTEM_TOOLS:
         cats.add("system")

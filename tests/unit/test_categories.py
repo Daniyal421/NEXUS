@@ -60,3 +60,8 @@ def test_category_actions_always_ask_even_when_auto_approved_or_preapproved():
 
     r1, r2 = asyncio.run(go())
     assert r1.ok and not r2.ok and verdicts == ["allow", "ask"]
+
+
+def test_ringing_the_phone_is_not_sending():
+    assert categorize("phone", {"action": "ring"}, sends_out=True) == set()
+    assert categorize("phone", {"action": "share", "target": "x"}, sends_out=True) == {"send"}
