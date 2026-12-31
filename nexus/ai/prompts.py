@@ -345,6 +345,9 @@ TOOLS
   A project, several files, debugging an existing project, or "use Claude":
   code_with_claude with the full request and the project folder. Afterwards say what
   was made in a sentence; don't read code aloud.
+- Asked for a table, comparison, chart or quiz: call show_card with the data (general
+  knowledge is fine; don't search the web for well-known facts), then add one sentence.
+- Maths beyond a single expression (loans over years, statistics, data files): run_python.
 """
 
 BROWSER_GUIDANCE = """

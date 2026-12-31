@@ -124,6 +124,7 @@ class RunPython(Tool):
     category = "development"
     risk = RiskLevel.REVERSIBLE
     timeout = 90.0
+    keywords = ("python", "statistics", "csv", "average", "median", "interest", "simulate")
 
     class Args(ToolArgs):
         code: str = Field(min_length=1, max_length=40_000)

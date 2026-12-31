@@ -39,7 +39,7 @@ CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
     "media": ("clip", "clipping", "replay", "record", "screenshot", "audio", "transcribe", "recording", "mp3", "wav"),
     "automation": ("routine", "automat", "every ", "schedule", "remind", "reminder", "when i ", "whenever", "each morning", "every morning", "daily", "timer", "in an hour", "minutes", "later", "focus mode"),
     "notifications": ("be quiet", "shush", "shut up", "so quiet", "why quiet", "interrupt", "stop talking", "talk again", "speak up", "on your own", "unprompted", "chatty", "notif", "notify", "alert", "mute", "do not disturb", "dnd", "quiet", "focus mode"),
-    "browser": ("tab", "tabs", "browser", "zen", "website", "site", "web page", "webpage", "page", "youtube", "video",
+    "browser": ("tab!", "tabs!", "browser", "zen", "website", "site", "web page", "webpage", "page", "youtube", "video",
                 "watch", "gmail", "email", "e-mail", "mail", "inbox", "draft", "compose", "click", "link", "button",
                 "scroll", "go back", "reload", "refresh", "sign in", "log in", "form", "fill", "search for", "google",
                 ".com", ".org", ".net", ".io", ".co", "http", "reddit", "github", "wikipedia", "amazon", "netflix", "spotify",
@@ -62,11 +62,16 @@ CATEGORY_KEYWORDS: dict[str, tuple[str, ...]] = {
 }
 
 
-# Keywords match at a word start ("app" ≠ "happy", but "automat" matches "automation").
-_PATTERNS = {
-    c: re.compile("|".join((r"(?<![\w])" if w.strip()[:1].isalnum() else "") + re.escape(w.strip()) for w in words))
-    for c, words in CATEGORY_KEYWORDS.items()
-}
+# Keywords match at a word start ("app" ≠ "happy", but "automat" matches "automation");
+# a trailing "!" means the whole word only ("tab!" ≠ "table").
+def _kw(w: str) -> str:
+    w = w.strip()
+    whole = w.endswith("!")
+    w = w.rstrip("!")
+    return (r"(?<![\w])" if w[:1].isalnum() else "") + re.escape(w) + (r"(?![\w])" if whole else "")
+
+
+_PATTERNS = {c: re.compile("|".join(_kw(w) for w in words)) for c, words in CATEGORY_KEYWORDS.items()}
 
 
 # "write a script that…", "build me an app", "code a function", "use claude": the
@@ -106,14 +111,15 @@ class ToolSelector:
         if coding:
             cats.add("development")
         words = set(re.findall(r"[a-z0-9]+", text.casefold()))
-        chosen = [t for t in tools if (t.name in CORE or t.category in cats or words & set(getattr(t, "keywords", ())))
+        named = {t.name for t in tools if words & set(getattr(t, "keywords", ()))}  # the request names this tool's subject
+        chosen = [t for t in tools if (t.name in CORE or t.category in cats or t.name in named)
                   and not (coding and t.name in WITHHELD_WHEN_CODING)]
         if len(chosen) > self.max_tools:
-            # Keep the categories the request matches most strongly.
+            # Keep core and directly named tools, then the categories the request matches most strongly.
             t_low = f" {text.casefold()} "
             strength = {c: len(_PATTERNS[c].findall(t_low)) if c in _PATTERNS else 0 for c in cats}
-            core = [t for t in chosen if t.name in CORE]
-            rest = sorted((t for t in chosen if t.name not in CORE), key=lambda t: -strength.get(t.category, 0))
+            core = [t for t in chosen if t.name in CORE or t.name in named]
+            rest = sorted((t for t in chosen if t.name not in CORE and t.name not in named), key=lambda t: -strength.get(t.category, 0))
             chosen = core + rest[: self.max_tools - len(core)]
         return chosen
 

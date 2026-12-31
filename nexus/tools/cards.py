@@ -36,6 +36,7 @@ class ShowCard(Tool):
                    "'compare these phones', 'chart my screen time', 'quiz me on French verbs'. Then reply briefly.")
     category = "productivity"
     risk = RiskLevel.READ_ONLY
+    keywords = ("table", "chart", "graph", "quiz", "compare", "comparing", "comparison", "plot")
 
     class Args(ToolArgs):
         kind: Literal["table", "bar", "line", "quiz"]

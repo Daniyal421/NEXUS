@@ -75,6 +75,7 @@ class Tool(ABC):
     risk: ClassVar[RiskLevel] = RiskLevel.READ_ONLY
     timeout: ClassVar[float] = 30.0
     sends_out: ClassVar[bool] = False  # sends data off the computer or to other people (email, messages…)
+    keywords: ClassVar[tuple[str, ...]] = ()  # words that offer this tool even outside its category
 
     def available(self, services: "Services") -> tuple[bool, str]:
         """Whether this tool can work right now (dependency present, etc.)."""
