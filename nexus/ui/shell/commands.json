@@ -906,6 +906,14 @@
      "asks": ""
     },
     {
+     "say": "I'm heading out  /  go into away mode  /  I'm back  /  how's the battery?",
+     "does": "Away mode: minimum power (power-saver, screen off and locked, mic off, kept awake) while NEXUS and agents keep running for the phone app. Unlock to come back.",
+     "tools": [
+      "away_mode"
+     ],
+     "asks": ""
+    },
+    {
      "say": "sync my login screen  /  match the boot menu to my wallpaper",
      "does": "Re-colours GRUB and SDDM (Nimbus) to the current wallpaper.",
      "tools": [
