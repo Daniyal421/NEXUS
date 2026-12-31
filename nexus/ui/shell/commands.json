@@ -562,6 +562,14 @@
      "asks": ""
     },
     {
+     "say": "what's this bit?  /  look at this part of my screen",
+     "does": "Drag a box around the part to look at (slurp on Hyprland, Spectacle on KDE); only that area is captured.",
+     "tools": [
+      "analyse_screen"
+     ],
+     "asks": ""
+    },
+    {
      "say": "read the text on my screen",
      "does": "Fast OCR of the screen or focused window.",
      "tools": [

@@ -76,7 +76,7 @@ class Perception:
     def looks_sensitive(self, title: str) -> bool:
         return bool(SENSITIVE_TITLES.search(title))
 
-    async def capture(self, target: Literal["screen", "active_window"] = "screen") -> Capture:
+    async def capture(self, target: Literal["screen", "active_window", "area"] = "screen") -> Capture:
         ok, why = self.can_capture
         if not ok:
             raise RuntimeError(why)

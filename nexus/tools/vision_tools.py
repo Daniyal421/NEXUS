@@ -44,7 +44,8 @@ async def guarded_capture(ctx, target: str):
 def _capture_assessment(s, target: str) -> Assessment:
     perm = s.config.vision.capture_permission
     level = RiskLevel.REVERSIBLE if perm == "allow" else RiskLevel.SENSITIVE
-    return Assessment(level, f"captures the {target.replace('_', ' ')} (screen contents are private)")
+    what = "area you select" if target == "area" else target.replace("_", " ")
+    return Assessment(level, f"captures the {what} (screen contents are private)")
 
 
 class AnalyseScreen(Tool):
@@ -56,7 +57,7 @@ class AnalyseScreen(Tool):
 
     class Args(ToolArgs):
         question: str = Field("What is on the screen?", max_length=500)
-        target: Literal["screen", "active_window"] = "screen"
+        target: Literal["screen", "active_window", "area"] = Field("screen", description="'area' lets the user drag a box around the part to look at ('look at this bit', 'what's this here?')")
 
     def available(self, s):
         if s.perception is None:
@@ -88,7 +89,7 @@ class ReadScreenText(Tool):
     timeout = 60.0
 
     class Args(ToolArgs):
-        target: Literal["screen", "active_window"] = "active_window"
+        target: Literal["screen", "active_window", "area"] = "active_window"
 
     def available(self, s):
         if s.perception is None:
@@ -229,7 +230,7 @@ class CaptureScreenshot(Tool):
     risk = RiskLevel.REVERSIBLE
 
     class Args(ToolArgs):
-        target: Literal["screen", "active_window"] = "screen"
+        target: Literal["screen", "active_window", "area"] = Field("screen", description="'area' lets the user drag a box around the part to look at ('look at this bit', 'what's this here?')")
 
     def available(self, s):
         if s.perception is None:

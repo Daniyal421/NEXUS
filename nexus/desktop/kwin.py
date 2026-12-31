@@ -363,8 +363,10 @@ class KWin:
             title = w.title if w else ""
         except Exception:
             pass
-        mode = "-a" if target == "active_window" else "-m"
-        r = await process.run(["spectacle", "-b", "-n", mode, "-o", str(path)], timeout=15)
+        mode = {"active_window": "-a", "area": "-r"}.get(target, "-m")
+        r = await process.run(["spectacle", "-b", "-n", mode, "-o", str(path)], timeout=120 if target == "area" else 15)
+        if target == "area" and (not path.exists() or path.stat().st_size == 0):
+            raise KWinError("area selection cancelled")
         if not r.ok or not path.exists() or path.stat().st_size == 0:
             raise KWinError(f"screen capture failed: {r.stderr.strip()[:200] or 'spectacle produced nothing'}")
         return title

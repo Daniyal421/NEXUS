@@ -244,7 +244,16 @@ class Hyprland:
     async def capture(self, path: Path, target: str = "screen") -> str:
         """Screenshot to `path`; returns the focused window's title."""
         argv, title = ["grim"], ""
-        if target == "active_window" and self.available:
+        if target == "area":
+            if not shutil.which("slurp"):
+                raise HyprlandError("selecting an area needs slurp (sudo pacman -S slurp)")
+            sel = await process.run(["slurp", "-d"], timeout=120)
+            if not sel.ok or not sel.stdout.strip():
+                raise HyprlandError("area selection cancelled")
+            argv += ["-g", sel.stdout.strip()]
+            w = await self.active_window() if self.available else None
+            title = w.title if w else ""
+        elif target == "active_window" and self.available:
             w = await self.active_window()
             if w:
                 title = w.title

@@ -417,8 +417,15 @@ def _health(t: str) -> Intent | None:
 _SNOOZE = re.compile(_POLITE + r"(?:snooze(?: it| that| the timer)?(?: for (\w+) (?:more )?minutes?)?|(\w+) more minutes)[.!?]*$", re.I)
 
 
+_AREA = re.compile(r"\b(?:let me (?:show|select|pick|draw)|i'?ll (?:show|select|pick|draw)|(?:select|pick|choose|draw (?:a box|around))"
+                   r"(?: an?| the)? (?:area|region|part|bit|section|box)|(?:look at|what(?:'s| is)) (?:this|that) (?:area|region|part|bit|section|box)"
+                   r"|(?:part|bit|area|region) of (?:my|the) screen)\b", re.I)
+
+
 def _screen(t: str) -> Intent | None:
     low = t.lower().strip().rstrip(".!?")
+    if _AREA.search(low):
+        return Intent("analyse_screen", {"question": t.strip()[:300], "target": "area"})
     thing = r"(?:error|message|warning|pop-?up|dialog|code|output|page|window|thing|crash|exception|traceback|log)"
     if re.search(rf"\bwhat(?:'s| is| does) (?:this|that) {thing}\b|\b(?:explain|read|summari[sz]e|translate|fix|help (?:me )?with) "
                  rf"(?:this|that|the) {thing}\b|\bwhat does (?:this|that|it) (?:say|mean)\b|\bwhat am i looking at\b"

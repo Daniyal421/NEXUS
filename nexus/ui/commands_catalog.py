@@ -139,6 +139,7 @@ CATALOG: list[dict] = [
         "icon": "\uf108",
         "items": [
             ("what's on my screen?  /  explain this error", "Looks at the screen with the vision model.", ["analyse_screen"], ""),
+            ("what's this bit?  /  look at this part of my screen", "Drag a box around the part to look at (slurp on Hyprland, Spectacle on KDE); only that area is captured.", ["analyse_screen"], ""),
             ("read the text on my screen", "Fast OCR of the screen or focused window.", ["read_screen_text"], ""),
             ("take a screenshot", "Saves to ~/Pictures/Screenshots.", ["save_screenshot"], ""),
             ("describe ~/Pictures/photo.jpg  /  read the text in this image", "Analyses an image file.", ["analyse_image"], ""),
