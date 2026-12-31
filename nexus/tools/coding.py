@@ -97,6 +97,8 @@ class WriteCode(Tool):
         s = ctx.services
         cfg = s.config.coding
         path = _write_target(s, args.path)
+        if path.suffix.lower() in (".txt", ".csv", ".log", ".text"):
+            return ToolResult.failure(f"{path.name} is plain text, not code: use create_file (or edit_file) with the exact content")
         if contains_secret(args.instructions):
             return ToolResult.failure("The instructions contain what looks like a secret; I won't put that in code.")
         heavy = s.config.ai.heavy_model  # a stronger model you set up for heavy jobs (local or cloud)
@@ -106,8 +108,6 @@ class WriteCode(Tool):
         if not heavy and model not in s.models.installed_names() and f"{model}:latest" not in s.models.installed_names():
             return ToolResult.failure(f"The coding model {model} isn't downloaded (ollama pull {model}). code_with_claude can do it instead.")
 
-        if path.suffix.lower() in (".txt", ".csv", ".log", ".text"):
-            return ToolResult.failure(f"{path.name} is plain text, not code: use create_file (or edit_file) with the exact content")
         language = EXT_LANG.get(path.suffix.lower(), "")
         existing = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else None
         if existing is not None and not heavy and existing.count("\n") > cfg.local_max_lines:
