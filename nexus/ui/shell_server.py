@@ -401,6 +401,8 @@ class ShellServer:
             if p.get("phase") == "sending":
                 return {"t": "toast", "kind": "info", "text": f"☁ Sending this to {p.get('provider')}/{p.get('model')} (cloud model)"}
             return None
+        if t == "ui.point":
+            return {"t": "point", **{k: p.get(k) for k in ("monitor", "x", "y", "w", "h", "label")}}
         if t == "observe.changed":
             return {"t": "observe", "on": bool(p.get("on")), "goal": p.get("goal", ""), "ends_at": p.get("ends_at", 0)}
         if t == "clipping.changed":

@@ -24,6 +24,7 @@ Singleton {
     property bool micMuted: false          // the system microphone is muted
     property string observing: ""          // a screen-watch session is running (its goal)
     property bool clipping: false          // the screen replay buffer is on
+    property var point: null               // "where do I click?": {monitor, x, y, w, h, label}
     property var models: []
     property string accent: ""
     property bool adaptiveColors: true
@@ -281,6 +282,10 @@ Singleton {
             reply = "";
             streaming = "";
             break;
+        case "point":
+            point = m;
+            pointTimer.restart();
+            break;
         case "observe":
             observing = m.on ? (m.goal || "something") : "";
             break;
@@ -363,6 +368,11 @@ Singleton {
         }
     }
 
+    Timer {
+        id: pointTimer
+        interval: 7000
+        onTriggered: root.point = null
+    }
     Timer {
         id: toastTimer
         interval: 5000

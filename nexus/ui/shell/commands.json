@@ -578,6 +578,14 @@
      "asks": ""
     },
     {
+     "say": "where do I click to export?  /  which button is Settings?",
+     "does": "Finds the control by its text and rings it on screen for a few seconds (on KDE it moves the pointer there). Never clicks.",
+     "tools": [
+      "point_at"
+     ],
+     "asks": ""
+    },
+    {
      "say": "tell me when the export finishes  /  watch my screen for an error",
      "does": "Looks at the screen every 30 s (OCR, screenshots deleted at once) for up to 2 hours and says when it sees it. Asks first; shows 👁 in the panel.",
      "tools": [

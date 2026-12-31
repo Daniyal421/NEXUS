@@ -77,6 +77,8 @@ Scope {
         }
     }
 
+    PointerOverlay {}
+
     PanelWindow {
         id: top
 

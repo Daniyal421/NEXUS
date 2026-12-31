@@ -329,3 +329,76 @@ class WatchScreen(Tool):
                                args.interval_seconds, args.minutes)
         return ToolResult.success(f"Watching the screen every {int(sess.interval)} s for up to {args.minutes} min; "
                                   "I'll tell you when I see it")
+
+
+class PointAt(Tool):
+    name = "point_at"
+    description = ("Show the user where something is on their screen during a walkthrough: 'where do I click to export?', "
+                   "'which button is Settings?'. target = the visible text of the control (e.g. 'Export'). Draws a "
+                   "ring around it for a few seconds (or moves the pointer there with move_pointer=true). Never clicks.")
+    category = "vision"
+    risk = RiskLevel.REVERSIBLE
+    timeout = 60.0
+
+    class Args(ToolArgs):
+        target: str = Field(min_length=1, max_length=80)
+        move_pointer: bool = False
+
+    def available(self, s):
+        if s.perception is None:
+            return False, "perception unavailable"
+        return s.perception.can_capture
+
+    def assess(self, args, s):
+        return _capture_assessment(s, "screen")
+
+    def describe(self, args):
+        return f"point at “{args.target}”"
+
+    async def run(self, args, ctx):
+        from nexus.core.events import Event
+        from nexus.vision.pointing import best_match
+
+        s = ctx.services
+        monitor, scale, origin = "", 1.0, (0, 0)
+        try:
+            mons = await s.desktop.monitors() if hasattr(s.desktop, "monitors") else []
+            mon = next((m for m in mons if m.get("focused")), None)
+            if mon:
+                monitor, scale = mon.get("name", ""), float(mon.get("scale", 1) or 1)
+                origin = (int(mon.get("x", 0)), int(mon.get("y", 0)))
+        except Exception:
+            pass
+        cap = await guarded_capture(ctx, "screen")
+        try:
+            lines = await s.perception.ocr(cap.path)
+        finally:
+            cap.discard()
+        hit = best_match(lines, args.target)
+        if hit is None:
+            seen = ", ".join(sorted({l["text"] for l in lines if 2 < len(l["text"]) < 30})[:12])
+            return ToolResult.failure(f"I can't see “{args.target}” on the screen" + (f". Visible labels include: {seen}" if seen else ""))
+        box = {k: round(hit[k] / scale) for k in ("x", "y", "w", "h")}
+        centre = (origin[0] + box["x"] + box["w"] // 2, origin[1] + box["y"] + box["h"] // 2)
+        where = _where(box, lines, scale)
+        moved = False
+        overlay = type(s.desktop).__name__ == "Hyprland"  # the NEXUS shell can draw over apps there
+        if (args.move_pointer or not overlay) and s.desktop and hasattr(s.desktop, "move_cursor"):
+            try:
+                await s.desktop.move_cursor(*centre)
+                moved = True
+            except Exception:
+                pass
+        await s.bus.publish(Event("ui.point", {"monitor": monitor, **box, "label": hit["text"]}, source="vision"))
+        return ToolResult.success(f"“{hit['text']}” is {where}" + (" (pointer moved there)" if moved else " (highlighted on screen)"),
+                                  {"box": box, "monitor": monitor, "centre": centre})
+
+
+def _where(box: dict, lines: list[dict], scale: float) -> str:
+    """'near the top right' from the box's place on the screen."""
+    width = max((l["x"] + l["w"] for l in lines), default=1) / scale or 1
+    height = max((l["y"] + l["h"] for l in lines), default=1) / scale or 1
+    cx, cy = (box["x"] + box["w"] / 2) / width, (box["y"] + box["h"] / 2) / height
+    v = "top" if cy < 0.33 else "bottom" if cy > 0.66 else "middle"
+    h = "left" if cx < 0.33 else "right" if cx > 0.66 else "centre"
+    return f"near the {v} {h}" if (v, h) != ("middle", "centre") else "in the middle of the screen"
