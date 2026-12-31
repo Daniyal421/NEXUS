@@ -22,13 +22,11 @@ Three layers, each enough on its own in easy cases:
 from __future__ import annotations
 
 import asyncio
-import ctypes
 import difflib
 import logging
 import os
 import re
 import shutil
-import signal
 import subprocess
 import threading
 import time
@@ -45,11 +43,7 @@ _MODULE_DIRS = ("/usr/lib/pipewire-0.3", "/usr/lib64/pipewire-0.3", "/usr/lib/x8
 
 
 # ── 1. PipeWire echo cancellation ────────────────────────────────────────
-def _set_pdeathsig() -> None:  # runs in the child before exec
-    try:
-        ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG
-    except Exception:
-        pass
+from nexus.core.process import die_with_parent as _set_pdeathsig  # noqa: E402  (runs in the child before exec)
 
 
 def _pactl(*args: str) -> str:

@@ -35,6 +35,8 @@ def _parser() -> argparse.ArgumentParser:
     mode.add_argument("--rename", metavar="NAME", help="give the assistant a new name (and wake word); --also adds more names")
     mode.add_argument("--setup-whatsapp", action="store_true", help="connect the WhatsApp bot: paste a token, the rest is found for you")
     mode.add_argument("--setup-phonon", action="store_true", help="install Phonon 2.5 speech recognition (asks first)")
+    mode.add_argument("--selftest", action="store_true", help="check the running NEXUS end to end: a typed request, "
+                      "then a spoken one through the real voice pipeline (you'll hear the reply); --no-voice skips that")
     mode.add_argument("--version", action="version", version=f"NEXUS {__version__}")
     p.add_argument("--log-level", help="console log level (default: WARNING)")
     p.add_argument("--yes", action="store_true", help="answer yes to setup prompts")
@@ -71,6 +73,10 @@ def main(argv: list[str] | None = None) -> int:
 
         print(dump_defaults(), end="")
         return 0
+    if args.selftest:
+        from nexus.app import selftest
+
+        return selftest.run(voice_check=not args.no_voice)
     if args.diagnose or args.status:
         return asyncio.run(_diagnose(verbose=args.diagnose))
 

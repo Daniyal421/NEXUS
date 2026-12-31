@@ -101,3 +101,16 @@ def spawn_detached(argv: list[str], *, cwd: Path | None = None) -> int:
         env=clean_env(),
     )
     return proc.pid
+
+
+def die_with_parent() -> None:
+    """``preexec_fn`` for helper servers NEXUS owns (speech engines, echo cancellation): the kernel
+    stops them when NEXUS exits, even if it crashed or was killed, so none are left orphaned.
+    Linux only; a no-op elsewhere."""
+    try:
+        import ctypes
+        import signal
+
+        ctypes.CDLL("libc.so.6", use_errno=True).prctl(1, signal.SIGTERM)  # PR_SET_PDEATHSIG
+    except Exception:
+        pass

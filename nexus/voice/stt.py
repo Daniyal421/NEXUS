@@ -21,6 +21,7 @@ import numpy as np
 
 from nexus.core import process
 from nexus.core.config import STTConfig
+from nexus.core.process import die_with_parent
 
 log = logging.getLogger("nexus.voice.stt")
 
@@ -87,6 +88,7 @@ class WhisperSTT:
             str(self.server_exe), "-m", str(self.model), "--host", "127.0.0.1", "--port", str(port),
             "-t", str(self.config.threads), "-l", self.config.language, "-nt",
             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL, start_new_session=True,
+            preexec_fn=die_with_parent,
         )
         self._client = httpx.AsyncClient(timeout=self.config.timeout_seconds)
         url = f"http://127.0.0.1:{port}"
@@ -212,7 +214,8 @@ class PhononSTT:
             self._proc = await asyncio.create_subprocess_exec(
                 str(self.bin), "serve", self.config.phonon_model, "--unix-socket", str(sock),
                 "--threads", str(self.config.phonon_threads),
-                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL, start_new_session=True, env=env)
+                stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL, start_new_session=True, env=env,
+                preexec_fn=die_with_parent)
             self._client = httpx.AsyncClient(transport=httpx.AsyncHTTPTransport(uds=str(sock)),
                                              base_url="http://phonon", timeout=self.config.timeout_seconds)
             for _ in range(300):  # the first start downloads the model (~160 MB)

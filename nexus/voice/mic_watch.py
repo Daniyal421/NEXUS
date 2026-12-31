@@ -11,6 +11,7 @@ import shutil
 from typing import TYPE_CHECKING
 
 from nexus.core.events import Event
+from nexus.core.process import die_with_parent
 
 if TYPE_CHECKING:
     from nexus.app.services import Services
@@ -66,7 +67,8 @@ class MicWatcher:
         while True:
             try:
                 self._proc = await asyncio.create_subprocess_exec(
-                    "pactl", "subscribe", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL)
+                    "pactl", "subscribe", stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
+                    preexec_fn=die_with_parent)
                 assert self._proc.stdout
                 pending: asyncio.Task | None = None
                 async for raw in self._proc.stdout:

@@ -414,6 +414,37 @@ class ShellServer:
         except Exception as exc:
             log.debug("HUD telemetry stopped: %s", exc)
 
+    async def _selftest(self, writer: asyncio.StreamWriter, text: str) -> None:
+        """Speak ``text`` with the *local* voice (never the paid cloud one, never out loud) and feed
+        it to the running voice engine as if the microphone heard it: real speech-to-text, wake
+        word, request and spoken reply. Only text goes in, so it can do no more than typing can."""
+        voice = getattr(self.rt, "voice", None)
+        if voice is None or not text:
+            await self._send(writer, {"t": "selftest", "ok": False, "error": "voice is off" if voice is None else "no text"})
+            return
+        try:
+            import numpy as np
+
+            tts = getattr(voice.tts, "local", None) or voice.tts
+            audio = np.asarray(await tts.synthesize(text), dtype=np.float32).reshape(-1)
+            rate = int(tts.sample_rate)
+            n = int(len(audio) * 16000 / rate)
+            audio16 = np.interp(np.linspace(0, len(audio) - 1, n), np.arange(len(audio)), audio).astype(np.float32)
+            pad = np.zeros(4000, dtype=np.float32)          # a quarter second of quiet either side
+            audio16 = np.concatenate([pad, audio16, pad])
+            # The wake word is checked on its own and reported (a synthetic voice isn't yours, so a
+            # miss there says little); the request then goes in as if NEXUS were already awake.
+            keyword = voice.cfg.wakeword.keyword.capitalize() + "."
+            head = await voice._transcribe(audio16, prompt=keyword)
+            wake_ok = bool(voice.matcher.match(head).detected)
+            await self._send(writer, {"t": "selftest", "ok": True, "phase": "injected", "seconds": round(n / 16000, 2),
+                                      "voice": type(tts).__name__, "wakeHeard": head, "wakeOk": wake_ok})
+            await voice._set_mode("listen")
+            await voice._on_utterance(audio16, "listen")
+        except Exception as exc:
+            log.warning("Self-test failed: %s", exc)
+            await self._send(writer, {"t": "selftest", "ok": False, "error": str(exc)})
+
     def _broadcast_soon(self, msg: dict[str, Any]) -> None:
         task = asyncio.get_running_loop().create_task(self.broadcast(_jsonable(msg)))
         self._tasks.add(task)
@@ -713,6 +744,10 @@ class ShellServer:
             self._hud_open = bool(msg.get("open"))
             if self._hud_open and (self._telemetry_task is None or self._telemetry_task.done()):
                 self._telemetry_task = asyncio.create_task(self._stream_telemetry())
+        elif cmd == "selftest":  # nexus --selftest: hear a phrase through the real voice pipeline
+            task = asyncio.create_task(self._selftest(writer, str(msg.get("text") or "")[:160]))
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
         elif cmd == "hud_pref":  # the HUD's own switches in Settings: wake-word HUD, start-up, sounds
             key = {"on_wake": "hud_on_wake", "boot": "hud_boot", "sounds": "hud_sounds"}.get(str(msg.get("key")))
             if key is not None:

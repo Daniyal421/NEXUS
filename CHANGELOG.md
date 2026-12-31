@@ -17,6 +17,12 @@
   woken to ask it, and the HUD costs nothing when closed (about 8% of one core while open on a 144 Hz
   screen).
 - The art, sounds and layout are original: no film or game artwork, voices or logos.
+- **`nexus --selftest`** checks the NEXUS that's running, end to end: a typed request, then a spoken
+  one. A phrase made with the local voice goes through the real speech-to-text, request and spoken
+  reply (you'll hear it). The cloud voice is never used to make the test phrase. `--no-voice` skips
+  the spoken part.
+- **No more orphaned speech servers**: Phonon, whisper.cpp and the mic watcher now stop with NEXUS
+  even when it crashes or is killed (one had been left running since an earlier forced restart).
 
 ## 2027-01 — Rename it, Pomodoro, homelab skill, Away screen fixes Rename it, Pomodoro, homelab skill, Away screen fixes
 
