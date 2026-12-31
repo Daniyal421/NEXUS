@@ -1073,6 +1073,14 @@
      "asks": ""
     },
     {
+     "say": "turn on the WhatsApp bot  /  is the WhatsApp bot on?",
+     "does": "Chat with NEXUS from your phone over WhatsApp (setup in docs/WHATSAPP.md). Only your number is answered; risky actions still need your OK on the PC.",
+     "tools": [
+      "whatsapp_bot"
+     ],
+     "asks": "asks"
+    },
+    {
      "say": "speak in my discord call  /  stop talking in the call",
      "does": "Adds a temporary microphone, 'NEXUS Mic (you + NEXUS)', carrying your voice and NEXUS's; pick it in your call app. Asks first.",
      "tools": [

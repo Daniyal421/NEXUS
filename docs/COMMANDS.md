@@ -213,6 +213,7 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 | do not disturb on  /  turn off DND | Silences notification pop-ups and NEXUS's own chatter; urgent reminders still come through. |
 | is my mic muted?  /  unmute my microphone  /  set the mic to 60% | The system microphone; NEXUS also warns you when it gets muted. |
 | how many voice credits do I have left? | ElevenLabs characters left this month; it switches to the local voice before they run out. |
+| turn on the WhatsApp bot  /  is the WhatsApp bot on? | Chat with NEXUS from your phone over WhatsApp (setup in docs/WHATSAPP.md). Only your number is answered; risky actions still need your OK on the PC. *asks.* |
 | speak in my discord call  /  stop talking in the call | Adds a temporary microphone, 'NEXUS Mic (you + NEXUS)', carrying your voice and NEXUS's; pick it in your call app. Asks first. *asks.* |
 | give your voice a radio effect  /  use the jarvis effect  /  no voice effect | An effect on NEXUS's voice for the current mode: radio, reverb, jarvis or helmet. |
 | compare these three laptops in a table  /  chart my week  /  quiz me on capitals | Shows a table, a bar or line chart, or a quiz you can retry, in the panel's chat. |

@@ -246,6 +246,16 @@ File edits and new files show a colour diff in the approval card before anything
 | Control socket, lock | `$XDG_RUNTIME_DIR/nexus/` |
 | Cache (temporary screenshots, edit backups) | `~/.cache/nexus/` |
 
+## whatsapp (see docs/WHATSAPP.md)
+| Key | Default | Effect |
+|---|---|---|
+| `enabled` | `false` | Start the WhatsApp bot with NEXUS ("turn on the WhatsApp bot" works too) |
+| `owner_number` | `""` | Your own number with country code. Nobody else is answered |
+| `phone_number_id`, `app_id` | `""` | From your Meta app. With `app_id` NEXUS points the webhook at each new tunnel address itself |
+| `port`, `public_url` | 8787, `""` | Local webhook port (127.0.0.1 only); your own HTTPS address instead of a Cloudflare quick tunnel |
+
+The access token and app secret go in `~/.config/nexus/secrets/whatsapp_token.key` and `whatsapp_app_secret.key` (or the keyring), never here.
+
 ## `[modes]` — cute / normal
 
 Two presets that switch the personality and the voice together. Switch by saying "normal mode" / "cute mode"

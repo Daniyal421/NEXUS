@@ -491,3 +491,54 @@ class CallMicrophone(Tool):
             voice.player.mirror = mic.feed
         note = "" if voice is not None else " (voice is off, so I have nothing to say into it yet)"
         return ToolResult.success(f"Ready: choose '{MIC_NAME}' as the microphone in your call app{note}")
+
+
+class WhatsAppBotControl(Tool):
+    name = "whatsapp_bot"
+    description = ("The WhatsApp bot that lets the user chat with NEXUS from their phone: 'on' (opens a temporary "
+                   "Cloudflare tunnel for Meta's webhook; asks first), 'off', or 'status' (also what's missing in setup).")
+    category = "system"
+    risk = RiskLevel.REVERSIBLE
+    timeout = 90.0
+
+    class Args(ToolArgs):
+        action: Literal["on", "off", "status"] = "status"
+
+    def assess(self, args, s):
+        if args.action == "on":
+            return Assessment(RiskLevel.SENSITIVE, "opens a public HTTPS tunnel to NEXUS's WhatsApp webhook while the bot is on "
+                                                   "(only your number is answered; every message is signature-checked)")
+        return Assessment(RiskLevel.READ_ONLY, "WhatsApp bot " + args.action)
+
+    async def run(self, args, ctx):
+        from nexus.channels.whatsapp import WhatsAppBot
+
+        s = ctx.services
+        bot = s.extras.get("whatsapp")
+        if args.action == "status":
+            if bot:
+                return ToolResult.success(f"WhatsApp bot {bot.status}")
+            missing = WhatsAppBot.missing()
+            cfg = s.config.whatsapp
+            if not cfg.owner_number:
+                missing.insert(0, "whatsapp.owner_number")
+            if not cfg.phone_number_id:
+                missing.insert(1, "whatsapp.phone_number_id")
+            return ToolResult.success("WhatsApp bot off" + (". Setup still needs: " + "; ".join(missing) + " (see docs/WHATSAPP.md)" if missing else ""))
+        if args.action == "off":
+            if bot:
+                await s.extras.pop("whatsapp").stop()
+            return ToolResult.success("WhatsApp bot off; the tunnel is closed")
+        if bot:
+            return ToolResult.success(f"WhatsApp bot already {bot.status}")
+        orch = s.extras.get("orchestrator")
+        if orch is None:
+            return ToolResult.failure("NEXUS's request handler isn't reachable from here")
+        bot = WhatsAppBot(s, orch)
+        try:
+            note = await bot.start()
+        except Exception as exc:
+            await bot.stop()
+            return ToolResult.failure(str(exc))
+        s.extras["whatsapp"] = bot
+        return ToolResult.success(f"WhatsApp bot on: message NEXUS's WhatsApp number from your phone. {note}")

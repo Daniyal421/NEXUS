@@ -56,6 +56,7 @@ class NexusRuntime:
         self._optional_subsystems()
         self.registry = build_registry(cfg.tools.plugin_paths)
         self.orchestrator = Orchestrator(self.services, self.registry)
+        self.services.extras["orchestrator"] = self.orchestrator  # for channels started by a tool (WhatsApp)
         self.voice: Any = None
         self._started = False
 
@@ -182,6 +183,17 @@ class NexusRuntime:
             s.extras["discord"] = DiscordPresence(s, s.config.companion.discord_client_id.strip())
             await s.extras["discord"].start()
 
+        if s.config.whatsapp.enabled:
+            from nexus.channels.whatsapp import WhatsAppBot
+
+            bot = WhatsAppBot(s, self.orchestrator)
+            try:
+                log.info("WhatsApp bot: %s", await bot.start())
+                s.extras["whatsapp"] = bot
+            except Exception as exc:
+                log.warning("WhatsApp bot didn't start: %s", exc)
+                await bot.stop()
+
         if s.config.general.check_for_updates:
             from nexus.companion.updates import UpdateChecker
 
@@ -300,6 +312,8 @@ class NexusRuntime:
                     await part.stop()
                 except Exception:
                     pass
+        if s.extras.get("whatsapp"):
+            await s.extras.pop("whatsapp").stop()  # closes the tunnel too
         if s.extras.get("observer"):
             await s.extras.pop("observer").stop(quiet=True)
         if s.extras.get("clipper"):

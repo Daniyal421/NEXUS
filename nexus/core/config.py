@@ -372,6 +372,18 @@ class ModesConfig:
 
 
 @dataclass(slots=True)
+class WhatsAppConfig:
+    # Chat with NEXUS from your phone (Meta's WhatsApp Business Cloud API; see docs/WHATSAPP.md).
+    # Secrets go in ~/.config/nexus/secrets/whatsapp_token.key and whatsapp_app_secret.key, never here.
+    enabled: bool = False  # start the bot with NEXUS (or say "turn on the WhatsApp bot")
+    owner_number: str = ""  # your own number with country code; nobody else is answered
+    phone_number_id: str = ""  # WhatsApp → API Setup → "Phone number ID" (the test number is fine)
+    app_id: str = ""  # lets NEXUS point the webhook at each new tunnel address by itself
+    port: int = 8787  # local webhook port (127.0.0.1 only)
+    public_url: str = ""  # your own HTTPS address instead of a Cloudflare quick tunnel
+
+
+@dataclass(slots=True)
 class McpConfig:
     enabled: bool = True
     # [mcp.servers.<name>]: command = ["npx", "-y", "some-mcp-server"], env = {…}, cwd = "~",
@@ -398,6 +410,7 @@ class NexusConfig:
     ui: UIConfig = field(default_factory=UIConfig)
     modes: ModesConfig = field(default_factory=ModesConfig)
     mcp: McpConfig = field(default_factory=McpConfig)
+    whatsapp: WhatsAppConfig = field(default_factory=WhatsAppConfig)
 
     # Not loaded from TOML; attached by load_config().
     paths: NexusPaths = field(default_factory=resolve_paths, metadata={"runtime": True})
