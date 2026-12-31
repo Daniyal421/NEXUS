@@ -131,6 +131,8 @@ agent_model = "moonshot/kimi-k3"
 | `tools.disabled` | `[]` | Tool names that are never offered or run |
 | `tools.max_steps` | 8 | Tool rounds per request |
 | `tools.web_access` | `true` | `false` removes web search and page fetching |
+| `tools.search_engine` | `duckduckgo` | `wikipedia` searches Wikipedia instead. You can also say "search Wikipedia for …" |
+| `tools.search_include_domains`, `tools.search_exclude_domains` | `[]` | Only show results from these sites, or never from these (e.g. `["pinterest.com"]`). Subdomains count |
 | `tools.plugin_paths` | `[]` | Directories of extra tool modules (see CONTRIBUTING.md) |
 | `vision.enabled`, `capture_permission` | true, `ask` | `ask`: every capture needs approval; `allow`; `deny` |
 | `vision.model`, `ocr`, `unload_chat_model` | auto (`gemma3:4b`), true, true | Unloading frees VRAM/RAM for the vision model |

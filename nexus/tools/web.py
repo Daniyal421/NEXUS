@@ -12,6 +12,7 @@ from html.parser import HTMLParser
 from urllib.parse import parse_qs, quote_plus, unquote, urlparse
 
 import httpx
+from typing import Literal
 from pydantic import Field
 
 from nexus.security.policy import Assessment, RiskLevel
@@ -88,9 +89,45 @@ def _web_ok(s) -> tuple[bool, str]:
     return (s.config.tools.web_access, "web access disabled in settings (tools.web_access)")
 
 
+def _host_in(url: str, domains: list[str]) -> bool:
+    host = (urlparse(url).hostname or "").casefold()
+    return any(host == d or host.endswith("." + d) for d in (x.casefold().strip().lstrip(".") for x in domains) if d)
+
+
+def filter_results(results: list[dict], include: list[str], exclude: list[str]) -> list[dict]:
+    return [r for r in results if (not include or _host_in(r["url"], include)) and not _host_in(r["url"], exclude)]
+
+
+def _strip(t: str) -> str:
+    return html.unescape(re.sub(r"<[^>]+>", "", t)).strip()
+
+
+async def _duckduckgo(client: httpx.AsyncClient, query: str) -> list[dict]:
+    r = await client.post("https://html.duckduckgo.com/html/", data={"q": query})
+    if r.status_code != 200:
+        raise RuntimeError(f"search failed: HTTP {r.status_code}")
+    results = []
+    for m in re.finditer(r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>.*?class="result__snippet"[^>]*>(.*?)</a>', r.text, re.S):
+        href, title, snippet = m.groups()
+        if "uddg=" in href:
+            href = unquote(parse_qs(urlparse(href).query).get("uddg", [href])[0])
+        results.append({"title": _strip(title), "url": href, "snippet": _strip(snippet)})
+    return results
+
+
+async def _wikipedia(client: httpx.AsyncClient, query: str, lang: str = "en") -> list[dict]:
+    r = await client.get(f"https://{lang}.wikipedia.org/w/api.php", params={
+        "action": "query", "list": "search", "srsearch": query, "format": "json", "srlimit": 10})
+    if r.status_code != 200:
+        raise RuntimeError(f"Wikipedia search failed: HTTP {r.status_code}")
+    return [{"title": h["title"], "url": f"https://{lang}.wikipedia.org/wiki/" + h["title"].replace(" ", "_"),
+             "snippet": _strip(h.get("snippet", ""))} for h in r.json().get("query", {}).get("search", [])]
+
+
 class SearchWeb(Tool):
     name = "search_web"
-    description = "Search the web (DuckDuckGo). Returns titles, URLs and snippets."
+    description = ("Search the web (DuckDuckGo, or Wikipedia with engine='wikipedia'). Returns titles, URLs and snippets. "
+                   "site limits results to one website (e.g. 'reddit.com').")
     category = "research"
     risk = RiskLevel.SENSITIVE
     timeout = 25.0
@@ -98,32 +135,38 @@ class SearchWeb(Tool):
     class Args(ToolArgs):
         query: str = Field(min_length=2, max_length=300)
         max_results: int = Field(6, ge=1, le=10)
+        engine: Literal["default", "duckduckgo", "wikipedia"] = "default"
+        site: str = Field("", max_length=80, description="only results from this site, e.g. 'stackoverflow.com'")
 
     def available(self, s):
         return _web_ok(s)
 
+    def _engine(self, args, s) -> str:
+        return s.config.tools.search_engine if args.engine == "default" else args.engine
+
     def assess(self, args, s):
-        return Assessment(RiskLevel.SENSITIVE, "sends the search query to DuckDuckGo")
+        where = "Wikipedia" if self._engine(args, s) == "wikipedia" else "DuckDuckGo"
+        return Assessment(RiskLevel.SENSITIVE, f"sends the search query to {where}")
 
     def describe(self, args):
-        return f"web search: {args.query!r}"
+        return f"web search: {args.query!r}" + (f" on {args.site}" if args.site else "")
 
     async def run(self, args, ctx):
-        async with safe_client(timeout=15, follow_redirects=True) as client:
-            r = await client.post("https://html.duckduckgo.com/html/", data={"q": args.query})
-        if r.status_code != 200:
-            return ToolResult.failure(f"search failed: HTTP {r.status_code}")
-        results = []
-        for m in re.finditer(r'<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>(.*?)</a>.*?class="result__snippet"[^>]*>(.*?)</a>', r.text, re.S):
-            href, title, snippet = m.groups()
-            if "uddg=" in href:
-                href = unquote(parse_qs(urlparse(href).query).get("uddg", [href])[0])
-            strip = lambda t: html.unescape(re.sub(r"<[^>]+>", "", t)).strip()
-            results.append({"title": strip(title), "url": href, "snippet": strip(snippet)})
-            if len(results) >= args.max_results:
-                break
+        cfg = ctx.services.config.tools
+        include = [args.site] if args.site else list(cfg.search_include_domains)
+        engine = self._engine(args, ctx.services)
+        query = args.query
+        if engine == "duckduckgo" and include:  # ask the engine too, so filtering doesn't leave nothing
+            query += " " + " OR ".join(f"site:{d}" for d in include[:3])
+        try:
+            async with safe_client(timeout=15, follow_redirects=True) as client:
+                results = await (_wikipedia(client, query) if engine == "wikipedia" else _duckduckgo(client, query))
+        except (RuntimeError, httpx.HTTPError) as exc:
+            return ToolResult.failure(str(exc))
+        results = filter_results(results, include if engine != "wikipedia" else [], cfg.search_exclude_domains)[: args.max_results]
         if not results:
-            return ToolResult.failure("no results (the search page format may have changed)")
+            return ToolResult.failure("no results" + (" from the allowed sites" if include or cfg.search_exclude_domains else
+                                                      " (the search page format may have changed)"))
         return ToolResult.success(f"{len(results)} results for {args.query!r}", results)
 
 

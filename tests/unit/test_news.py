@@ -40,3 +40,11 @@ def test_headlines_round_robin(monkeypatch):
     monkeypatch.setattr(news.httpx, "AsyncClient", client)
     out = asyncio.run(news.headlines([*feeds, "file:///etc/passwd"], limit=3))
     assert [o["title"] for o in out] == ["Bridge & tunnel reopen", "New chip ships", "Storm warning"]
+
+
+def test_search_domain_filters():
+    from nexus.tools.web import filter_results
+
+    rs = [{"url": u} for u in ("https://www.reddit.com/r/x", "https://reddit.com.evil.io/", "https://pinterest.com/p", "https://docs.python.org/3/")]
+    assert [r["url"] for r in filter_results(rs, ["reddit.com"], [])] == ["https://www.reddit.com/r/x"]
+    assert [r["url"] for r in filter_results(rs, [], ["pinterest.com"])] == [rs[0]["url"], rs[1]["url"], rs[3]["url"]]

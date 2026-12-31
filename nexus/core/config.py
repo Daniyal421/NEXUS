@@ -188,6 +188,9 @@ class ToolsConfig:
     disabled: list[str] = field(default_factory=list)
     max_steps: int = 12
     web_access: bool = True
+    search_engine: str = "duckduckgo"  # duckduckgo | wikipedia
+    search_include_domains: list[str] = field(default_factory=list)  # only results from these sites ([] = any)
+    search_exclude_domains: list[str] = field(default_factory=list)  # never results from these sites
     # Extra plugin directories (*.py defining Tool subclasses). Only trusted code.
     plugin_paths: list[str] = field(default_factory=list)
 
