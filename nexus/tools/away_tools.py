@@ -9,7 +9,7 @@ from nexus.tools.base import Tool, ToolArgs, ToolResult
 
 class AwayModeTool(Tool):
     name = "away_mode"
-    description = ("Away mode: the laptop goes to minimum power (power-saver, screen off and locked, mic off, kept awake) "
+    description = ("Away mode: the laptop goes to minimum power (power-saver, screen dimmed and locked, mic off, kept awake) "
                    "while NEXUS and agents keep running for the phone app. 'on' when the user is leaving the laptop, "
                    "'off' when they're back, 'status' for battery and power draw.")
     category = "system"

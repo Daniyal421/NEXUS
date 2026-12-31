@@ -907,7 +907,7 @@
     },
     {
      "say": "I'm heading out  /  go into away mode  /  I'm back  /  how's the battery?",
-     "does": "Away mode: minimum power (power-saver, screen off and locked, mic off, kept awake) while NEXUS and agents keep running for the phone app. Unlock to come back.",
+     "does": "Away mode: minimum power (power-saver, screen dimmed and locked, mic off, kept awake) while NEXUS and agents keep running for the phone app. Unlock to come back.",
      "tools": [
       "away_mode"
      ],

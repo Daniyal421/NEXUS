@@ -158,7 +158,7 @@ def away(state: str) -> int:
     except (FileNotFoundError, ConnectionRefusedError, OSError):
         print("NEXUS is not running. Start it with `nexus`.", file=sys.stderr)
         return 1
-    print("Away mode on: low power, screen off and locked. NEXUS and its agents keep running." if on
+    print("Away mode on: low power, screen dimmed and locked. NEXUS and its agents keep running." if on
           else "Away mode off: everything is back the way it was.")
     return 0
 

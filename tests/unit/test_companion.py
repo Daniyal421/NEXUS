@@ -608,8 +608,10 @@ def test_slow_welcome_back_is_not_cut_off_by_the_event_bus():
             spoken.append(kind)
             return "hi"
 
-        orig = briefing.gather
+        from nexus.companion import lockscreen
+        orig, orig_locked = briefing.gather, lockscreen.locker_running
         briefing.gather = slow_gather
+        lockscreen.locker_running = lambda: False  # independent of this machine's lock screen
         p.say = fake_say
         try:
             await p._on_user_active(Event("user.active", {"away_seconds": 600}))
@@ -618,7 +620,7 @@ def test_slow_welcome_back_is_not_cut_off_by_the_event_bus():
                     break
                 await asyncio.sleep(0.1)
         finally:
-            briefing.gather = orig
+            briefing.gather, lockscreen.locker_running = orig, orig_locked
         return spoken
 
     assert asyncio.run(go()) == ["welcome"]

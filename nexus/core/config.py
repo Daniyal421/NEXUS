@@ -425,7 +425,7 @@ class HomelabConfig:
 
 @dataclass(slots=True)
 class AwayConfig:
-    # Away mode: low-power, screen off and locked, NEXUS and agents still running for the phone app.
+    # Away mode: low-power, screen dimmed and locked, NEXUS and agents still running for the phone app.
     power_profile: str = "power-saver"  # powerprofilesctl profile while away ("" leaves it alone)
     screen_off: bool = True  # false: leave the screen exactly as it is
     # "dim": the Away screen stays up with the backlight turned right down (dim_percent);

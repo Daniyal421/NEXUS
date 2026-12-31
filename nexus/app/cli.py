@@ -30,7 +30,7 @@ def _parser() -> argparse.ArgumentParser:
     mode.add_argument("--setup-browser", action="store_true", help="let NEXUS control Zen (user-level files; asks first)")
     mode.add_argument("--undo-browser-setup", action="store_true", help="remove what --setup-browser added")
     mode.add_argument("--pair", action="store_true", help="pair a phone with the NEXUS phone app (shows a QR code)")
-    mode.add_argument("--away", metavar="on|off", help="Away mode: low power, screen off; NEXUS and agents keep running")
+    mode.add_argument("--away", metavar="on|off", help="Away mode: low power, screen dimmed; NEXUS and agents keep running")
     mode.add_argument("--setup-phone", action="store_true", help="set up the phone app (Tailscale, or --lan ADDRESS; asks first)")
     mode.add_argument("--rename", metavar="NAME", help="give the assistant a new name (and wake word); --also adds more names")
     mode.add_argument("--setup-whatsapp", action="store_true", help="connect the WhatsApp bot: paste a token, the rest is found for you")

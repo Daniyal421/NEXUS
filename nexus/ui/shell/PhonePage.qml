@@ -126,7 +126,7 @@ Flickable {
                 }
                 Label {
                     visible: !page.away.on
-                    text: "Power-saver profile · screen off and locked · mic off · GPU idle · lid can close · agents pause below "
+                    text: "Power-saver profile · screen dimmed and locked · mic off · GPU idle · lid can close · agents pause below "
                           + (page.away.minBattery || 20) + "% battery. Unlock the laptop to come back."
                     color: Theme.textTertiary
                     font.pixelSize: 10
