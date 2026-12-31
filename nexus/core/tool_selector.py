@@ -105,7 +105,8 @@ class ToolSelector:
         coding = bool(CODING_INTENT.search(text))
         if coding:
             cats.add("development")
-        chosen = [t for t in tools if (t.name in CORE or t.category in cats)
+        words = set(re.findall(r"[a-z0-9]+", text.casefold()))
+        chosen = [t for t in tools if (t.name in CORE or t.category in cats or words & set(getattr(t, "keywords", ())))
                   and not (coding and t.name in WITHHELD_WHEN_CODING)]
         if len(chosen) > self.max_tools:
             # Keep the categories the request matches most strongly.

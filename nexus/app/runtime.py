@@ -167,6 +167,15 @@ class NexusRuntime:
 
         await self._start_companion()
 
+        if s.config.mcp.servers:
+            from nexus.tools.mcp import McpManager
+
+            mcp = s.extras["mcp"] = McpManager(s, self.registry)
+            try:
+                await mcp.start()
+            except Exception:
+                log.exception("MCP servers failed to start")
+
         if with_voice and s.config.voice.enabled:
             await self.start_voice()
 
@@ -279,6 +288,8 @@ class NexusRuntime:
                     await part.stop()
                 except Exception:
                     pass
+        if s.extras.get("mcp"):
+            await s.extras.pop("mcp").close()
         for job in list(s.extras.get("watches", ())):
             job.cancel()
         if getattr(self, "_mirror", None):

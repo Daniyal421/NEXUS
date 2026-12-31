@@ -351,6 +351,14 @@ class ModesConfig:
 
 
 @dataclass(slots=True)
+class McpConfig:
+    enabled: bool = True
+    # [mcp.servers.<name>]: command = ["npx", "-y", "some-mcp-server"], env = {…}, cwd = "~",
+    # trusted = true (required before it is started), read_only = ["tool", …] (run without asking)
+    servers: dict[str, dict[str, Any]] = field(default_factory=dict)
+
+
+@dataclass(slots=True)
 class NexusConfig:
     version: int = CONFIG_VERSION
     general: GeneralConfig = field(default_factory=GeneralConfig)
@@ -368,6 +376,7 @@ class NexusConfig:
     companion: CompanionConfig = field(default_factory=CompanionConfig)
     ui: UIConfig = field(default_factory=UIConfig)
     modes: ModesConfig = field(default_factory=ModesConfig)
+    mcp: McpConfig = field(default_factory=McpConfig)
 
     # Not loaded from TOML; attached by load_config().
     paths: NexusPaths = field(default_factory=resolve_paths, metadata={"runtime": True})
