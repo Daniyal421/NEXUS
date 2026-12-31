@@ -387,6 +387,8 @@ def build_system_prompt(
     voice: bool = False,
     memories: list[str] | None = None,
     environment: dict[str, str] | None = None,
+    name: str = "NEXUS",
+    also: list[str] | tuple[str, ...] = (),
 ) -> str:
     """Static system prompt. Keep per-request data out of it (see build_context_note)
     so the inference server can reuse its prompt cache between turns."""
@@ -401,6 +403,9 @@ def build_system_prompt(
         parts.append(VOICE_GUIDANCE.strip())
     if extra.strip():
         parts.append(extra.strip())
+    from nexus.companion.naming import brand
+
+    parts = [brand("\n\n".join(parts), name, also)]
     if memories is not None or environment is not None:
         parts.append(build_context_note(memories=memories, environment=environment))
     return "\n\n".join(parts)

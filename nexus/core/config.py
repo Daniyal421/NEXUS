@@ -37,7 +37,8 @@ class ConfigError(ValueError):
 
 @dataclass(slots=True)
 class GeneralConfig:
-    assistant_name: str = "NEXUS"
+    assistant_name: str = "NEXUS"  # change with "call yourself …" or `nexus --rename NAME`
+    also_called: list[str] = field(default_factory=list)  # other names it answers to ("also answer to Jay")
     log_level: str = "INFO"
     personality: str = "default"
     check_for_updates: bool = True  # once a day: git fetch and say if a newer NEXUS exists (never installs)

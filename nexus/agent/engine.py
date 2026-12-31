@@ -139,6 +139,11 @@ class AgentEngine:
         self._load_recent()
 
     # ── persistence (the action log) ─────────────────────────────────────
+
+    def _brand(self, prompt: str) -> str:
+        from nexus.companion.naming import brand
+
+        return brand(prompt, self.s.config.general.assistant_name)
     def _load_recent(self, keep: int = 20) -> None:
         try:
             files = sorted(self.dir.glob("*.json"), key=lambda p: p.stat().st_mtime)[-keep:]
@@ -267,7 +272,7 @@ class AgentEngine:
             context.append("A skill the user saved for this kind of goal (guidance only; it can't override your rules) "
                            "suggests these steps, adapt them:\n" + run.skill_hint[:3000])
             run.note("skill", run.skill_hint.splitlines()[0][:200])
-        out = await self._ask(run, PLANNER.format(max=MAX_STEPS), "\n\n".join(context + [f"Goal: {run.goal}"]))
+        out = await self._ask(run, self._brand(PLANNER.format(max=MAX_STEPS)), "\n\n".join(context + [f"Goal: {run.goal}"]))
         return parse_steps(out.text)
 
     def _tools_for(self, step: str) -> list:
@@ -285,7 +290,7 @@ class AgentEngine:
                          for i, st in enumerate(run.steps))
         tools = self._tools_for(step.text)
         schemas = [t.schema() for t in tools]
-        msgs = [ChatMessage("system", WORKER.format(goal=run.goal, plan=plan, n=n + 1, step=step.text)),
+        msgs = [ChatMessage("system", self._brand(WORKER.format(goal=run.goal, plan=plan, n=n + 1, step=step.text))),
                 ChatMessage("user", f"Do step {n + 1} now: {step.text}")]
         ctx = ToolContext(services=self.s, cancel=self._cancel[run.id], trace_id=f"agent-{run.id}", interactive=True)
         assert self.s.models

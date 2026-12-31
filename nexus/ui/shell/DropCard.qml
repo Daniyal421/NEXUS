@@ -51,7 +51,7 @@ Rectangle {
                 Orb { size: 10; anchors.verticalCenter: parent.verticalCenter }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "NEXUS"
+                    text: Backend.name.toUpperCase()
                     color: Theme.textPrimary
                     font.family: Theme.font
                     font.pixelSize: 12

@@ -1,7 +1,11 @@
 # Changelog
 
-## 2027-01 (latest) — Pomodoro, homelab skill, Away screen fixes
+## 2027-01 (latest) — Rename it, Pomodoro, homelab skill, Away screen fixes
 
+- **Rename it**: "call yourself Friday" (or `nexus --rename Friday --also Fri,Jay`) changes what it
+  calls itself, the wake word (plus common mishearings, e.g. Jarvis → jervis, jarvi), and the name in
+  the sidebar, the phone app and Discord, live and saved. "also answer to Jay" / "stop answering to
+  Jay" manage extra names. The program, folders and repos stay `nexus`.
 - **Away screen fix**: Hyprland never switched a screen that NEXUS turned off back on, so Away mode
   could leave a black screen until the power button was pressed. NEXUS now turns on "any key wakes
   the screen" while away (restored afterwards). The Away screen stays visible until 30 s without

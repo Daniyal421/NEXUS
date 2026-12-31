@@ -240,6 +240,15 @@ class VoiceEngine:
             return True
         return False
 
+    def set_wake_words(self, keyword: str, aliases: list[str]) -> None:
+        """A new name: answer to it from the next utterance (no restart)."""
+        words = list(aliases)
+        if self.cfg.blocked_nose:
+            from nexus.voice.nasal import wake_aliases
+
+            words += wake_aliases([keyword, *aliases])
+        self.matcher = KeywordMatcher(keyword, words)
+
     def _said_wake_word_recently(self) -> bool:
         return any(self.matcher.match(x).detected for x in self._recent_speech())
 

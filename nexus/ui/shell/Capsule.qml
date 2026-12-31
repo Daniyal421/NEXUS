@@ -11,7 +11,7 @@ Rectangle {
     property bool hovered: mouse.containsMouse
     readonly property bool showStop: Backend.working || Backend.speaking
     readonly property string label: {
-        if (!Backend.online) return hovered ? "NEXUS offline" : "";
+        if (!Backend.online) return hovered ? Backend.name + " offline" : "";
         if (Backend.approval) return "Needs your OK";
         if (Backend.listening) return "Listening";
         if (Backend.speaking) return "Speaking";

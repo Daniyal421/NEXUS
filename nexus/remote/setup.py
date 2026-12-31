@@ -162,6 +162,32 @@ def away(state: str) -> int:
     return 0
 
 
+def rename(name: str, also: list[str]) -> int:
+    """New name now if NEXUS is running (wake word, prompts, sidebar), else saved for next start."""
+    from nexus.companion import naming
+    from nexus.core.config import ConfigError, load_config, save_user_settings
+
+    try:
+        cfg = load_config()
+        name, also = naming.plan(cfg.general.assistant_name, [], name=name, add=also)
+    except (ValueError, ConfigError) as exc:
+        print(f"Can't use that name: {exc}", file=sys.stderr)
+        return 1
+    try:
+        _shell_cmd({"cmd": "rename", "name": name, "also": also})
+        live = True
+    except (FileNotFoundError, ConnectionRefusedError, OSError):
+        save_user_settings(naming.updates_for(name, also), cfg.paths.config_file)
+        live = False
+    keyword, aliases = naming.wake_words(name, also)
+    print(f"Renamed to {name}" + (f" (also answers to {', '.join(also)})" if also else "") + ".")
+    print(f"Wake word: \"{keyword}\" (also hears: {', '.join(aliases[:6]) or '-'})")
+    if cfg.voice.wakeword.engine == "openwakeword":
+        print("Note: voice.wakeword.engine is openwakeword, whose model has a fixed word; set engine = \"keyword\" to wake on the new name.")
+    print("Applied now." if live else "Saved; it takes effect the next time NEXUS starts.")
+    return 0
+
+
 # ── setup ────────────────────────────────────────────────────────────────
 def setup_phone(assume_yes: bool = False, lan: str = "") -> int:
     from nexus.core.config import load_config

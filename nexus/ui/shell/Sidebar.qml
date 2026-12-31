@@ -131,7 +131,7 @@ PanelWindow {
                     Layout.fillWidth: true
                     spacing: 2
                     Text {
-                        text: "NEXUS"
+                        text: Backend.name.toUpperCase()
                         color: Theme.textPrimary
                         font.family: Theme.font
                         font.pixelSize: 15

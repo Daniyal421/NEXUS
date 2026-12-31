@@ -92,7 +92,7 @@ Flickable {
                             wrapMode: Text.Wrap
                             text: page.away.on ? "On since " + new Date(page.away.since).toTimeString().slice(0, 5)
                                                  + (page.away.agentsRunning ? "  ·  " + page.away.agentsRunning + " agent(s) working" : "")
-                                               : "Minimum power. NEXUS and agents keep running for your phone."
+                                               : "Minimum power. " + Backend.name + " and agents keep running for your phone."
                             color: Theme.textSecondary; font.family: Theme.font; font.pixelSize: 10
                         }
                     }
@@ -247,7 +247,7 @@ Flickable {
                 }
             }
             Label {
-                text: Theme.iCheck + " = may approve actions NEXUS asks about (each is logged). Click to switch; " + Theme.iTrash + " unpairs."
+                text: Theme.iCheck + " = may approve actions " + Backend.name + " asks about (each is logged). Click to switch; " + Theme.iTrash + " unpairs."
                 color: Theme.textTertiary
                 font.pixelSize: 10
             }

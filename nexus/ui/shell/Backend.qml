@@ -18,6 +18,7 @@ Singleton {
     property string voiceMode: "off"       // off | sleep | listen | followup
     property bool voiceRunning: false
     property string wakeWord: "nexus"
+    property string name: "NEXUS"          // what the assistant is called ("call yourself …")
     property bool wakeEnabled: true
     property string model: ""
     property var timers: []                // running timers/focus, soonest first
@@ -175,6 +176,7 @@ Singleton {
             voiceMode = m.voice || "off";
             voiceRunning = !!m.voiceRunning;
             wakeWord = m.wakeWord || "nexus";
+            name = m.name || "NEXUS";
             wakeEnabled = m.wakeEnabled !== false;
             model = m.model || "";
             accent = m.accent || "";
@@ -371,6 +373,10 @@ Singleton {
             break;
         case "mode":
             mode = m.mode || "";
+            break;
+        case "name":
+            name = m.name || "NEXUS";
+            if (m.wakeWord) wakeWord = m.wakeWord;
             break;
         case "timers":
             timers = m.items || [];

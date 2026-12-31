@@ -333,6 +333,7 @@ class Orchestrator:
         system = build_system_prompt(
             personality=s.config.general.personality,
             extra=s.config.ai.system_prompt_extra,
+            name=s.config.general.assistant_name, also=s.config.general.also_called,
             tools_available=bool(tools),
             voice=voice,
         )
@@ -501,6 +502,7 @@ class Orchestrator:
             try:
                 await s.state.set_state(AssistantState.THINKING)
                 system = build_system_prompt(personality=s.config.general.personality, extra=s.config.ai.system_prompt_extra,
+            name=s.config.general.assistant_name, also=s.config.general.also_called,
                                              tools_available=False, voice=voice)
                 msgs = [ChatMessage("system", system), ChatMessage("user", text),
                         ChatMessage("system", _fast.PHRASE.format(result=result[:1500]))]
@@ -593,6 +595,7 @@ class Orchestrator:
         available = self.registry.available(s, set(s.config.tools.disabled))
         tools = [t.schema() for t in self.selector.select("", available)]
         system = build_system_prompt(personality=s.config.general.personality, extra=s.config.ai.system_prompt_extra,
+            name=s.config.general.assistant_name, also=s.config.general.also_called,
                                      tools_available=bool(tools), voice=True)
         started = time.perf_counter()
         try:

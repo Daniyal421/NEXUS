@@ -314,6 +314,7 @@ class ShellServer:
             "voice": rt.voice.mode if rt.voice else "off",
             "voiceEnabled": voice_cfg.enabled,
             "wakeWord": voice_cfg.wakeword.keyword,
+            "name": s.config.general.assistant_name,
             "wakeEnabled": voice_cfg.wakeword.enabled,
             "model": s.models.active if s.models else "",
             "conversation": conv,
@@ -399,6 +400,8 @@ class ShellServer:
         task.add_done_callback(self._tasks.discard)
 
     def _translate(self, t: str, p: dict[str, Any]) -> dict[str, Any] | None:
+        if t == "assistant.renamed":
+            return {"t": "name", "name": p.get("name", "NEXUS"), "wakeWord": p.get("wakeWord", "")}
         if t == EventType.STATE_CHANGED:
             return {"t": "state", "state": p.get("state", "idle"), "detail": str(p.get("detail", ""))[:200]}
         if t == "assistant.mode":
@@ -594,6 +597,15 @@ class ShellServer:
             await self._library_command(msg, writer)
         elif cmd == "remote":
             await self._remote_command(msg, writer)
+        elif cmd == "rename":
+            from nexus.companion import naming
+
+            try:
+                new = await naming.rename(s, name=str(msg.get("name", "")), also=[str(a) for a in msg.get("also", [])][:8])
+            except ValueError as exc:
+                await self._send(writer, {"t": "toast", "kind": "error", "text": f"Can't use that name: {exc}"})
+            else:
+                await self._send(writer, {"t": "toast", "kind": "info", "text": f"Renamed to {new}"})
         elif cmd == "away_idle":  # the shell's idle monitor while away: nobody at the laptop
             mode = s.extras.get("away")
             if mode is not None:

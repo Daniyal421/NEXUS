@@ -32,11 +32,13 @@ def _parser() -> argparse.ArgumentParser:
     mode.add_argument("--pair", action="store_true", help="pair a phone with the NEXUS phone app (shows a QR code)")
     mode.add_argument("--away", metavar="on|off", help="Away mode: low power, screen off; NEXUS and agents keep running")
     mode.add_argument("--setup-phone", action="store_true", help="set up the phone app (Tailscale, or --lan ADDRESS; asks first)")
+    mode.add_argument("--rename", metavar="NAME", help="give the assistant a new name (and wake word); --also adds more names")
     mode.add_argument("--setup-phonon", action="store_true", help="install Phonon 2.5 speech recognition (asks first)")
     mode.add_argument("--version", action="version", version=f"NEXUS {__version__}")
     p.add_argument("--log-level", help="console log level (default: WARNING)")
     p.add_argument("--yes", action="store_true", help="answer yes to setup prompts")
     p.add_argument("--lan", metavar="ADDRESS", default="", help="with --setup-phone: serve the phone app on this LAN address")
+    p.add_argument("--also", metavar="NAMES", default="", help="with --rename: other names it answers to, comma-separated")
     p.add_argument("--no-voice", action="store_true", help="start without the microphone / wake word")
     p.add_argument("--no-shell", action="store_true", help="background mode: don't start the Quickshell front end")
     return p
@@ -77,6 +79,10 @@ def main(argv: list[str] | None = None) -> int:
         return bench()
     if args.control:
         return _control(args.control)
+    if args.rename:
+        from nexus.remote import setup
+
+        return setup.rename(args.rename, [a for a in args.also.split(",") if a.strip()])
     if args.pair or args.away or args.setup_phone or args.setup_phonon:
         from nexus.remote import setup
 

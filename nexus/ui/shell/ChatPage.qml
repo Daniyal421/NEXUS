@@ -140,7 +140,7 @@ ColumnLayout {
                 Row {
                     spacing: 7
                     Rectangle { width: 6; height: 6; radius: 3; color: msg.ok ? Theme.accent : Theme.red; anchors.verticalCenter: parent.verticalCenter }
-                    Text { text: "NEXUS"; color: Theme.textSecondary; font.family: Theme.font; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.2 }
+                    Text { text: Backend.name.toUpperCase(); color: Theme.textSecondary; font.family: Theme.font; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.2 }
                     Text { text: msg.time; visible: msg.time !== ""; color: Theme.textTertiary; font.family: Theme.font; font.pixelSize: 10 }
                 }
                 Text {
@@ -185,7 +185,7 @@ ColumnLayout {
             Row {
                 spacing: 7
                 Rectangle { width: 6; height: 6; radius: 3; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
-                Text { text: "NEXUS"; color: Theme.textSecondary; font.family: Theme.font; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.2 }
+                Text { text: Backend.name.toUpperCase(); color: Theme.textSecondary; font.family: Theme.font; font.pixelSize: 10; font.weight: Font.Bold; font.letterSpacing: 1.2 }
             }
             Steps { width: parent.width - 13; x: 13 }
             Text {
@@ -269,7 +269,7 @@ ColumnLayout {
                 Text {
                     anchors.fill: parent
                     visible: input.text === ""
-                    text: Backend.online ? "Ask NEXUS anything…" : "NEXUS is offline"
+                    text: Backend.online ? "Ask " + Backend.name + " anything…" : Backend.name + " is offline"
                     color: Theme.textTertiary
                     font: input.font
                 }

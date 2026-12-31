@@ -204,6 +204,8 @@ CATALOG: list[dict] = [
             ("what Wi-Fi networks are around?  /  switch to 2ND FLOOR _5G", "Lists networks; joins saved ones.", ["wifi_networks", "wifi_connect"], "Asks before switching networks"),
             ("lock the screen", "Needs hyprlock, swaylock or gtklock.", ["lock_screen"], ""),
             ("I'm heading out  /  go into away mode  /  I'm back  /  how's the battery?", "Away mode: minimum power (power-saver, screen off and locked, mic off, kept awake) while NEXUS and agents keep running for the phone app. Unlock to come back.", ["away_mode"], ""),
+            ("call yourself Friday  /  also answer to Jay  /  stop answering to Jay  /  what's your name?",
+             "A new name: it introduces itself by it and wakes to it (plus common mishearings). From a terminal: nexus --rename Friday --also Fri,Jay", ["assistant_name"], ""),
             ("how's the homelab?  /  homelab addresses  /  Jellyfin logs  /  restart Pi-hole  /  update Immich",
              "Your homelab's Docker apps: status, where to open each one and logs run freely; restarting or updating always asks first.", ["homelab"], ""),
             ("sync my login screen  /  match the boot menu to my wallpaper", "Re-colours GRUB and SDDM (Nimbus) to the current wallpaper.", ["sync_boot_theme"], "You type your password in the terminal it opens"),

@@ -90,7 +90,7 @@ Flickable {
                 onTextChanged: { page.query = text.trim(); searchTimer.restart(); }
                 Text {
                     visible: searchBox.text === ""
-                    text: page.section === 0 ? "Search names, tags and contents" : "Search what NEXUS remembers"
+                    text: page.section === 0 ? "Search names, tags and contents" : "Search what " + Backend.name + " remembers"
                     color: Theme.textTertiary
                     font: searchBox.font
                 }
@@ -190,7 +190,7 @@ Flickable {
         Text {
             visible: page.section === 0 && page.shown.length === 0
             width: parent.width
-            text: page.query !== "" ? "Nothing matches." : "Nothing here yet. Add your notes, manuals, timetables or screenshots and ask about them in chat: NEXUS uses only the parts that match, and says which items it used."
+            text: page.query !== "" ? "Nothing matches." : "Nothing here yet. Add your notes, manuals, timetables or screenshots and ask about them in chat: " + Backend.name + " uses only the parts that match, and says which items it used."
             wrapMode: Text.Wrap
             color: Theme.textSecondary
             font.family: Theme.font
@@ -367,7 +367,7 @@ Flickable {
         Text {
             visible: page.section === 1 && Backend.memoryFacts.length === 0
             width: parent.width
-            text: page.query !== "" ? "Nothing matches." : "NEXUS hasn't remembered anything yet (in this mode)."
+            text: page.query !== "" ? "Nothing matches." : Backend.name + " hasn't remembered anything yet (in this mode)."
             wrapMode: Text.Wrap
             color: Theme.textSecondary
             font.family: Theme.font

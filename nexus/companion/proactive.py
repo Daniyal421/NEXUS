@@ -320,7 +320,10 @@ class Proactive:
         limit = ("two to four short spoken sentences, the most useful things first" if long
                  else "one short sentence, at most 20 words")
         situation = PURPOSE.get(kind, "")
-        system = persona.split("A feel for the tone")[0] + "\n" + PHRASE_PROMPT.format(limit=limit)
+        from nexus.companion.naming import brand
+
+        system = brand(persona.split("A feel for the tone")[0] + "\n" + PHRASE_PROMPT.format(limit=limit),
+                       self.s.config.general.assistant_name)
         user = f"What happened ({kind}): {situation}\nFacts: {json.dumps(facts, default=str, ensure_ascii=False)}"
         try:
             out = await asyncio.wait_for(collect(models.provider.stream_chat(

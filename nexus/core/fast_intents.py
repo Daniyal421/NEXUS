@@ -96,6 +96,30 @@ def _timer(t: str) -> Intent | None:
     return Intent("set_timer", {"duration": duration, "label": label})
 
 
+_NOT_NAME = {"a", "an", "the", "something", "what", "later", "back", "too", "now", "from", "as", "anymore",
+             "again", "tomorrow", "soon", "me", "him", "her", "them", "it", "that", "this", "up"}
+_NAME = r"([A-Za-z][A-Za-z'\-]*(?: (?!(?:too|now|from|as|any ?more)\b)[A-Za-z][A-Za-z'\-]*)?)"
+
+
+def _rename(t: str) -> Intent | None:
+    raw = t.strip().rstrip(" .!?")
+    low = raw.lower()
+    if re.fullmatch(r"(?:hey |so )?(?:what'?s|what is) your name|who are you|what do i call you|what are you called", low):
+        return Intent("assistant_name", {"action": "status"})
+    m = re.match(rf"(?:please |can you |could you )?(?:also answer to|also respond to|answer to|respond to)\s+{_NAME}(?: too| as well)?$", raw, re.I)
+    if m:
+        return Intent("assistant_name", {"action": "add", "name": m.group(1)})
+    m = re.match(rf"(?:please )?(?:stop|don'?t|do not) (?:answering|responding|answer|respond) to\s+{_NAME}(?: any ?more)?$", raw, re.I)
+    if m:
+        return Intent("assistant_name", {"action": "remove", "name": m.group(1)})
+    m = (re.match(rf"(?:please |can you |could you )?(?:rename yourself(?: to)?|change your name to|call yourself)\s+{_NAME}$", raw, re.I)
+         or re.match(rf"(?:from now on |okay |ok )?your (?:new )?name is(?: now)?\s+{_NAME}(?: from now on| now)?$", raw, re.I)
+         or re.match(rf"(?:from now on )?(?:i'?ll|i will|i'm going to|im going to) call you\s+{_NAME}(?: from now on)?$", raw, re.I))
+    if m and not set(m.group(1).lower().split()) & _NOT_NAME:
+        return Intent("assistant_name", {"action": "rename", "name": m.group(1)})
+    return None
+
+
 _HOMELAB_APPS = r"(pi-?hole|pi hole|jellyfin|nextcloud|immich|syncthing|home assistant|uptime kuma|dockge|sonarr|radarr|prowlarr|qbittorrent)"
 
 
@@ -503,11 +527,13 @@ def _dnd(t: str) -> Intent | None:
     return Intent("do_not_disturb", {"on": not off})
 
 
-PARSERS = (_lock, _clip, _boot_theme, _stopwatch, _pomodoro, _homelab, _timer, _focus, _todo, _convert, _maths, _mic, _credits, _music, _launch, _play, _search, _phone, _health, _screen, _dnd)
+PARSERS = (_rename, _lock, _clip, _boot_theme, _stopwatch, _pomodoro, _homelab, _timer, _focus, _todo, _convert, _maths, _mic, _credits, _music, _launch, _play, _search, _phone, _health, _screen, _dnd)
 
 
 def parse(text: str) -> Intent | None:
     t = " ".join(text.strip().split())
+    if re.match(r"(?:please )?also (?:answer|respond) to \S+(?: too| as well)?[.!]?$", t, re.I):
+        return _rename(t)  # "also" here isn't a second request
     if not t or len(t) > 160 or _COMPOUND.search(t) or t.count("?") > 1 or re.search(r"[.!?]\s+\w", t.rstrip(".!?")):
         return None
     for p in PARSERS:
