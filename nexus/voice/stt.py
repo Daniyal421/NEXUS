@@ -11,6 +11,7 @@ import io
 import logging
 import os
 import socket
+import time
 import wave
 from pathlib import Path
 from typing import Any
@@ -180,6 +181,8 @@ class PhononSTT:
         self._lock = asyncio.Lock()
         self._ready = False
         self._failures = 0
+        self._last_use = 0.0
+        self._recycling: asyncio.Task[None] | None = None
 
     @staticmethod
     def socket_path() -> Path:
@@ -277,6 +280,8 @@ class PhononSTT:
                 try:
                     text = await self._post(wav, prompt)
                     self._failures = 0
+                    self._last_use = time.monotonic()
+                    self._maybe_recycle()
                     return text
                 except (httpx.HTTPError, ValueError) as exc:
                     self._failures += 1
@@ -291,6 +296,34 @@ class PhononSTT:
         self._failures = 0
         await self._stop_server()
         await self.start()
+
+    RECYCLE_MB = 1300  # PyTorch's allocator keeps what long clips needed; ~970 MB when fresh
+    RECYCLE_IDLE_S = 60.0
+
+    def _server_mb(self) -> int:
+        try:
+            status = Path(f"/proc/{self._proc.pid}/status").read_text()  # type: ignore[union-attr]
+            return int(status.split("VmRSS:")[1].split()[0]) // 1024
+        except (AttributeError, OSError, IndexError, ValueError):
+            return 0  # not Linux, or not running
+
+    def _maybe_recycle(self) -> None:
+        """Restart a bloated server once nobody has spoken for a minute (takes ~2 s, whisper covers)."""
+        if self._recycling is not None or self._server_mb() < self.RECYCLE_MB:
+            return
+
+        async def later() -> None:
+            try:
+                while time.monotonic() - self._last_use < self.RECYCLE_IDLE_S:
+                    await asyncio.sleep(self.RECYCLE_IDLE_S / 4)
+                async with self._lock:
+                    before = self._server_mb()
+                    await self._restart()
+                log.info("Restarted Phonon to give back memory (%d MB → %d MB)", before, self._server_mb())
+            finally:
+                self._recycling = None
+
+        self._recycling = asyncio.get_running_loop().create_task(later())
 
     async def transcribe_file(self, path: Path) -> str:
         if self._ready and self._client is not None and path.suffix.lower() in (".wav", ".flac", ".ogg", ".opus", ".mp3", ".aiff"):

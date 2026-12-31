@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import asyncio
-from typing import Any
 import logging
 import re
+import threading
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 
@@ -186,6 +187,11 @@ class PiperTTS:
         return await asyncio.to_thread(self._synth, text)
 
 
+_KOKORO: dict[tuple[str, str, int], Any] = {}
+_KOKORO_LOCK = threading.Lock()
+_KOKORO_RUN = threading.Lock()
+
+
 class KokoroTTS:
     """Kokoro-82M via kokoro-onnx: a far more natural voice than Piper, still local."""
 
@@ -208,13 +214,21 @@ class KokoroTTS:
         return True, f"kokoro {self.config.kokoro_voice}"
 
     def _load(self):
-        import onnxruntime as ort
-        from kokoro_onnx import Kokoro
+        # One loaded model per process (~500 MB each): the health check, the voice engine, the
+        # phone app and each mode's voice all share it; only the voice name differs per call.
+        key = (str(Path(self.config.kokoro_model).expanduser()), str(Path(self.config.kokoro_voices).expanduser()),
+               max(1, self.config.kokoro_threads))
+        with _KOKORO_LOCK:
+            k = _KOKORO.get(key)
+            if k is None:
+                import onnxruntime as ort
+                from kokoro_onnx import Kokoro
 
-        opts = ort.SessionOptions()
-        opts.intra_op_num_threads = max(1, self.config.kokoro_threads)  # leave cores for whisper
-        session = ort.InferenceSession(str(Path(self.config.kokoro_model).expanduser()), opts, providers=["CPUExecutionProvider"])
-        return Kokoro.from_session(session, str(Path(self.config.kokoro_voices).expanduser()))
+                opts = ort.SessionOptions()
+                opts.intra_op_num_threads = key[2]
+                session = ort.InferenceSession(key[0], opts, providers=["CPUExecutionProvider"])
+                k = _KOKORO[key] = Kokoro.from_session(session, key[1])
+            return k
 
     async def load(self) -> None:
         if self._k is not None:
@@ -241,7 +255,8 @@ class KokoroTTS:
         # formants up by k (a smaller-sounding voice). Plain resampling, no extra deps.
         k = 2 ** (max(-6.0, min(6.0, getattr(self.config, "pitch", 0.0))) / 12)
         speed = max(0.5, min(2.0, self.config.speed / k))
-        audio, sr = self._k.create(text, voice=self._voice(), speed=speed, lang=self.lang)  # type: ignore[union-attr]
+        with _KOKORO_RUN:  # the model is shared; espeak's phonemizer isn't thread-safe
+            audio, sr = self._k.create(text, voice=self._voice(), speed=speed, lang=self.lang)  # type: ignore[union-attr]
         if abs(k - 1) > 1e-3 and len(audio) > 1:
             audio = shift_pitch(np.asarray(audio, dtype=np.float32), k)
         self.sample_rate = sr
