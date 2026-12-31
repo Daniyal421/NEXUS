@@ -320,43 +320,42 @@ class NexusRuntime:
             await self.services.bus.publish(Event(f"desktop.{name}", {"data": data[:300]}, source="hyprland"))
 
     async def stop(self) -> None:
+        from nexus.app.daemon import bounded
+
         s = self.services
-        await s.bus.publish(Event(EventType.APP_STOPPING))
-        await self.orchestrator.cancel("shutting down")
-        await self.stop_voice()
+        await bounded("stopping event", s.bus.publish(Event(EventType.APP_STOPPING)))
+        await bounded("current request", self.orchestrator.cancel("shutting down"))
+        await bounded("voice", self.stop_voice())
         for key in ("proactive", "listener", "activity", "timers", "mic", "updates", "discord"):
             part = s.extras.pop(key, None)
             if part is not None:
-                try:
-                    await part.stop()
-                except Exception:
-                    pass
+                await bounded(key, part.stop())
         if s.extras.get("agent_schedules"):
-            await s.extras.pop("agent_schedules").stop()
+            await bounded("agent schedules", s.extras.pop("agent_schedules").stop())
         if s.extras.get("agent"):
-            await s.extras.pop("agent").shutdown()
+            await bounded("agents", s.extras.pop("agent").shutdown())
         if s.extras.get("whatsapp"):
-            await s.extras.pop("whatsapp").stop()  # closes the tunnel too
+            await bounded("whatsapp", s.extras.pop("whatsapp").stop())  # closes the tunnel too
         if s.extras.get("observer"):
-            await s.extras.pop("observer").stop(quiet=True)
+            await bounded("screen watch", s.extras.pop("observer").stop(quiet=True))
         if s.extras.get("clipper"):
-            await s.extras.pop("clipper").stop()  # the replay buffer never outlives NEXUS
+            await bounded("clipper", s.extras.pop("clipper").stop())  # the replay buffer never outlives NEXUS
         if s.extras.get("call_mic"):
             s.extras.pop("call_mic").stop()  # remove the virtual microphone
         if s.extras.get("mcp"):
-            await s.extras.pop("mcp").close()
+            await bounded("mcp", s.extras.pop("mcp").close())
         for job in list(s.extras.get("watches", ())):
             job.cancel()
         if getattr(self, "_mirror", None):
             self._mirror.stop()
         if s.automation:
-            await s.automation.stop()
-        await s.desktop.stop()
+            await bounded("automation", s.automation.stop())
+        await bounded("desktop", s.desktop.stop())
         if s.browser:
-            await s.browser.close()
+            await bounded("browser", s.browser.close())
         if s.stt:
-            await s.stt.stop()
-        await self.orchestrator.drain()
+            await bounded("speech recognition", s.stt.stop())
+        await bounded("pending work", self.orchestrator.drain())
         if s.provider:
-            await s.provider.close()
+            await bounded("model provider", s.provider.close())
         s.store.close()

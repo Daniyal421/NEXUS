@@ -89,6 +89,7 @@ async def run_daemon(ctx: AppContext, *, with_voice: bool = True, launch_shell: 
         print("NEXUS is running in the background. Say the wake word, or press Ctrl+C to stop.", flush=True)
         await stop.wait()
     finally:
+        _watchdog(SHUTDOWN_LIMIT_S)
         if child is not None and child.poll() is None:
             child.terminate()
             try:
@@ -96,12 +97,41 @@ async def run_daemon(ctx: AppContext, *, with_voice: bool = True, launch_shell: 
             except subprocess.TimeoutExpired:
                 child.kill()
         if away.on:  # put the power profile, screen and voice back before exiting
-            await away.leave(by="NEXUS stopping")
+            await bounded("away mode", away.leave(by="NEXUS stopping"))
         if remote is not None:
-            await remote.stop()
+            await bounded("phone app server", remote.stop())
         if bridge is not None:
-            await bridge.stop()
-        await shell.stop()
-        await control.stop()
-        await runtime.stop()
+            await bounded("websocket bridge", bridge.stop())
+        await bounded("shell server", shell.stop())
+        await bounded("control server", control.stop())
+        await bounded("runtime", runtime.stop(), 20)
     return 0
+
+
+SHUTDOWN_LIMIT_S = 40.0
+
+
+async def bounded(name: str, coro, timeout: float = 8.0) -> None:
+    """One shutdown step: a part that hangs is logged and skipped, never blocks the exit."""
+    try:
+        await asyncio.wait_for(coro, timeout)
+    except TimeoutError:
+        log.warning("Shutdown: %s didn't stop within %.0f s; skipped", name, timeout)
+    except Exception as exc:
+        log.warning("Shutdown: %s failed: %s", name, exc)
+
+
+def _watchdog(limit: float) -> None:
+    """Last resort: if shutting down takes longer than ``limit`` (a blocked thread, a stuck
+    subprocess), exit anyway so the next start isn't refused by a half-dead NEXUS."""
+    import os
+    import threading
+
+    def fire() -> None:
+        log.error("Shutdown took longer than %.0f s; exiting now", limit)
+        logging.shutdown()
+        os._exit(0)
+
+    t = threading.Timer(limit, fire)
+    t.daemon = True
+    t.start()
