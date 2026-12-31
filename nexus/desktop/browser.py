@@ -430,7 +430,7 @@ class Browser:
         return resolve_paths().data_dir / "browser-profile"
 
     async def _browser_running(self) -> bool:
-        pattern = ["-f", f"--profile {self.profile_dir()}"] if self.own_profile else ["-x", "zen-bin"]
+        pattern = ["-f", "--", f"--profile {self.profile_dir()}"] if self.own_profile else ["-x", "zen-bin"]
         proc = await asyncio.create_subprocess_exec("pgrep", *pattern, stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
         return await proc.wait() == 0
 
@@ -566,7 +566,7 @@ class Browser:
             if not await self._browser_running():
                 return True
             await asyncio.sleep(0.25)
-        proc = await asyncio.create_subprocess_exec("pkill", "-f", f"--profile {self.profile_dir()}",
+        proc = await asyncio.create_subprocess_exec("pkill", "-f", "--", f"--profile {self.profile_dir()}",
                                                     stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.DEVNULL)
         await proc.wait()
         return True
