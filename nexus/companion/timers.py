@@ -81,6 +81,9 @@ class Timers:
         self.path = Path(services.config.paths.data_dir) / "timers.json"
         self.focus_saved: dict[str, Any] | None = None
         self.last_rung: Timer | None = None  # for "snooze"
+        # a pomodoro run: {round, rounds, work, short, long, every, focused}; its phases are a
+        # "focus" timer (work, Do Not Disturb on) and a "break" timer
+        self.pomodoro: dict[str, Any] | None = None
 
     # ── lifecycle ────────────────────────────────────────────────────────
     async def start(self) -> None:
@@ -89,6 +92,7 @@ class Timers:
         except (OSError, ValueError):
             data = {}
         self.focus_saved = data.get("focus_saved")
+        self.pomodoro = data.get("pomodoro")
         for raw in data.get("timers", []):
             try:
                 t = Timer(**raw)
@@ -97,6 +101,8 @@ class Timers:
             if t.kind != "stopwatch" and t.paused_left is None and t.ends_at < time.time() - 600:
                 if t.kind == "focus":
                     await self._end_focus()
+                if t.kind in ("focus", "break"):
+                    self.pomodoro = None  # the run went stale while NEXUS was off
                 continue  # too stale to ring
             self.items[t.id] = t
             self._next = max(self._next, t.id + 1)
@@ -135,6 +141,8 @@ class Timers:
                 task.cancel()
             if t.kind == "focus":
                 await self._end_focus()
+        if gone and not any(t.kind in ("focus", "break") for t in self.items.values()):
+            self.pomodoro = None  # its current phase was stopped
         if gone:
             await self._changed()
         return gone
@@ -202,7 +210,11 @@ class Timers:
     async def _ring(self, t: Timer) -> None:
         self.items.pop(t.id, None)
         self._tasks.pop(t.id, None)
-        if t.kind == "focus":
+        if t.kind in ("focus", "break") and self.pomodoro is not None:
+            if t.kind == "focus":
+                await self._end_focus()
+            title, text = await self._pomodoro_next(t)
+        elif t.kind == "focus":
             await self._end_focus()
             title, text = "Focus session done", f"Focus session's over, {fmt_duration(t.seconds)} done. Nice work! Take a little break."
         else:
@@ -222,11 +234,11 @@ class Timers:
             try:
                 self.path.parent.mkdir(parents=True, exist_ok=True)
                 self.path.write_text(json.dumps({"timers": [asdict(t) for t in self.items.values()],
-                                                 "focus_saved": self.focus_saved}))
+                                                 "focus_saved": self.focus_saved, "pomodoro": self.pomodoro}))
             except OSError:
                 log.warning("Couldn't save timers")
         await self.s.bus.publish(Event("timers.changed", {"items": [
-            {"id": t.id, "label": t.label or ("Focus" if t.kind == "focus" else "Timer"), "kind": t.kind,
+            {"id": t.id, "label": t.label or ("Focus" if t.kind == "focus" else "Break" if t.kind == "break" else "Timer"), "kind": t.kind,
              "ends_at": round(t.ends_at * 1000), "seconds": t.seconds,
              "paused_left": None if t.paused_left is None else round(t.paused_left)} for t in self.list()]}, source="timers"))
 
@@ -241,6 +253,73 @@ class Timers:
             proactive.quiet_until = time.time() + minutes * 60
         await _swaync_dnd(True, self.s)
         return await self.add(minutes * 60, label or "Focus", kind="focus")
+
+    # ── pomodoro ─────────────────────────────────────────────────────────
+    async def start_pomodoro(self, work: float = 25, short: float = 5, long: float = 15,
+                             rounds: int = 4, every: int = 4) -> Timer:
+        """Work rounds with breaks between them: a long break after every ``every``-th round."""
+        await self.stop_pomodoro()
+        self.pomodoro = {"round": 1, "rounds": max(1, rounds), "work": work, "short": short, "long": long,
+                         "every": max(1, every), "focused": 0.0, "started": time.time()}
+        return await self.start_focus(work, self._pomodoro_label("work"))
+
+    def _pomodoro_label(self, phase: str) -> str:
+        p = self.pomodoro or {}
+        return f"{'Pomodoro' if phase == 'work' else 'Break'} {p.get('round', 1)}/{p.get('rounds', 1)}"
+
+    async def _pomodoro_next(self, t: Timer) -> tuple[str, str]:
+        """The phase that just ended → start the next one; returns (title, what to say)."""
+        p = self.pomodoro
+        assert p is not None
+        if t.kind == "focus":
+            p["focused"] = p.get("focused", 0.0) + t.seconds
+            if p["round"] >= p["rounds"]:
+                self.pomodoro = None
+                total = fmt_duration(p["focused"])
+                return ("🍅 Pomodoro complete",
+                        f"That's all {p['rounds']} rounds done, {total} of focus. Excellent work. Take a proper break.")
+            long_break = p["round"] % p["every"] == 0
+            minutes = p["long"] if long_break else p["short"]
+            await self.add(minutes * 60, self._pomodoro_label("break"), kind="break")
+            return (f"🍅 Round {p['round']} done",
+                    f"Round {p['round']} of {p['rounds']} done. {'Long' if long_break else 'Short'} break: "
+                    f"{fmt_duration(minutes * 60)}. Stretch, get some water.")
+        p["round"] += 1
+        await self.start_focus(p["work"], self._pomodoro_label("work"))
+        return (f"🍅 Round {p['round']} starts",
+                f"Break's over. Round {p['round']} of {p['rounds']}: {fmt_duration(p['work'] * 60)} of focus, starting now.")
+
+    async def skip_pomodoro(self) -> str:
+        """End the current phase now and move on to the next one."""
+        current = next((t for t in self.items.values() if t.kind in ("focus", "break")), None)
+        if self.pomodoro is None or current is None:
+            return ""
+        self.items.pop(current.id, None)
+        task = self._tasks.pop(current.id, None)
+        if task:
+            task.cancel()
+        if current.kind == "focus":
+            await self._end_focus()
+            current.seconds = max(0.0, current.seconds - current.remaining)  # count only the time actually focused
+        _, text = await self._pomodoro_next(current)
+        await self._changed()
+        return text
+
+    async def stop_pomodoro(self) -> dict[str, Any] | None:
+        p, self.pomodoro = self.pomodoro, None
+        for t in [t for t in self.items.values() if t.kind in ("focus", "break")]:
+            await self.cancel(t.id)
+        return p
+
+    def pomodoro_status(self) -> str:
+        p = self.pomodoro
+        current = next((t for t in self.items.values() if t.kind in ("focus", "break")), None)
+        if p is None or current is None:
+            return ""
+        phase = "focus" if current.kind == "focus" else "break"
+        return (f"Round {p['round']} of {p['rounds']}, {phase}: {fmt_duration(current.remaining)} left"
+                + (" (paused)" if current.paused_left is not None else "")
+                + f". {fmt_duration(p.get('focused', 0.0))} focused so far.")
 
     async def _end_focus(self) -> None:
         saved, self.focus_saved = self.focus_saved, None

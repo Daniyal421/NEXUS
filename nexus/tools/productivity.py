@@ -158,7 +158,7 @@ class Stopwatch(Tool):
 
 class FocusMode(Tool):
     name = "focus_mode"
-    description = ("Start a focus session (pomodoro) for N minutes: silences NEXUS's small talk, its notifications and "
+    description = ("Start a single focus session for N minutes (for repeating work/break rounds use pomodoro): silences NEXUS's small talk, its notifications and "
                    "desktop notifications (Do Not Disturb), then says when it's over and turns everything back on. "
                    "action 'stop' ends it early.")
     category = "productivity"
@@ -180,6 +180,47 @@ class FocusMode(Tool):
         t = await timers.start_focus(args.minutes, args.label)
         return ToolResult.success(f"Focus mode on for {fmt_duration(args.minutes * 60)} (until "
                                   f"{datetime.fromtimestamp(t.ends_at):%H:%M}). Notifications and small talk are off.")
+
+
+class Pomodoro(Tool):
+    name = "pomodoro"
+    description = ("Pomodoro technique: rounds of focused work (Do Not Disturb on) with short breaks between them and a "
+                   "long break every few rounds; NEXUS announces each change. action: start (work/short_break/"
+                   "long_break minutes, rounds), skip (end the current work or break now), status, stop.")
+    category = "productivity"
+    risk = RiskLevel.REVERSIBLE
+    keywords = ("pomodoro", "tomato")
+
+    class Args(ToolArgs):
+        action: Literal["start", "skip", "status", "stop"] = "start"
+        work: float = Field(25, ge=1, le=180)
+        short_break: float = Field(5, ge=1, le=60)
+        long_break: float = Field(15, ge=1, le=120)
+        rounds: int = Field(4, ge=1, le=12)
+
+    def available(self, s):
+        return (_timers(s) is not None, "timers not running")
+
+    async def run(self, args, ctx):
+        timers = _timers(ctx.services)
+        if args.action == "stop":
+            p = await timers.stop_pomodoro()
+            if p is None:
+                return ToolResult.success("No pomodoro running")
+            return ToolResult.success(f"Pomodoro stopped after {fmt_duration(p.get('focused', 0.0))} of focus "
+                                      f"(round {p['round']} of {p['rounds']}). Notifications are back on.")
+        if args.action == "skip":
+            said = await timers.skip_pomodoro()
+            return ToolResult.success(said or "No pomodoro running")
+        if args.action == "status":
+            return ToolResult.success(timers.pomodoro_status() or "No pomodoro running")
+        t = await timers.start_pomodoro(args.work, args.short_break, args.long_break, args.rounds)
+        total = args.rounds * args.work + (args.rounds - 1) * args.short_break
+        return ToolResult.success(
+            f"Pomodoro started: {args.rounds} rounds of {fmt_duration(args.work * 60)} with "
+            f"{fmt_duration(args.short_break * 60)} breaks (a {fmt_duration(args.long_break * 60)} break every 4th). "
+            f"Round 1 until {datetime.fromtimestamp(t.ends_at):%H:%M}; about {fmt_duration(total * 60)} in all. "
+            "Notifications are off while you work.")
 
 
 def _todos(s) -> TodoList:

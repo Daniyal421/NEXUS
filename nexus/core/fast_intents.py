@@ -96,9 +96,38 @@ def _timer(t: str) -> Intent | None:
     return Intent("set_timer", {"duration": duration, "label": label})
 
 
+def _pomodoro(t: str) -> Intent | None:
+    low = t.lower()
+    if not re.search(r"\bpomodoro|\btomato timer", low) and not (
+            re.search(r"\b(skip|end) (the |my )?break\b", low)):
+        return None
+    if re.search(r"\b(how|status|left|remaining|where am i)\b", low):
+        return Intent("pomodoro", {"action": "status"})
+    if re.search(r"\b(skip|next)\b", low):
+        return Intent("pomodoro", {"action": "skip"})
+    if re.search(r"\b(stop|end|cancel|quit|finish|turn off)\b", low):
+        return Intent("pomodoro", {"action": "stop"})
+    args: dict = {"action": "start"}
+    m = re.search(r"(\d+)\s*(?:rounds?|pomodoros|sessions|cycles)", low)
+    if m:
+        args["rounds"] = max(1, min(12, int(m.group(1))))
+    m = re.search(r"(\d+)\s*(?:/|and|-|by)\s*(\d+)", low)  # "50/10", "50 and 10"
+    if m:
+        args["work"], args["short_break"] = float(m.group(1)), float(m.group(2))
+    else:
+        m = re.search(r"(\d+)\s*(?:min(?:ute)?s?)?\s*(?:work|focus|sessions?|pomodoros?)\b", low) or \
+            re.search(r"(?:pomodoros?|work)\s*(?:of|for)?\s*(\d+)\s*min", low)
+        if m:
+            args["work"] = float(m.group(1))
+        m = re.search(r"(\d+)\s*(?:min(?:ute)?s?)?\s*(?:short\s*)?breaks?", low)
+        if m:
+            args["short_break"] = float(m.group(1))
+    return Intent("pomodoro", args)
+
+
 def _focus(t: str) -> Intent | None:
     low = t.lower()
-    if not re.search(r"\b(focus (?:mode|session|time)|pomodoro|deep work)\b", low):
+    if not re.search(r"\b(focus (?:mode|session|time)|deep work)\b", low):
         return None
     if re.search(r"\b(stop|end|cancel|exit|turn off|finish)\b", low):
         return Intent("focus_mode", {"action": "stop"})
@@ -451,7 +480,7 @@ def _dnd(t: str) -> Intent | None:
     return Intent("do_not_disturb", {"on": not off})
 
 
-PARSERS = (_lock, _clip, _boot_theme, _stopwatch, _timer, _focus, _todo, _convert, _maths, _mic, _credits, _music, _launch, _play, _search, _phone, _health, _screen, _dnd)
+PARSERS = (_lock, _clip, _boot_theme, _stopwatch, _pomodoro, _timer, _focus, _todo, _convert, _maths, _mic, _credits, _music, _launch, _play, _search, _phone, _health, _screen, _dnd)
 
 
 def parse(text: str) -> Intent | None:

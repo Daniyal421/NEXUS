@@ -207,6 +207,7 @@ does those on its own. See [SECURITY.md](SECURITY.md).
 | pause the timer  /  resume my timer  /  snooze  /  ten more minutes | Pauses or resumes timers; snooze rings the one that just went off again later. |
 | start a stopwatch  /  how long on the stopwatch?  /  stop the stopwatch | A stopwatch that counts up (pause it like a timer). |
 | focus mode for 45 minutes  /  stop focus mode | Silences small talk, NEXUS notifications and Do Not Disturb, then tells you when it's over. |
+| start a pomodoro  /  pomodoro 50/10, 3 rounds  /  skip the break  /  how's my pomodoro  /  stop the pomodoro | Rounds of focus (Do Not Disturb on) with 5-minute breaks and a 15-minute break every 4th round; NEXUS announces each change. |
 | add buy milk and email Sam to my to-do list | A simple to-do list; open items come up in the morning briefing. |
 | what's on my to-do list?  /  tick off buy milk | Read, tick off or remove to-dos. |
 | what's 17.5% of 2340?  /  sqrt(2) times 40 | Exact maths, never guessed. |

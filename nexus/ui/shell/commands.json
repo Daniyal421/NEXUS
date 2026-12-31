@@ -1024,6 +1024,14 @@
      "asks": ""
     },
     {
+     "say": "start a pomodoro  /  pomodoro 50/10, 3 rounds  /  skip the break  /  how's my pomodoro  /  stop the pomodoro",
+     "does": "Rounds of focus (Do Not Disturb on) with 5-minute breaks and a 15-minute break every 4th round; NEXUS announces each change.",
+     "tools": [
+      "pomodoro"
+     ],
+     "asks": ""
+    },
+    {
      "say": "add buy milk and email Sam to my to-do list",
      "does": "A simple to-do list; open items come up in the morning briefing.",
      "tools": [
