@@ -2,6 +2,10 @@
 
 ## 2027-01 (latest) — The HUD
 
+- **Songs play without Zen.** `play_song`, `queue_song` and `music` were only offered when the Zen browser
+  was installed, even though songs play through mpv. Without it (every Mac), "play Starboy" went to the
+  model, which said it was playing or searched your files. "Next is play …" (a mishearing of "Nexus, play …")
+  works too.
 - **A fullscreen HUD replaces the sidebar.** SUPER+A (or clicking the capsule) brings up a holographic
   overlay in your wallpaper's colours: an animated core in the middle that reacts to NEXUS's voice
   and yours, live system gauges (CPU, GPU, RAM, battery, temperature, network), the conversation,

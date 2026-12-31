@@ -69,6 +69,13 @@ def _browser(s) -> tuple[bool, str]:
     return True, ""
 
 
+def _music(s) -> tuple[bool, str]:
+    """Songs play through mpv + yt-dlp when they're installed, so they don't need the browser."""
+    from nexus.companion.music import music_for
+
+    return (True, "") if music_for(s).use_mpv() else _browser(s)
+
+
 def _fail(exc: Exception) -> ToolResult:
     return ToolResult.failure(str(exc))
 
@@ -589,6 +596,9 @@ class PlaySong(BrowserTool):
     def describe(self, args):
         return f"play {args.song!r} on YouTube" + (" (looped)" if args.loop else "")
 
+    def available(self, s):
+        return _music(s)
+
     async def run(self, args, ctx):
         from nexus.companion import resolve
 
@@ -600,6 +610,8 @@ class PlaySong(BrowserTool):
         res, video = await resolve.find_song(ctx.services, args.song, loop=args.loop)
         try:
             if video is None:
+                if not _browser(ctx.services)[0]:
+                    return ToolResult.failure(f"Couldn't find {res.query!r} on YouTube.")
                 state = await _click_first_result(b, res.query + (" loop" if args.loop else ""))
                 if isinstance(state, ToolResult):
                     return state

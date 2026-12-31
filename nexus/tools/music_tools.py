@@ -9,7 +9,7 @@ from nexus.companion.music import QueuedSong, fmt_time, music_for
 from nexus.desktop.browser import BrowserError
 from nexus.security.policy import RiskLevel
 from nexus.tools.base import Tool, ToolArgs, ToolResult
-from nexus.tools.browser import BrowserTool, _fail, _played, watch
+from nexus.tools.browser import BrowserTool, _fail, _music, _played, watch
 
 
 _OTHER_PLAYER = {"skip": "next", "pause": "pause", "resume": "play", "stop": "stop"}
@@ -42,6 +42,9 @@ class QueueSong(BrowserTool):
 
     def describe(self, args):
         return f"queue {args.song!r}"
+
+    def available(self, s):
+        return _music(s)
 
     async def run(self, args, ctx):
         from nexus.companion import resolve
@@ -80,6 +83,9 @@ class MusicControl(BrowserTool):
 
     def describe(self, args):
         return f"music: {args.action}"
+
+    def available(self, s):
+        return _music(s)
 
     async def run(self, args, ctx):
         m = music_for(ctx.services)

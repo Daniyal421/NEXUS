@@ -273,7 +273,8 @@ def _credits(t: str) -> Intent | None:
 
 
 _POLITE = r"^(?:(?:hey |ok |okay )?nexus[, ]+)?(?:(?:can|could|would) you |will you |please |pls |go |just |now )*"
-_PLAY = re.compile(_POLITE + r"(?:play|put on|blast|queue up|throw on)[,:]?\s+(?:me\s+)?(.+?)[.!?]*$", re.I)
+# "Nexus, play X" is sometimes heard as "Next is play X"
+_PLAY = re.compile(r"^(?:next (?:is|us)[,.]?\s+)?" + _POLITE.removeprefix("^") + r"(?:play|put on|blast|queue up|throw on)[,:]?\s+(?:me\s+)?(.+?)[.!?]*$", re.I)
 # "on loop" as speech-to-text hears it at the end of a request: "or Noop", "on NUP", "in a loup"
 _MISHEARD_LOOP = re.compile(r"[\s,]+(?:on|or|in|an|and)\s+(?:a\s+)?(?:noop|nup|nupe|loup|loupe|lupe?|lube|loo|lewp|loops)$", re.I)
 _NOT_A_TITLE = re.compile(
@@ -291,8 +292,8 @@ def _play(t: str) -> Intent | None:
     what = m.group(1).strip()
     if _ELSEWHERE.search(what):
         return None
-    yt = re.search(r"\s+(?:on|from) youtube$", what, re.I)
-    what = re.sub(r"\s+(?:on|from) youtube$", "", what, flags=re.I).strip()
+    yt = re.search(r"\s+(?:on|from) youtube(?:,?\s+(?:for me|please|now))*$", what, re.I)
+    what = re.sub(r"\s+(?:on|from) youtube(?:,?\s+(?:for me|please|now))*$", "", what, flags=re.I).strip()
     what = _MISHEARD_LOOP.sub(" on loop", what)
     # "for 2 hours" / "for the next 30 minutes": on repeat, and stop after that long
     minutes = 0.0
