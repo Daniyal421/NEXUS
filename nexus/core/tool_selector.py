@@ -121,7 +121,11 @@ class ToolSelector:
             core = [t for t in chosen if t.name in CORE or t.name in named]
             rest = sorted((t for t in chosen if t.name not in CORE and t.name not in named), key=lambda t: -strength.get(t.category, 0))
             chosen = core + rest[: self.max_tools - len(core)]
-        return chosen
+        # The model's template puts the tool list near the top of the prompt, so its order decides
+        # how much of the previous turn's prompt Ollama can reuse: the tools offered every turn go
+        # first, in a fixed order, and the per-request ones after them, also in a fixed order.
+        order = {t.name: i for i, t in enumerate(tools)}
+        return sorted(chosen, key=lambda t: (t.name not in CORE, order.get(t.name, 0)))
 
     def record(self, used_tools: list, all_tools: list) -> None:
         by_name = {t.name: t.category for t in all_tools}
