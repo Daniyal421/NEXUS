@@ -382,8 +382,8 @@ def setup_phonon(assume_yes: bool = False) -> int:
         if sys.platform.startswith("linux"):
             subprocess.run([*pip, "torch", "--index-url", "https://download.pytorch.org/whl/cpu"], check=True)
             subprocess.run([*pip, "fermion-research"], check=True)
-        elif sys.platform == "darwin":
-            subprocess.run([*pip, "fermion-research[mlx]"], check=True)
+        elif sys.platform == "darwin" and platform.machine() == "arm64":
+            subprocess.run([*pip, "fermion-research[mlx]"], check=True)  # Apple GPU; MLX is Apple-silicon only
         else:
             subprocess.run([*pip, "fermion-research"], check=True)
         fermion = venv / "bin" / "fermion"
