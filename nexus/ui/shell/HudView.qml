@@ -146,7 +146,7 @@ Item {
                     anchors.right: parent.right
                     text: hud.pad2(hud.now.getHours()) + ":" + hud.pad2(hud.now.getMinutes())
                     color: Theme.textPrimary
-                    font.family: Theme.font; font.pixelSize: 40; font.weight: Font.Light; font.letterSpacing: -1.4
+                    font.family: Theme.font; font.pixelSize: 40; font.weight: Font.Light; font.letterSpacing: -0.5
                     font.features: { "tnum": 1 }
                 }
                 Text {
@@ -365,7 +365,7 @@ Item {
                 text: hud.booting ? (hud.now.getHours() < 12 ? "Good morning" : hud.now.getHours() < 18 ? "Good afternoon" : "Good evening")
                                   : hud.stateText
                 color: reactor.st === "approval" ? Theme.amber : reactor.st === "error" ? Theme.red : Theme.textPrimary
-                font.family: Theme.font; font.pixelSize: 30; font.weight: Font.DemiBold; font.letterSpacing: -0.7
+                font.family: Theme.font; font.pixelSize: 30; font.weight: Font.DemiBold
             }
             Text {                               // what was heard, the live step, or the reply as it streams
                 width: parent.width

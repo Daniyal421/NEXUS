@@ -24,7 +24,7 @@ Glass {
             anchors.verticalCenter: parent.verticalCenter
             text: frame.title
             color: Theme.textPrimary
-            font.family: Theme.font; font.pixelSize: 14; font.weight: Font.DemiBold; font.letterSpacing: -0.15
+            font.family: Theme.font; font.pixelSize: 14; font.weight: Font.DemiBold
         }
         Text {
             anchors.right: parent.right
