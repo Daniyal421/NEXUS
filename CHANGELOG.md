@@ -11,6 +11,11 @@
   and yours, live system gauges (CPU, GPU, RAM, battery, temperature, network), the conversation,
   timers, a voice oscilloscope, and agents / memory / phone / commands / status / settings on the
   right. Esc closes it.
+- **A neural orb** at the centre: a sphere of glowing grains with a faint web of filaments and a
+  hot core, drawn by a GPU shader in your accent colour. It drifts when idle, churns while
+  thinking and swells with the voice. (The look was inspired by OpenUltron's orb; the shader is
+  our own.)
+- `nexus --away` now only accepts `on` or `off` (anything else used to turn Away mode off).
 - **Liquid glass**: the HUD frosts your wallpaper and its panels are real glass over it (they
   refract what's behind, with a soft shadow, a top sheen and a bright edge). System stats are ring
   gauges, the core is a glass orb inside concentric rings that ripple with the voice, buttons are

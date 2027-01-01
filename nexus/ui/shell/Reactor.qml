@@ -1,8 +1,9 @@
 import QtQuick
 import QtQuick.Shapes
 
-// The HUD's core: a glass orb inside concentric rings. One slow arc travels the outer ring
-// (faster while thinking) and the rings ripple outward with the voice.
+// The HUD's core: a neural orb (a sphere of glowing grains with veins and a hot centre, drawn by
+// a shader) inside concentric rings. It churns while thinking and swells with the voice; one slow
+// arc travels the outer ring and the rings ripple outward with the voice.
 Item {
     id: core
 
@@ -25,6 +26,9 @@ Item {
     property real wave: 0
     property real waveLevel: 0
     property real _acc: 0
+    property real t: 0                      // the orb's clock: seconds scaled by liveliness
+    property real energy: ({ idle: 0.1, listening: 0.45, thinking: 1, speaking: 0.55, approval: 0.3, error: 0.2, offline: 0 })[st]
+    Behavior on energy { NumberAnimation { duration: 700; easing.type: Easing.InOutQuad } }
     readonly property real rad: Math.min(width, height) / 2
 
     implicitWidth: 560
@@ -42,6 +46,7 @@ Item {
             const dt = Math.min(core._last ? (t - core._last) / 1000 : 0.016, 0.05) * Theme.motion;
             core._last = t;
             core.phase = (core.phase + dt * 12 * core.speed) % 36000;
+            core.t += dt * (0.6 + 0.9 * core.energy);
             const target = core.st === "speaking" ? Backend.ttsLevel : core.st === "listening" ? Math.max(Backend.micLevel * 1.6, Backend.speech ? 0.35 : 0) : 0;
             core.level += (Math.min(1, target) - core.level) * 0.22;
             core.breath = 0.5 + 0.5 * Math.sin(core.phase * 0.02 * (core.st === "listening" ? 3 : 1));
@@ -97,55 +102,16 @@ Item {
         }
     }
 
-    // ── the glass orb ──────────────────────────────────────────────────────
-    Item {
-        id: orb
+    // ── the neural orb: a GPU shader (shaders/orb.frag) ────────────────────
+    ShaderEffect {
         anchors.centerIn: parent
-        width: core.rad * 1.1; height: width
-        opacity: core.boot
-        scale: 0.95 + 0.025 * core.breath + 0.07 * core.level
-        readonly property real o: width / 2
-
-        Shape {                                  // body: accent light pooled at the bottom
-            anchors.fill: parent
-            ShapePath {
-                strokeColor: "transparent"
-                fillGradient: RadialGradient {
-                    centerX: orb.o; centerY: orb.o * 1.35; centerRadius: orb.o * 1.15
-                    focalX: orb.o; focalY: orb.o * 1.5
-                    GradientStop { position: 0; color: Theme.alpha(Qt.lighter(core.tint, 1.3), 0.75) }
-                    GradientStop { position: 0.55; color: Theme.alpha(core.tint, 0.32) }
-                    GradientStop { position: 1; color: Theme.alpha(core.tint, 0.08) }
-                }
-                PathAngleArc { centerX: orb.o; centerY: orb.o; radiusX: orb.o; radiusY: orb.o; startAngle: 0; sweepAngle: 360 }
-            }
-        }
-        Rectangle {                              // rim
-            anchors.fill: parent
-            radius: width / 2
-            color: "transparent"
-            border.width: 1
-            border.color: Qt.rgba(1, 1, 1, 0.32)
-        }
-        Shape {                                  // specular highlight: a soft crescent of light at the top
-            anchors.fill: parent
-            ShapePath {
-                strokeColor: "transparent"
-                fillGradient: LinearGradient {
-                    x1: 0; y1: orb.o * 0.06; x2: 0; y2: orb.o * 0.62
-                    GradientStop { position: 0; color: Qt.rgba(1, 1, 1, 0.34) }
-                    GradientStop { position: 1; color: Qt.rgba(1, 1, 1, 0) }
-                }
-                PathAngleArc { centerX: orb.o; centerY: orb.o * 0.42; radiusX: orb.o * 0.66; radiusY: orb.o * 0.36; startAngle: 0; sweepAngle: 360 }
-            }
-        }
-        Rectangle {                              // inner rim light on the lower edge
-            anchors.fill: parent
-            anchors.margins: 3
-            radius: width / 2
-            color: "transparent"
-            border.width: 1.5
-            border.color: Theme.alpha(Qt.lighter(core.tint, 1.5), 0.25)
-        }
+        width: core.rad * 1.8; height: width
+        fragmentShader: Qt.resolvedUrl("shaders/orb.frag.qsb")
+        blending: true
+        property real time: core.t
+        property real level: core.level
+        property real energy: core.energy
+        property real boot: core.boot
+        property color tint: core.tint
     }
 }
