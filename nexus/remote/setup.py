@@ -63,7 +63,12 @@ def set_toml_key(path: Path, section: str, key: str, value: Any) -> None:
             lines.insert(at, new)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".toml.tmp")
-    tmp.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    mode = path.stat().st_mode & 0o777 if path.exists() else 0o600  # keep the file's permissions (often 600)
+    tmp.unlink(missing_ok=True)
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    os.chmod(tmp, mode)  # not narrowed by the umask
     tmp.replace(path)
 
 
