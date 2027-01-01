@@ -116,7 +116,15 @@ def test_clear_errors(tmp_path):
     asyncio.run(go())
 
 
-@pytest.mark.skipif(not shutil.which("pdftotext"), reason="needs poppler")
+def _pdftotext_or_pypdf():
+    try:
+        import pypdf  # noqa: F401
+    except ImportError:
+        return bool(shutil.which("pdftotext"))
+    return True
+
+
+@pytest.mark.skipif(not _pdftotext_or_pypdf(), reason="needs poppler or pypdf")
 def test_pdf_pages(tmp_path):
     from nexus.memory.library import extract_pdf
 
@@ -135,6 +143,14 @@ def test_pdf_pages(tmp_path):
     out += b"trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n" % (len(objs) + 1, xref)
     (tmp_path / "inv.pdf").write_bytes(out)
     pages = extract_pdf(tmp_path / "inv.pdf")
+    assert pages[0][0] == "page 1" and "Invoice 4471" in pages[0][1]
+    try:  # the pure-Python path (Macs without Homebrew) reads it too
+        import pypdf  # noqa: F401
+    except ImportError:
+        return
+    from nexus.memory.library import _extract_pdf_pypdf
+
+    pages = _extract_pdf_pypdf(tmp_path / "inv.pdf")
     assert pages[0][0] == "page 1" and "Invoice 4471" in pages[0][1]
 
 

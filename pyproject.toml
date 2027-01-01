@@ -19,6 +19,7 @@ vision = ["rapidocr-onnxruntime>=1.3"]
 dev = ["pytest>=8"]
 kde = ["dbus-fast>=2.21", "websockets>=12"]
 phone = ["websockets>=13"]  # the NEXUS phone app server (docs/PHONE.md)
+mac = ["pypdf>=4"]  # reads PDFs without Homebrew's poppler (NEXUS-MACOS installs this)
 
 [project.scripts]
 nexus = "nexus.app.cli:main"

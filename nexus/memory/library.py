@@ -196,9 +196,29 @@ def extract_xlsx(path: Path) -> list[tuple[str, str]]:
     return out
 
 
+def _extract_pdf_pypdf(path: Path) -> list[tuple[str, str]]:
+    """Pure-Python fallback (pypdf) where poppler's pdftotext isn't installed, e.g. on a Mac
+    without Homebrew."""
+    try:
+        from pypdf import PdfReader
+        from pypdf.errors import PdfReadError
+    except ImportError as exc:
+        raise LibraryError("reading PDFs needs pdftotext (the poppler package) or pypdf") from exc
+    try:
+        reader = PdfReader(str(path))
+        if reader.is_encrypted:
+            raise LibraryError("the PDF is password-protected")
+        pages = [page.extract_text() or "" for page in reader.pages]
+    except LibraryError:
+        raise
+    except (PdfReadError, ValueError, KeyError, OSError) as exc:
+        raise LibraryError(f"couldn't read the PDF ({str(exc)[:120]})") from exc
+    return [(f"page {i + 1}", re.sub(r"[ \t]{3,}", "  ", p)) for i, p in enumerate(pages) if p.strip()]
+
+
 def extract_pdf(path: Path) -> list[tuple[str, str]]:
     if not shutil.which("pdftotext"):
-        raise LibraryError("reading PDFs needs pdftotext (the poppler package)")
+        return _extract_pdf_pypdf(path)
     try:
         proc = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", str(path), "-"], capture_output=True, timeout=120)
     except subprocess.TimeoutExpired as exc:
