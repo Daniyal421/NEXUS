@@ -124,20 +124,29 @@ class Telemetry:
         return sorted(f for f in glob.glob("/sys/class/drm/card*/device/gpu_busy_percent")
                       if _read(f.rsplit("/", 1)[0] + "/vendor") != "0x10de")
 
-    def _integrated_busy(self) -> float | None:
-        vals = []
-        for f in self._busy_files:
-            dev = f.rsplit("/", 1)[0]
-            if _read(f"{dev}/power/runtime_status") not in ("active", ""):
-                continue  # asleep: reading would wake it
-            v = _read(f)
-            if v.isdigit():
-                vals.append(float(v))
-        return max(vals) if vals else None
+    async def _integrated_busy(self, samples: int = 15, interval: float = 0.025) -> float | None:
+        """Average load over ~0.4 s. gpu_busy_percent is instantaneous and flips between 0 and 100
+        from one moment to the next, so a single read made the ring look critical at random."""
+        files = [f for f in self._busy_files
+                 if _read(f.rsplit("/", 1)[0] + "/power/runtime_status") in ("active", "")]  # asleep: don't wake it
+        if not files:
+            return None
+        sums = dict.fromkeys(files, 0.0)
+        counts = dict.fromkeys(files, 0)
+        for i in range(samples):
+            for f in files:
+                v = _read(f)
+                if v.isdigit():
+                    sums[f] += float(v)
+                    counts[f] += 1
+            if i < samples - 1:
+                await asyncio.sleep(interval)
+        vals = [sums[f] / counts[f] for f in files if counts[f]]
+        return round(max(vals), 1) if vals else None
 
     async def gpu(self) -> dict[str, Any] | None:
         """The busiest GPU's load for the ring, and what the NVIDIA card is doing for its caption."""
-        igpu = self._integrated_busy()
+        igpu = await self._integrated_busy()
         nv = await self._nvidia() if self._nv_pci else None
         if igpu is None and nv is None:
             return None
