@@ -57,7 +57,27 @@ def test_sleeping_gpu_is_not_woken(monkeypatch):
     called = []
     monkeypatch.setattr(tm.asyncio, "create_subprocess_exec", lambda *a, **k: called.append(a))
     t = tm.Telemetry()
-    assert asyncio.run(t.gpu()) == {"asleep": True} and not called
+    assert asyncio.run(t.gpu()) == {"asleep": True, "detail": "asleep"} and not called
+
+
+def test_gpu_ring_counts_the_integrated_gpu(monkeypatch):
+    """Hybrid laptop: the AMD iGPU draws the screen while the NVIDIA card sleeps."""
+    nv, amd = "/sys/bus/pci/devices/0000:01:00.0", "/sys/class/drm/card1/device"
+    files = {f"{nv}/vendor": "0x10de", f"{nv}/class": "0x030000", f"{nv}/power/runtime_status": "suspended",
+             f"{amd}/vendor": "0x1002", f"{amd}/power/runtime_status": "active", f"{amd}/gpu_busy_percent": "37"}
+    _fake_fs(monkeypatch, files, {"/sys/bus/pci/devices/*": [nv],
+                                  "/sys/class/drm/card*/device/gpu_busy_percent": [f"{amd}/gpu_busy_percent"]})
+    called = []
+    monkeypatch.setattr(tm.asyncio, "create_subprocess_exec", lambda *a, **k: called.append(a))
+    t = tm.Telemetry()
+    g = asyncio.run(t.gpu())
+    assert g["pct"] == 37 and not g["asleep"] and g["detail"] == "NVIDIA asleep" and not called
+
+    async def awake(self):
+        return {"asleep": False, "pct": 5.0, "vram_gb": 2.7, "vram_total_gb": 4.0, "temp": 60.0}
+    monkeypatch.setattr(tm.Telemetry, "_nvidia", awake)
+    g = asyncio.run(t.gpu())
+    assert g["pct"] == 37 and g["detail"] == "NVIDIA 5% · 2.7 GB"
 
 
 def test_snapshot_has_every_field():

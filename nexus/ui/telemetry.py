@@ -31,6 +31,7 @@ class Telemetry:
         self._net_prev: tuple[float, int, int] | None = None
         self._gpu_cache: tuple[float, dict[str, Any]] = (0.0, {})
         self._nv_pci = self._find_nvidia()
+        self._busy_files = self._find_busy_files()
 
     # ── sources ──────────────────────────────────────────────────────────
     def cpu(self) -> float | None:
@@ -116,9 +117,43 @@ class Telemetry:
                 return dev
         return ""
 
+    @staticmethod
+    def _find_busy_files() -> list[str]:
+        """gpu_busy_percent of the other GPUs (AMD): on a hybrid laptop the integrated GPU draws the
+        screen, so it's the one doing the visible work while the NVIDIA card sleeps or idles."""
+        return sorted(f for f in glob.glob("/sys/class/drm/card*/device/gpu_busy_percent")
+                      if _read(f.rsplit("/", 1)[0] + "/vendor") != "0x10de")
+
+    def _integrated_busy(self) -> float | None:
+        vals = []
+        for f in self._busy_files:
+            dev = f.rsplit("/", 1)[0]
+            if _read(f"{dev}/power/runtime_status") not in ("active", ""):
+                continue  # asleep: reading would wake it
+            v = _read(f)
+            if v.isdigit():
+                vals.append(float(v))
+        return max(vals) if vals else None
+
     async def gpu(self) -> dict[str, Any] | None:
-        if not self._nv_pci:
+        """The busiest GPU's load for the ring, and what the NVIDIA card is doing for its caption."""
+        igpu = self._integrated_busy()
+        nv = await self._nvidia() if self._nv_pci else None
+        if igpu is None and nv is None:
             return None
+        if nv is None or nv.get("asleep"):
+            if igpu is None:
+                return {"asleep": True, "detail": "asleep"}
+            return {"asleep": False, "pct": igpu, "igpu": igpu,
+                    "detail": "NVIDIA asleep" if nv else "integrated"}
+        data = dict(nv)
+        data["igpu"] = igpu
+        data["pct"] = max(nv["pct"], igpu or 0.0)
+        data["detail"] = (f"NVIDIA {round(nv['pct'])}% · {nv['vram_gb']} GB" if igpu is not None
+                          else f"{nv['vram_gb']} / {nv['vram_total_gb']} GB")
+        return data
+
+    async def _nvidia(self) -> dict[str, Any] | None:
         if _read(f"{self._nv_pci}/power/runtime_status") not in ("active", ""):
             return {"asleep": True}
         at, cached = self._gpu_cache
