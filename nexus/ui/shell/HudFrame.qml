@@ -24,14 +24,14 @@ Glass {
             anchors.verticalCenter: parent.verticalCenter
             text: frame.title
             color: Theme.textPrimary
-            font.family: Theme.font; font.pixelSize: 14; font.weight: Font.DemiBold
+            font.family: Theme.font; font.pixelSize: 14; font.weight: Font.DemiBold; font.letterSpacing: -0.15
         }
         Text {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             text: frame.tag
             color: Qt.rgba(1, 1, 1, 0.5)
-            font.family: Theme.font; font.pixelSize: 12
+            font.family: Theme.font; font.pixelSize: 12; font.weight: Font.Medium
             font.features: { "tnum": 1 }
         }
     }

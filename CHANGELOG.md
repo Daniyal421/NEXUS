@@ -11,6 +11,9 @@
   and yours, live system gauges (CPU, GPU, RAM, battery, temperature, network), the conversation,
   timers, a voice oscilloscope, and agents / memory / phone / commands / status / settings on the
   right. Esc closes it.
+- **New type**: Inter throughout the shell (bundled in `nexus/ui/shell/fonts/`, SIL Open Font
+  License, nothing to install), with a real scale: a big light clock, a bold status line,
+  medium-weight labels, larger chat text with more line spacing, tabular figures for numbers.
 - **A neural orb** at the centre: a sphere of glowing grains with a faint web of filaments and a
   hot core, drawn by a GPU shader in your accent colour. It drifts when idle, churns while
   thinking and swells with the voice. (The look was inspired by OpenUltron's orb; the shader is

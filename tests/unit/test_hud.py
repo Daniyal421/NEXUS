@@ -110,7 +110,7 @@ def test_hud_streams_numbers_and_saves_its_switches(short_runtime_dir, monkeypat
 
 
 def test_hud_files_and_safety():
-    for name in ("Hud.qml", "HudView.qml", "HudFrame.qml", "Reactor.qml", "Ring.qml", "Glass.qml", "shaders/orb.frag", "shaders/orb.frag.qsb", "Sfx.qml"):
+    for name in ("Hud.qml", "HudView.qml", "HudFrame.qml", "Reactor.qml", "Ring.qml", "Glass.qml", "shaders/orb.frag", "shaders/orb.frag.qsb", "fonts/Inter-Regular.ttf", "fonts/Inter-OFL.txt", "Sfx.qml"):
         assert (SHELL_DIR / name).is_file(), name
     for name in ("open", "listen", "done", "error", "boot"):
         assert (SHELL_DIR / "sounds" / f"{name}.wav").is_file(), name

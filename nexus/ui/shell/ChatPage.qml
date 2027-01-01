@@ -51,8 +51,9 @@ ColumnLayout {
                 text: page.greeting
                 color: Theme.textPrimary
                 font.family: Theme.font
-                font.pixelSize: 17
+                font.pixelSize: 20
                 font.weight: Font.DemiBold
+                font.letterSpacing: -0.4
             }
             Text {
                 width: parent.width
@@ -129,7 +130,7 @@ ColumnLayout {
                     wrapMode: Text.Wrap
                     color: Theme.textPrimary
                     font.family: Theme.font
-                    font.pixelSize: 13
+                    font.pixelSize: 14
                 }
             }
 
@@ -142,8 +143,8 @@ ColumnLayout {
                 Row {
                     spacing: 7
                     Rectangle { width: 6; height: 6; radius: 3; color: msg.ok ? Theme.accent : Theme.red; anchors.verticalCenter: parent.verticalCenter }
-                    Text { text: Backend.name; color: Theme.textSecondary; font.family: Theme.font; font.pixelSize: 10; font.weight: Font.Bold }
-                    Text { text: msg.time; visible: msg.time !== ""; color: Theme.textTertiary; font.family: Theme.font; font.pixelSize: 10 }
+                    Text { text: Backend.name; color: Theme.textSecondary; font.family: Theme.font; font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 0.6 }
+                    Text { text: msg.time; visible: msg.time !== ""; color: Theme.textTertiary; font.family: Theme.font; font.pixelSize: 11; font.features: { "tnum": 1 } }
                 }
                 Text {
                     width: parent.width
@@ -154,8 +155,8 @@ ColumnLayout {
                     color: msg.ok ? Theme.textPrimary : Theme.redSoft
                     linkColor: Theme.accentSoft
                     font.family: Theme.font
-                    font.pixelSize: 13
-                    lineHeight: 1.2
+                    font.pixelSize: 14
+                    lineHeight: 1.35
                     onLinkActivated: link => Qt.openUrlExternally(link)
                 }
                 Flow {
@@ -187,7 +188,7 @@ ColumnLayout {
             Row {
                 spacing: 7
                 Rectangle { width: 6; height: 6; radius: 3; color: Theme.accent; anchors.verticalCenter: parent.verticalCenter }
-                Text { text: Backend.name; color: Theme.textSecondary; font.family: Theme.font; font.pixelSize: 10; font.weight: Font.Bold }
+                Text { text: Backend.name; color: Theme.textSecondary; font.family: Theme.font; font.pixelSize: 11; font.weight: Font.DemiBold; font.letterSpacing: 0.6 }
             }
             Steps { width: parent.width - 13; x: 13 }
             Text {
@@ -199,8 +200,8 @@ ColumnLayout {
                 wrapMode: Text.Wrap
                 color: Theme.textPrimary
                 font.family: Theme.font
-                font.pixelSize: 13
-                lineHeight: 1.2
+                font.pixelSize: 14
+                lineHeight: 1.35
                 onTextChanged: Qt.callLater(list.positionViewAtEnd)
             }
             Text {

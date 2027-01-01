@@ -107,7 +107,7 @@ Item {
         id: topbar
         x: hud.m; y: hud.m * 0.75
         width: hud.width - hud.m * 2
-        height: 56
+        height: 64
         opacity: hud.boot
 
         Column {
@@ -124,14 +124,14 @@ Item {
                 Text {
                     text: Backend.name
                     color: Theme.textPrimary
-                    font.family: Theme.font; font.pixelSize: 16; font.weight: Font.DemiBold
+                    font.family: Theme.font; font.pixelSize: 14; font.weight: Font.DemiBold; font.letterSpacing: 2.2
                 }
             }
             Text {
                 text: [Backend.model || "", Backend.voiceRunning ? "voice on" : "voice off",
                        Backend.mode && Backend.mode !== "normal" ? Backend.mode + " mode" : ""].filter(x => x).join("  ·  ")
                 color: Theme.textTertiary
-                font.family: Theme.font; font.pixelSize: 12
+                font.family: Theme.font; font.pixelSize: 12; font.weight: Font.Medium
             }
         }
 
@@ -146,14 +146,14 @@ Item {
                     anchors.right: parent.right
                     text: hud.pad2(hud.now.getHours()) + ":" + hud.pad2(hud.now.getMinutes())
                     color: Theme.textPrimary
-                    font.family: Theme.font; font.pixelSize: 26; font.weight: Font.Light
+                    font.family: Theme.font; font.pixelSize: 40; font.weight: Font.Light; font.letterSpacing: -1.4
                     font.features: { "tnum": 1 }
                 }
                 Text {
                     anchors.right: parent.right
                     text: Qt.formatDate(hud.now, "dddd, d MMMM")
                     color: Theme.textTertiary
-                    font.family: Theme.font; font.pixelSize: 12
+                    font.family: Theme.font; font.pixelSize: 13; font.weight: Font.Medium
                 }
             }
             CircleButton {
@@ -237,14 +237,14 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         text: "Network"
                         color: Qt.rgba(1, 1, 1, 0.6)
-                        font.family: Theme.font; font.pixelSize: 12
+                        font.family: Theme.font; font.pixelSize: 12; font.weight: Font.Medium
                     }
                     Text {
                         anchors.right: parent.right; anchors.rightMargin: 14
                         anchors.verticalCenter: parent.verticalCenter
                         text: hud.sys.net ? "↓ " + hud.rate(hud.sys.net.down_kbs) + "    ↑ " + hud.rate(hud.sys.net.up_kbs) : "–"
                         color: Theme.textPrimary
-                        font.family: Theme.font; font.pixelSize: 12
+                        font.family: Theme.font; font.pixelSize: 12; font.weight: Font.Medium
                         font.features: { "tnum": 1 }
                     }
                 }
@@ -308,7 +308,7 @@ Item {
                                 elide: Text.ElideRight
                                 text: modelData[0]
                                 color: parent.current ? Theme.textPrimary : Theme.textSecondary
-                                font.family: Theme.font; font.pixelSize: 12; font.weight: parent.current ? Font.DemiBold : Font.Normal
+                                font.family: Theme.font; font.pixelSize: 12; font.weight: parent.current ? Font.DemiBold : Font.Medium
                             }
                             MouseArea {
                                 id: tabMouse
@@ -355,9 +355,9 @@ Item {
         Column {
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.top: reactor.bottom
-            anchors.topMargin: 36
+            anchors.topMargin: 30
             width: Math.min(centre.width * 0.86, 620)
-            spacing: 14
+            spacing: 12
             opacity: hud.boot
 
             Text {
@@ -365,7 +365,7 @@ Item {
                 text: hud.booting ? (hud.now.getHours() < 12 ? "Good morning" : hud.now.getHours() < 18 ? "Good afternoon" : "Good evening")
                                   : hud.stateText
                 color: reactor.st === "approval" ? Theme.amber : reactor.st === "error" ? Theme.red : Theme.textPrimary
-                font.family: Theme.font; font.pixelSize: 20; font.weight: Font.Medium
+                font.family: Theme.font; font.pixelSize: 30; font.weight: Font.DemiBold; font.letterSpacing: -0.7
             }
             Text {                               // what was heard, the live step, or the reply as it streams
                 width: parent.width
@@ -381,8 +381,8 @@ Item {
                     : Backend.online ? "Say “" + Backend.wakeWord + "” or type a message." : "Start it with: nexus"
                 text: caption.length > 240 ? "…" + caption.slice(caption.length - 240) : caption
                 color: Theme.textSecondary
-                font.family: Theme.font; font.pixelSize: 15
-                lineHeight: 1.3
+                font.family: Theme.font; font.pixelSize: 15; font.weight: Font.Normal
+                lineHeight: 1.4
             }
 
             Flow {                               // timers and focus rounds
@@ -405,10 +405,10 @@ Item {
                             id: timerRow
                             anchors.centerIn: parent
                             spacing: 8
-                            Text { text: modelData.label; color: Theme.textSecondary; font.family: Theme.font; font.pixelSize: 12; anchors.verticalCenter: parent.verticalCenter }
+                            Text { text: modelData.label; color: Theme.textSecondary; font.family: Theme.font; font.pixelSize: 12; font.weight: Font.Medium; anchors.verticalCenter: parent.verticalCenter }
                             Text {
                                 text: Math.floor(parent.parent.secs / 60) + ":" + hud.pad2(Math.floor(parent.parent.secs % 60))
-                                color: Theme.textPrimary; font.family: Theme.font; font.pixelSize: 13; font.weight: Font.Medium
+                                color: Theme.textPrimary; font.family: Theme.font; font.pixelSize: 13; font.weight: Font.DemiBold
                                 font.features: { "tnum": 1 }
                                 anchors.verticalCenter: parent.verticalCenter
                             }
@@ -483,7 +483,7 @@ Item {
             wrapMode: Text.Wrap
             text: Backend.toast
             color: Backend.toastKind === "error" ? Theme.redSoft : Theme.textPrimary
-            font.family: Theme.font; font.pixelSize: 13
+            font.family: Theme.font; font.pixelSize: 13; font.weight: Font.Medium
         }
     }
 
@@ -532,7 +532,7 @@ Item {
             border.width: 1
             border.color: Qt.rgba(1, 1, 1, 0.12)
             z: 20
-            Text { id: tipText; anchors.centerIn: parent; text: btn.tip; color: Theme.textPrimary; font.family: Theme.font; font.pixelSize: 11 }
+            Text { id: tipText; anchors.centerIn: parent; text: btn.tip; color: Theme.textPrimary; font.family: Theme.font; font.pixelSize: 11; font.weight: Font.Medium }
         }
         MouseArea {
             id: mouse

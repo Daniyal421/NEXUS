@@ -52,7 +52,7 @@ Item {
             anchors.centerIn: parent
             text: r.text
             color: Theme.textPrimary
-            font.family: Theme.font; font.pixelSize: r.text.length > 4 ? 11 : 15; font.weight: Font.DemiBold
+            font.family: Theme.font; font.pixelSize: r.text.length > 4 ? 12 : 17; font.weight: Font.DemiBold; font.letterSpacing: -0.4
             font.features: { "tnum": 1 }
         }
     }
@@ -74,7 +74,7 @@ Item {
         elide: Text.ElideRight
         text: r.detail
         color: Qt.rgba(1, 1, 1, 0.5)
-        font.family: Theme.font; font.pixelSize: 11
+        font.family: Theme.font; font.pixelSize: 11; font.weight: Font.Medium
         font.features: { "tnum": 1 }
     }
 }

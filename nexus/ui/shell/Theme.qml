@@ -4,7 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 
-// Visual tokens matched to tide-island: SF-style greys and JetBrainsMono Nerd Font.
+// Visual tokens matched to tide-island: SF-style greys, Inter for text, JetBrainsMono Nerd Font for icons.
 // With ui.adaptive_colors on, the accents and surfaces follow the wallpaper:
 // palette.py picks colours that contrast with the strip behind the top bar.
 Singleton {
@@ -82,7 +82,14 @@ Singleton {
     readonly property color red: "#ff3b30"
     readonly property color redSoft: "#ff7c72"
 
-    readonly property string font: "Noto Sans"                    // text; numbers use tabular figures
+    // Inter (bundled in fonts/, SIL Open Font License) for text; numbers use tabular figures
+    // one file per weight: Qt doesn't apply font.weight to a variable font loaded by FontLoader
+    property FontLoader _inter: FontLoader { source: Qt.resolvedUrl("fonts/Inter-Regular.ttf") }
+    property FontLoader _interLight: FontLoader { source: Qt.resolvedUrl("fonts/Inter-Light.ttf") }
+    property FontLoader _interMedium: FontLoader { source: Qt.resolvedUrl("fonts/Inter-Medium.ttf") }
+    property FontLoader _interSemiBold: FontLoader { source: Qt.resolvedUrl("fonts/Inter-SemiBold.ttf") }
+    property FontLoader _interBold: FontLoader { source: Qt.resolvedUrl("fonts/Inter-Bold.ttf") }
+    readonly property string font: _inter.status === FontLoader.Ready ? _inter.name : "Adwaita Sans"
     readonly property string mono: "JetBrainsMono Nerd Font"      // code and icons
 
     // ── HUD ──
