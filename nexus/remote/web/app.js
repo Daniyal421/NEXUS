@@ -43,20 +43,28 @@ function connect() {
     const token = localStorage.getItem(TOKEN_KEY);
     const pair = S.pending.shift();
     if (pair) ws.send(JSON.stringify({ t: "pair", code: pair.code, name: pair.name }));
-    else if (token) ws.send(JSON.stringify({ t: "auth", token }));
-    else { ws.close(); showPair(); }
+    // No token here? Still ask: NEXUS also knows this phone by its "remember" cookie, which
+    // survives iOS clearing the app's storage.
+    else ws.send(JSON.stringify({ t: "auth", token: token || "" }));
   };
   ws.onmessage = (e) => { try { handle(JSON.parse(e.data)); } catch (err) { console.error(err); } };
   ws.onclose = (e) => {
     S.authed = false;
-    if (!localStorage.getItem(TOKEN_KEY) && !S.pending.length) return;  // waiting for a pairing code
-    if (e.code === 4001 || e.code === 4003) {
-      if (e.code === 4003 || $("#pair").hidden) { localStorage.removeItem(TOKEN_KEY); }
-      showPair(); return;
-    }
+    if (!$("#pair").hidden && !S.pending.length) return;  // waiting for a pairing code
+    if (e.code === 4003) { forgetPairing(); showPair("This phone was unpaired on the laptop."); return; }
+    if (e.code === 4001) { showPair(); return; }  // the auth_failed / pair_failed message said why
+    // Anything else (laptop asleep, NEXUS restarting, no signal) keeps the pairing and retries.
     $("#offline-bar").hidden = $("#app").hidden;
     setTimeout(connect, Math.min(8000, 600 * 2 ** S.retry++));
   };
+}
+// Keep a copy of the pairing as a long-lived HttpOnly cookie (set by NEXUS, renewed each start).
+function rememberPairing(token) {
+  fetch("/remember", { headers: { "X-Nexus-Token": token }, cache: "no-store", credentials: "same-origin" }).catch(() => {});
+}
+function forgetPairing() {
+  localStorage.removeItem(TOKEN_KEY);
+  fetch("/forget", { cache: "no-store", credentials: "same-origin" }).catch(() => {});
 }
 function send(msg) {
   if (S.ws && S.ws.readyState === 1 && S.authed) { S.ws.send(JSON.stringify(msg)); return true; }
@@ -91,13 +99,19 @@ function handle(m) {
     case "paired":
       localStorage.setItem(TOKEN_KEY, m.token);
       localStorage.setItem(DEVICE_KEY, JSON.stringify(m.device));
+      rememberPairing(m.token);
       history.replaceState(null, "", "/");
       toast(`Paired as “${m.device.name}”`, "success");
       break;
     case "pair_failed": showPair(m.text || "That code didn't work"); break;
-    case "auth_failed": localStorage.removeItem(TOKEN_KEY); showPair("This phone isn't paired any more. Pair it again."); break;
+    case "auth_failed": {
+      const had = !!localStorage.getItem(TOKEN_KEY);
+      forgetPairing(); showPair(had ? "This phone isn't paired any more. Pair it again." : "");
+      break;
+    }
     case "authed":
       S.authed = true; S.retry = 0; S.device = m.device; S.canApprove = !!m.device.canApprove;
+      if (localStorage.getItem(TOKEN_KEY)) rememberPairing(localStorage.getItem(TOKEN_KEY));
       applyTheme(m.theme || {});
       $("#name").textContent = m.name || "NEXUS";
       $("#device").textContent = m.device.name;
@@ -482,7 +496,7 @@ $("#away-switch").onclick = () => {
 document.querySelectorAll("#mode-seg button").forEach((b) => b.onclick = () => cmd("mode", { name: b.dataset.mode }));
 $("#forget").onclick = () => {
   if (!confirm("Unpair this phone? You'll need a new code from the laptop to use it again.")) return;
-  localStorage.removeItem(TOKEN_KEY); if (S.ws) S.ws.close(); showPair();
+  forgetPairing(); showPair(); if (S.ws) S.ws.close();
 };
 
 // ── tabs ──────────────────────────────────────────────────────────────
@@ -501,4 +515,7 @@ document.addEventListener("visibilitychange", () => {
 });
 
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
-if (!localStorage.getItem(TOKEN_KEY)) showPair(); else connect();
+// Ask iOS not to clear this app's storage when space runs low.
+if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+// A pairing link (#pair=CODE) shows the pairing screen; otherwise log straight in.
+if (new URLSearchParams(location.hash.slice(1)).get("pair") && !localStorage.getItem(TOKEN_KEY)) showPair(); else connect();

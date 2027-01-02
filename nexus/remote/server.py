@@ -388,7 +388,23 @@ class RemoteServer:
             if origin and origin.lower().split("://", 1)[-1] != host.lower():
                 log.warning("Refused a phone connection from another site (%s)", origin[:80])
                 return connection.respond(403, "Forbidden\n")
+            connection.nexus_cookie_token = _cookie(request.headers.get("Cookie", ""), COOKIE)
             return None
+        if path == "/remember":
+            # The app hands over its token in a header (never the URL) and gets it back as a long-lived
+            # HttpOnly cookie, so the phone stays paired even if iOS clears the app's local storage.
+            # A custom header can't be sent by another site without CORS, which this server never allows.
+            token = request.headers.get("X-Nexus-Token", "")
+            known = self.devices.known(token)
+            resp = connection.respond(204 if known else 401, "")
+            resp.headers["Set-Cookie"] = _set_cookie(token if known else "")
+            resp.headers["Cache-Control"] = "no-store"
+            return resp
+        if path == "/forget":
+            resp = connection.respond(204, "")
+            resp.headers["Set-Cookie"] = _set_cookie("")
+            resp.headers["Cache-Control"] = "no-store"
+            return resp
         if path == "/nexus-ca.crt" and self.cfg.listen == "lan":
             from nexus.remote import certs
 
@@ -432,7 +448,8 @@ class RemoteServer:
             await self._toast(f"Paired “{device.name}” with NEXUS")
             await ws.send(json.dumps({"t": "paired", "token": token, "device": {"id": device.id, "name": device.name}}))
         elif first.get("t") == "auth":
-            device = self.devices.authenticate(str(first.get("token", "")))
+            token = str(first.get("token") or "") or getattr(ws, "nexus_cookie_token", "")
+            device = self.devices.authenticate(token)
             if device is None:
                 await ws.send(json.dumps({"t": "auth_failed"}))
                 await ws.close(4001, "bad token")
@@ -505,6 +522,23 @@ class RemoteServer:
         except Exception as exc:
             log.info("No voice for the phone: %s", exc)
             return b""
+
+
+COOKIE = "nexus_device"
+COOKIE_MAX_AGE = 400 * 86400  # the longest browsers keep a cookie; each app start renews it
+
+
+def _cookie(header: str, name: str) -> str:
+    for part in header.split(";"):
+        key, _, value = part.strip().partition("=")
+        if key == name:
+            return value.strip()
+    return ""
+
+
+def _set_cookie(token: str) -> str:
+    age = COOKIE_MAX_AGE if token else 0
+    return f"{COOKIE}={token}; Max-Age={age}; Path=/; Secure; HttpOnly; SameSite=Strict"
 
 
 def _qr_png(text: str) -> str:

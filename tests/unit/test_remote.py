@@ -524,3 +524,58 @@ def test_away_dims_and_keeps_the_screen_up(monkeypatch):
         assert ["brightnessctl", "-q", "-c", "backlight", "set", "40000"] in ran
 
     asyncio.run(go())
+
+
+def test_a_paired_phone_is_never_locked_out(tmp_path):
+    store = DeviceStore(tmp_path / "d.json")
+    dev, token = store.pair(store.new_code(), "phone")
+    for _ in range(MAX_FAILURES):
+        store.authenticate("wrong")
+    assert store.locked() and store.pair(store.new_code(), "locked") is None  # pairing is still locked
+    assert store.authenticate(token).id == dev.id                             # but the real phone gets in
+    before = list(store._failures)
+    assert store.authenticate("") is None and store._failures == before       # an empty try costs nothing
+    assert store.known(token) and not store.known("wrong") and not store.known("")
+
+
+def test_remember_cookie_keeps_the_phone_signed_in(tmp_path, monkeypatch):
+    import http.client
+
+    from websockets.asyncio.client import connect
+
+    async def go():
+        remote, shell, rt, port = await _serve(tmp_path, monkeypatch)
+        url = f"ws://127.0.0.1:{port}/ws"
+
+        def get(path, headers):
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            c.request("GET", path, headers={"Host": f"127.0.0.1:{port}", **headers})
+            r = c.getresponse(); r.read(); c.close()
+            return r.status, r.getheader("Set-Cookie", "")
+
+        try:
+            code = remote.pair_info()["code"]
+            async with connect(url) as ws:
+                await ws.send(json.dumps({"t": "pair", "code": code, "name": "Test phone"}))
+                token = json.loads(await ws.recv())["token"]
+            status, cookie = await asyncio.to_thread(get, "/remember", {"X-Nexus-Token": token})
+            assert status == 204 and f"nexus_device={token}" in cookie
+            assert "HttpOnly" in cookie and "Secure" in cookie and "SameSite=Strict" in cookie and "Max-Age=3456" in cookie
+            status, cookie = await asyncio.to_thread(get, "/remember", {"X-Nexus-Token": "x" * 40})
+            assert status == 401 and "Max-Age=0" in cookie and "x" * 40 not in cookie
+            status, cookie = await asyncio.to_thread(get, "/forget", {})
+            assert status == 204 and "Max-Age=0" in cookie
+            # storage wiped, cookie still there: an empty token logs in through the cookie
+            async with connect(url, additional_headers={"Cookie": f"nexus_device={token}"}) as ws:
+                await ws.send(json.dumps({"t": "auth", "token": ""}))
+                kinds = [json.loads(await ws.recv())["t"] for _ in range(3)]
+                assert "authed" in kinds
+            async with connect(url) as ws:  # neither: asked to pair, nothing counted against pairing
+                await ws.send(json.dumps({"t": "auth", "token": ""}))
+                assert json.loads(await ws.recv())["t"] == "auth_failed"
+            assert not remote.devices.locked()
+        finally:
+            await remote.stop()
+            shell.server.close()
+
+    asyncio.run(go())

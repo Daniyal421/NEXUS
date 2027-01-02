@@ -108,8 +108,10 @@ class DeviceStore:
         return dev, token
 
     def authenticate(self, token: str) -> Device | None:
-        if self.locked() or not token:
-            self._fail()
+        # A device token is 256 random bits, so guessing one is hopeless and a valid token always
+        # works, even while pairing is locked. Otherwise a few stale or mistyped tries would lock
+        # out (and make the app forget) every phone that is really paired.
+        if not token:
             return None
         h = _hash(str(token))
         for dev in self._devices.values():
@@ -119,6 +121,11 @@ class DeviceStore:
                 return dev
         self._fail()
         return None
+
+    def known(self, token: str) -> bool:
+        """Is this a paired device's token? (No side effects.)"""
+        h = _hash(str(token)) if token else ""
+        return bool(h) and any(hmac.compare_digest(h, d.token_hash) for d in self._devices.values())
 
     # ── management ───────────────────────────────────────────────────────
     def list(self) -> list[Device]:
